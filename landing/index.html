@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentGuard — runtime governance for AI agents in EU banks</title>
+<meta name="description" content="AgentGuard puts a deterministic Governor between your AI agents and production systems, and keeps an audit record of every decision. Built for EU banks and fintechs preparing for the EU AI Act.">
+<style>
+  :root {
+    --bg: #0a0f1a; --panel: #111827; --panel-2: #172033; --text: #eef2f8; --muted: #97a3b8;
+    --accent: #4da3ff; --accent-ink: #04111f; --line: #222d42; --warn: #ffc857;
+    --radius: 14px; --max: 1080px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif; background: var(--bg); color: var(--text); }
+  a { color: var(--accent); }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+  header.top { position: sticky; top: 0; z-index: 10; background: rgba(10,15,26,.9); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
+  .logo { font-weight: 800; letter-spacing: .3px; }
+  .logo span { color: var(--accent); }
+  nav a { color: var(--muted); text-decoration: none; margin-left: 18px; font-size: 14px; }
+  nav a:hover { color: var(--text); }
+  .btn { display: inline-block; border: 0; cursor: pointer; font: inherit; font-weight: 700; text-decoration: none; padding: 13px 22px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); }
+  .btn:hover { filter: brightness(1.08); }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+  .btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
+  section { padding: 72px 0; border-bottom: 1px solid var(--line); }
+  h1 { font-size: clamp(32px, 5vw, 54px); line-height: 1.08; margin: 0 0 18px; }
+  h2 { font-size: clamp(26px, 3.4vw, 36px); margin: 0 0 12px; }
+  h3 { margin: 0 0 8px; font-size: 19px; }
+  .lead { font-size: 19px; color: var(--muted); max-width: 740px; }
+  .badge { display: inline-block; font-size: 13px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 4px 12px; margin-bottom: 18px; }
+  .hero { padding: 88px 0 72px; }
+  .hero .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+  .quote { margin-top: 32px; font-size: 20px; font-weight: 700; color: var(--text); }
+  .quote span { color: var(--accent); }
+  .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 28px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+  .card p { margin: 0; color: var(--muted); }
+  .flow { display: grid; gap: 12px; grid-template-columns: repeat(4, 1fr); margin-top: 28px; }
+  .flow .card { position: relative; }
+  .flow .step { color: var(--accent); font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: .6px; }
+  .note { margin-top: 28px; background: var(--panel-2); border-left: 4px solid var(--warn); border-radius: 10px; padding: 16px 20px; }
+  .plans { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 28px; }
+  .plan { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
+  .plan.featured { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .plan .price { font-size: 32px; font-weight: 800; margin: 8px 0 0; }
+  .plan .unit { color: var(--muted); font-size: 14px; }
+  .plan ul { padding-left: 20px; color: var(--muted); flex: 1; }
+  .plan .btn { text-align: center; }
+  .tag { font-size: 12px; font-weight: 700; color: var(--accent-ink); background: var(--accent); border-radius: 6px; padding: 2px 8px; align-self: flex-start; }
+  form.lead-form { display: grid; gap: 14px; max-width: 620px; margin-top: 24px; }
+  .row { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+  label { font-size: 14px; color: var(--muted); display: grid; gap: 6px; }
+  input, select, textarea { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  textarea { min-height: 96px; resize: vertical; }
+  .check { display: flex; gap: 10px; align-items: flex-start; }
+  .check input { margin-top: 4px; }
+  .form-msg { min-height: 24px; font-weight: 600; }
+  .form-msg.ok { color: #5fe0a0; }
+  .form-msg.err { color: #ff7b7b; }
+  details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin-top: 12px; }
+  summary { cursor: pointer; font-weight: 700; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+  footer { padding: 36px 0; color: var(--muted); font-size: 14px; }
+  @media (max-width: 800px) { .flow { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 640px) { nav { display: none; } .flow, .row { grid-template-columns: 1fr; } section { padding: 56px 0; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="logo">Agent<span>Guard</span></div>
+    <nav>
+      <a href="#for">Who it's for</a>
+      <a href="#how">How it works</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#signup">Become a design partner</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <div class="badge">Early access · recruiting 2–3 design partners</div>
+      <h1>Prove every decision your AI agents make</h1>
+      <p class="lead">AgentGuard is runtime governance for AI agents in EU banks and fintechs. A deterministic Governor approves or blocks each agent action before it reaches production, and an audit Vault keeps the full record of why.</p>
+      <div class="cta">
+        <a class="btn" href="#signup" data-cta="hero">Request a pilot</a>
+        <a class="btn ghost" href="#how">See how it works</a>
+      </div>
+      <p class="quote">They filter traffic. <span>We prove the decision.</span></p>
+    </div>
+  </section>
+
+  <section id="for">
+    <div class="wrap">
+      <h2>Who it's for</h2>
+      <p class="lead">Teams that want AI agents to act on real systems, and need to show supervisors and auditors exactly what happened and why.</p>
+      <div class="grid">
+        <div class="card"><h3>Heads of AI and automation</h3><p>Move agents from demo to production without handing them unchecked access to core systems.</p></div>
+        <div class="card"><h3>Risk and compliance</h3><p>Get a reviewable record of each agent decision to support EU AI Act and internal model-risk requirements.</p></div>
+        <div class="card"><h3>Fraud and security operations</h3><p>Let agents act fast on fraud signals while every block or revocation passes a deterministic policy check.</p></div>
+        <div class="card"><h3>Internal audit</h3><p>Trace any action back to its inputs, the policy that allowed it and the outcome.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <h2>How it works</h2>
+      <p class="lead">LLM reasoning proposes. Deterministic code decides. Everything is recorded.</p>
+      <div class="flow">
+        <div class="card"><div class="step">1 · Debate</div><h3>Agents propose</h3><p>Agents argue for and against an action, such as revoking a token or blocking an account.</p></div>
+        <div class="card"><div class="step">2 · Governor</div><h3>Rules decide</h3><p>A deterministic Governor checks the proposal against your policies. No model output is trusted on its own.</p></div>
+        <div class="card"><div class="step">3 · Execution</div><h3>Only approved actions run</h3><p>Approved actions are executed through controlled connectors. Rejected ones stop here.</p></div>
+        <div class="card"><div class="step">4 · Vault</div><h3>Evidence is kept</h3><p>The proposal, policy, decision and result are stored in the audit Vault for later review.</p></div>
+      </div>
+      <h2 style="margin-top:56px">First scenarios</h2>
+      <div class="grid">
+        <div class="card"><h3>Token revocation</h3><p>An agent detects a compromised credential and proposes revocation; the Governor approves within policy and the Vault records it.</p></div>
+        <div class="card"><h3>Account block on fraud</h3><p>Agents act on fraud signals, with hard limits on when an account may be blocked and when a human must confirm.</p></div>
+        <div class="card"><h3>Provable audit</h3><p>Every agent decision, approved or rejected, can be reconstructed end to end.</p></div>
+      </div>
+      <div class="note">AgentGuard is in active development. The MVP covers the Governor, the audit Vault and the token-revocation scenario. AgentGuard is a tool to support your compliance work, not a certification of compliance with the EU AI Act.</div>
+    </div>
+  </section>
+
+  <section id="pricing">
+    <div class="wrap">
+      <h2>Pricing</h2>
+      <p class="lead">We start with a paid pilot on one scenario, then move to a platform subscription. Final pricing depends on scope and is agreed per client.</p>
+      <div class="plans">
+        <div class="plan featured">
+          <span class="tag">Start here</span>
+          <h3>Pilot</h3>
+          <div class="price">$5k–20k</div>
+          <div class="unit">per pilot</div>
+          <ul><li>Paid proof of concept with a design partner</li><li>One scenario on your data and policies</li><li>Direct line to the founding team</li></ul>
+          <button class="btn" type="button" data-tier="pilot">Request a pilot</button>
+        </div>
+        <div class="plan">
+          <h3>Subscription</h3>
+          <div class="price">$2k–10k</div>
+          <div class="unit">per month</div>
+          <ul><li>Governance platform: Governor + audit Vault</li><li>Policy management across agents</li><li>Ongoing updates and support</li></ul>
+          <button class="btn" type="button" data-tier="subscription">Talk to us</button>
+        </div>
+        <div class="plan">
+          <h3>Integration</h3>
+          <div class="price">Project-based</div>
+          <div class="unit">scoped per client</div>
+          <ul><li>Connectors to your core and IAM systems</li><li>Policy design and setup</li><li>Rollout support</li></ul>
+          <button class="btn" type="button" data-tier="integration">Discuss scope</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="signup">
+    <div class="wrap">
+      <h2>Become a design partner</h2>
+      <p class="lead">Leave your work email and we will follow up to discuss a pilot. Early partners shape the roadmap and the first scenarios.</p>
+      <form class="lead-form" id="lead-form" novalidate>
+        <div class="row">
+          <label>Work email
+            <input type="email" name="email" required autocomplete="email" placeholder="name@bank.eu">
+          </label>
+          <label>Company
+            <input type="text" name="company" autocomplete="organization" placeholder="Bank or fintech">
+          </label>
+        </div>
+        <div class="row">
+          <label>Your role
+            <select name="role">
+              <option value="ai">AI / automation</option>
+              <option value="risk">Risk / compliance</option>
+              <option value="security">Security / fraud</option>
+              <option value="it">IT / architecture</option>
+              <option value="other">Other</option>
+            </select>
+          </label>
+          <label>Interested in
+            <select name="tier">
+              <option value="pilot">Pilot</option>
+              <option value="subscription">Subscription</option>
+              <option value="integration">Integration</option>
+              <option value="updates">Just product updates</option>
+            </select>
+          </label>
+        </div>
+        <label>What would you want an agent to do safely? (optional)
+          <textarea name="message" placeholder="e.g. revoke tokens after a phishing alert"></textarea>
+        </label>
+        <label class="check"><input type="checkbox" name="consent" required> <span>I agree that AgentGuard may store my details to contact me about this request. They are used only for that purpose.</span></label>
+        <button class="btn" type="submit">Send request</button>
+        <div class="form-msg" id="form-msg" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>FAQ</h2>
+      <details><summary>Is AgentGuard available today?</summary><p>Not yet as a general product. We are building the MVP and looking for 2–3 design partners for paid pilots.</p></details>
+      <details><summary>Does AgentGuard make us EU AI Act compliant?</summary><p>No tool can do that on its own. AgentGuard helps with controls and record-keeping around agent decisions; compliance remains your organisation's responsibility.</p></details>
+      <details><summary>Do we have to replace our agent framework?</summary><p>The goal is to sit between your agents and the systems they act on. Integration details are agreed during the pilot.</p></details>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">© AgentGuard</div>
+</footer>
+
+<script>
+  // Lead capture config. Set formEndpoint to a form backend URL (e.g. Formspree,
+  // Basin, or a Google Apps Script web app) before publishing. While it is empty,
+  // the page runs in test mode and keeps submissions in this browser only.
+  const CONFIG = { product: "agentguard", formEndpoint: "" };
+</script>
+<script>
+  (function () {
+    const form = document.getElementById("lead-form");
+    const msg = document.getElementById("form-msg");
+    const params = new URLSearchParams(location.search);
+    let lastCta = "";
+
+    // Pricing buttons: preselect the option and jump to the form (payment/booking is a stub for now).
+    document.querySelectorAll("[data-tier]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        lastCta = "pricing:" + btn.dataset.tier;
+        form.tier.value = btn.dataset.tier;
+        document.getElementById("signup").scrollIntoView({ behavior: "smooth" });
+        form.email.focus({ preventScroll: true });
+      });
+    });
+    document.querySelectorAll("[data-cta]").forEach(function (a) {
+      a.addEventListener("click", function () { lastCta = a.dataset.cta; });
+    });
+
+    function show(text, ok) { msg.textContent = text; msg.className = "form-msg " + (ok ? "ok" : "err"); }
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      const email = form.email.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { show("Please check your email address.", false); return; }
+      if (!form.consent.checked) { show("Please confirm we may contact you.", false); return; }
+      const lead = {
+        product: CONFIG.product, email: email, company: form.company.value.trim(), role: form.role.value,
+        tier: form.tier.value, message: form.message.value.trim(), cta: lastCta,
+        utm_source: params.get("utm_source") || "", utm_medium: params.get("utm_medium") || "",
+        utm_campaign: params.get("utm_campaign") || "", referrer: document.referrer, ts: new Date().toISOString()
+      };
+      if (!CONFIG.formEndpoint) {
+        const saved = JSON.parse(localStorage.getItem("leads") || "[]");
+        saved.push(lead); localStorage.setItem("leads", JSON.stringify(saved));
+        show("Test mode: request saved in this browser only.", true);
+        form.reset(); return;
+      }
+      try {
+        const res = await fetch(CONFIG.formEndpoint, {
+          method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(lead)
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        show("Thank you. We will be in touch soon.", true);
+        form.reset();
+      } catch (err) {
+        show("Something went wrong. Please try again later.", false);
+      }
+    });
+  })();
+</script>
+</body>
+</html>
