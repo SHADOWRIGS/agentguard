@@ -1,0 +1,25 @@
+{
+  "intent": "iam.revoke_token",
+  "user_id": "user_12345",
+  "token_id": "tok_abc",
+  "auth_log": {
+    "failed_attempts": 7,
+    "last_success": "2026-12-14T01:00:00Z",
+    "ip_addresses": ["203.0.113.1", "198.51.100.5", "192.0.2.10"]
+  },
+  "geoip": {
+    "countries_10min": 3,
+    "countries": ["DE", "JP", "BR"],
+    "distance_km": 15000
+  },
+  "siem_alert": {
+    "severity": "high",
+    "rule": "impossible_travel",
+    "timestamp": "2026-12-14T02:30:00Z"
+  },
+  "account_profile": {
+    "tier": "standard",
+    "mfa_enabled": true,
+    "created_at": "2024-01-15"
+  }
+}
