@@ -1,0 +1,23 @@
+{
+  "policy_id": "bank-default-v1",
+  "description": "Default MVP policy: what agents may do on their own and what needs a human.",
+  "protected_targets": ["acct-treasury-001"],
+  "actions": {
+    "revoke_token": {
+      "allowed_agents": ["security-agent"],
+      "min_confidence": 0.6,
+      "min_support": 2,
+      "max_objections": 0,
+      "max_per_hour": 50
+    },
+    "block_account": {
+      "allowed_agents": ["fraud-agent"],
+      "min_confidence": 0.7,
+      "min_support": 2,
+      "max_objections": 0,
+      "human_above_param": "amount_at_risk_eur",
+      "human_above": 50000,
+      "max_per_hour": 10
+    }
+  }
+}

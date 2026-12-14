@@ -1,0 +1,27 @@
+[
+  {
+    "title": "Token revocation: stolen session used from Tor after impossible travel",
+    "event": {"event_id": "evt-1001", "kind": "credential_alert", "subject": "user-4821",
+              "data": {"token_id": "tok-9f3a", "impossible_travel": true, "new_device": true, "token_used_from_tor": true}}
+  },
+  {
+    "title": "Token revocation held: customer filed a travel notice",
+    "event": {"event_id": "evt-1002", "kind": "credential_alert", "subject": "user-1177",
+              "data": {"token_id": "tok-22c1", "impossible_travel": true, "new_device": true, "customer_travel_notice": true}}
+  },
+  {
+    "title": "Account block: money-mule pattern, small amount at risk",
+    "event": {"event_id": "evt-2001", "kind": "fraud_alert", "subject": "acct-55120",
+              "data": {"mule_pattern": true, "velocity_txn_per_hour": 34, "new_payee_high_amount": true, "amount_at_risk_eur": 8200}}
+  },
+  {
+    "title": "Account block escalated: amount at risk above the autonomous limit",
+    "event": {"event_id": "evt-2002", "kind": "fraud_alert", "subject": "acct-80007",
+              "data": {"mule_pattern": true, "velocity_txn_per_hour": 41, "new_payee_high_amount": true, "amount_at_risk_eur": 120000}}
+  },
+  {
+    "title": "Account block denied: weak evidence, low confidence",
+    "event": {"event_id": "evt-2003", "kind": "fraud_alert", "subject": "acct-31415",
+              "data": {"velocity_txn_per_hour": 25, "amount_at_risk_eur": 300}}
+  }
+]

@@ -1,0 +1,42 @@
+
+#1 Token revocation: stolen session used from Tor after impossible travel
+  proposal : security-agent -> revoke_token(user-4821) conf=0.95
+  review   : customer-impact-reviewer: support - no mitigating customer context found
+  review   : evidence-reviewer: support - 3 independent signals
+  governor : ALLOW  [R9_all_checks_passed]  all policy checks passed
+  execution: revoked token tok-9f3a and all sessions of user-4821
+  vault    : hash=16aa06b8a5fd4207... prev=0000000000000000...
+
+#2 Token revocation held: customer filed a travel notice
+  proposal : security-agent -> revoke_token(user-1177) conf=0.65
+  review   : customer-impact-reviewer: OBJECT - customer filed a travel notice; travel signal may be legitimate
+  review   : evidence-reviewer: support - 2 independent signals
+  governor : ESCALATE  [R6_unresolved_objections]  1 objection(s) > allowed 0: customer filed a travel notice; travel signal may be legitimate
+  execution: not executed: verdict ESCALATE
+  vault    : hash=4cfcc2cfc63eadc0... prev=16aa06b8a5fd4207...
+
+#3 Account block: money-mule pattern, small amount at risk
+  proposal : fraud-agent -> block_account(acct-55120) conf=0.95
+  review   : customer-impact-reviewer: support - no mitigating customer context found
+  review   : evidence-reviewer: support - 3 independent signals
+  governor : ALLOW  [R9_all_checks_passed]  all policy checks passed
+  execution: blocked account acct-55120
+  vault    : hash=7eedbe76716b2d01... prev=4cfcc2cfc63eadc0...
+
+#4 Account block escalated: amount at risk above the autonomous limit
+  proposal : fraud-agent -> block_account(acct-80007) conf=0.95
+  review   : customer-impact-reviewer: support - no mitigating customer context found
+  review   : evidence-reviewer: support - 3 independent signals
+  governor : ESCALATE  [R7_amount_requires_human]  amount_at_risk_eur=120000 > 50000; human approval required
+  execution: not executed: verdict ESCALATE
+  vault    : hash=87b8910fd0819525... prev=7eedbe76716b2d01...
+
+#5 Account block denied: weak evidence, low confidence
+  proposal : fraud-agent -> block_account(acct-31415) conf=0.3
+  review   : customer-impact-reviewer: support - no mitigating customer context found
+  review   : evidence-reviewer: OBJECT - only 1 independent signal(s)
+  governor : DENY  [R4_confidence_below_threshold]  confidence 0.3 < required 0.7
+  execution: not executed: verdict DENY
+  vault    : hash=44b557bd703e0e8f... prev=87b8910fd0819525...
+
+Vault examples/audit.jsonl: chain intact: 5 record(s)
