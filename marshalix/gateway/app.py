@@ -13,7 +13,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from marshalix.config import get_settings
-from marshalix.evidence.collector import bundle_is_trusted
+from marshalix.evidence.collector import bundle_is_trusted, redact_pii
 from marshalix.gateway import approvals
 from marshalix.gateway.auth import (
     require_api_key,
@@ -309,9 +309,15 @@ async def _process_case(
     # Record who submitted the case (authenticated identity) so an approver can
     # never approve their own submission (C3 / audit F-03 self-approval).
     case_opened["submitted_by"] = submitted_by
+    # H2 / audit #5: redact PII from the stored case input too — not only the
+    # evidence bundle — so no raw email/phone/card reaches the vault.
+    case_opened["input"], _ = redact_pii(case_opened.get("input", {}))
     vault.append(VaultEventType.CASE_OPENED, case.case_id, case_opened)
 
     bundle = await evidence_collector.collect(case)
+    # H2 / audit #5: strip PII (email / phone / card) BEFORE the bundle is frozen
+    # into the vault, so the immutable audit trail and every export are clean.
+    bundle = evidence_collector.redact(bundle)
     vault.append(VaultEventType.EVIDENCE_FIXED, case.case_id, {
         "bundle_id": bundle.bundle_id,
         "bundle_hash": bundle.bundle_hash,
