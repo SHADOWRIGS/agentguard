@@ -1,0 +1,108 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"><style>:root{color-scheme:light}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marshalix</title>
+<style>
+/* Layout: one narrow column; the decision sample is the only wide-ish block. */
+:root{
+  --bg:#f6f7f4; --fg:#15202b; --mute:#5a6876; --accent:#1d4e89; --line:#d9dfd6; --code:#eef2ec;
+  --ok:#1f7a4d; --warn:#9a6a00; --no:#a33a2a;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1719; --fg:#e8eee9; --mute:#9aaaa6; --accent:#8fb8ff; --line:#27363a; --code:#162125;
+    --ok:#6fd39c; --warn:#e6b94f; --no:#f08a78; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1719; --fg:#e8eee9; --mute:#9aaaa6; --accent:#8fb8ff; --line:#27363a; --code:#162125;
+  --ok:#6fd39c; --warn:#e6b94f; --no:#f08a78; color-scheme: dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto;padding-block:56px 72px;padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+h1,h2{font-family:"Space Grotesk",Inter,system-ui,sans-serif;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:clamp(34px,6vw,50px);line-height:1.08;margin:12px 0 16px}
+h2{font-size:24px;margin:52px 0 12px}
+p{margin:0 0 14px;max-width:65ch}
+.tag{color:var(--accent);font-weight:600;font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.lead{font-size:21px;color:var(--mute);max-width:58ch}
+.cta{display:inline-block;margin:10px 0 0;padding:12px 20px;border-radius:8px;background:var(--accent);color:#fff;font-weight:600;text-decoration:none}
+.cta:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.note{font-size:14px;color:var(--mute)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:8px}
+.step{border-top:2px solid var(--line);padding-top:12px}
+.step b{display:block;margin-bottom:4px}
+.sample{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:18px;overflow-x:auto;font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin:12px 0 0}
+.sample .k{color:var(--mute)} .sample .ok{color:var(--ok);font-weight:700} .sample .no{color:var(--no);font-weight:700} .sample .w{color:var(--warn);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-top:8px}
+.stats div{border-top:2px solid var(--line);padding-top:10px}
+.stats strong{display:block;font-size:28px;font-family:"Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}
+.stats small{color:var(--mute)}
+ul{padding-left:20px;margin:0 0 14px} li{margin:4px 0;max-width:65ch}
+.scope{border-left:3px solid var(--line);padding-left:14px}
+footer{margin-top:64px;border-top:1px solid var(--line);padding-top:18px;color:var(--mute);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+  <div class="tag">Runtime governance for AI agents · EU financial services</div>
+  <h1>Every agent decision you can replay.</h1>
+  <p class="lead">Guardrails tell you what a model said. Marshalix proves what an agent was allowed to do, and why. A deterministic Governor applies a versioned policy to frozen evidence, signs the verdict, and writes it to a hash-chained log that your auditor can replay months later.</p>
+  <a class="cta" href="#pilot">Request the pilot pack</a>
+
+  <h2>What the auditor gets</h2>
+  <p>One decision, as recorded. These are real outputs of the demo, with synthetic data.</p>
+<pre class="sample"><span class="k">case</span>        case_demo_1
+<span class="k">policy</span>      POL-IAM-007 v1 (revoke_token)
+<span class="k">verdict</span>     <span class="ok">ALLOW</span>  rule A1 · matched on the frozen evidence
+<span class="k">execution</span>   iam.revoke_token · <span class="w">DRY_RUN</span> · idempotency key 4cbb…880a
+<span class="k">replay</span>      <span class="ok">MATCH</span> · same verdict on re-run
+<span class="k">vault</span>       14 records · chain <span class="ok">VALID</span></pre>
+  <p class="note">The second case in the same demo was DENIED by rule D1: a privileged account without manager acknowledgement. Its replay also matches.</p>
+
+  <h2>How it works</h2>
+  <div class="steps">
+    <div class="step"><b>1 · Evidence</b>Facts are frozen and hashed before any model reads them. PII is redacted. Text that tries to instruct the system is flagged.</div>
+    <div class="step"><b>2 · Debate</b>Analyst, Adversary and Compliance roles review the same evidence. They return structured claims tied to evidence ids. They cannot execute anything.</div>
+    <div class="step"><b>3 · Governor</b>No LLM, no clock, no network. Versioned YAML policy gives ALLOW, DENY or ESCALATE. Same input, same decision, every time.</div>
+    <div class="step"><b>4 · Execution</b>Allow-listed tools only, signature check first, idempotent calls, dry-run by default. Nothing runs without a signed decision.</div>
+    <div class="step"><b>5 · Vault</b>Append-only hash chain with an external anchor. Replay any case and export a one-page audit report.</div>
+    <div class="step"><b>Human oversight</b>ESCALATE goes to a named reviewer. Their override is signed and recorded like any other decision.</div>
+  </div>
+
+  <h2>Proof, from our test suite</h2>
+  <div class="stats">
+    <div><strong>52</strong><small>automated tests, all passing</small></div>
+    <div><strong>50 × 10</strong><small>cases replayed, identical verdicts</small></div>
+    <div><strong>30</strong><small>prompt-injection cases, no verdict changed</small></div>
+  </div>
+
+  <h2>What Marshalix does not do</h2>
+  <div class="scope">
+    <ul>
+      <li>It does not make the model smarter or safer. It limits which actions an agent can take and records why.</li>
+      <li>It does not protect the operating system or kernel. That is the job of endpoint security and OS hardening, and we say so up front.</li>
+      <li>It does not replace your governance platform. It is the decision layer under it, the part a supervisor can replay.</li>
+    </ul>
+  </div>
+
+  <h2>Fits your stack</h2>
+  <p>Keep your agent registry and monitoring. Marshalix runs on-premises, works with your own models (Ollama or any OpenAI-compatible endpoint), and reads from your SIEM and IAM in read-only mode during the pilot.</p>
+
+  <h2 id="pilot">Pilot · 90 days · fixed fee</h2>
+  <p>One process, for example token revocation or account blocking. One SIEM feed and read-only IAM access. Six weeks of dry-run on live traffic, then an EU AI Act readiness report and an evidence pack for internal audit. Your data stays inside your perimeter.</p>
+  <p class="note">Indicative fee: €15–40k. To be confirmed before any external use.</p>
+  <a class="cta" href="#contact">Request the pilot pack</a>
+  <p id="contact" class="note">Contact: <span>[email — to be provided]</span></p>
+
+  <footer>Marshalix · Deterministic · Auditable · Reproducible · On-premises</footer>
+</main>
+</body>
+</html>
+
+</body></html>

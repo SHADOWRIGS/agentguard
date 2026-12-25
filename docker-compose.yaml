@@ -1,0 +1,19 @@
+services:
+  marshalix:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - MARSHALIX_DRY_RUN=true
+      - MARSHALIX_POLICIES_DIR=/app/policies
+      - MARSHALIX_VAULT_PATH=/data/marshalix.db
+      # Set a real key before exposing the port:
+      # - MARSHALIX_API_KEYS=replace-with-a-strong-key
+      - MARSHALIX_SIGNING_KEY=change-me-in-production
+    volumes:
+      - ./policies:/app/policies:ro
+      - vault:/data
+    restart: unless-stopped
+
+volumes:
+  vault:

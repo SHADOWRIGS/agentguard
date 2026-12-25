@@ -1,0 +1,306 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Marshalix status</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Marshalix project status report. Shows what has been built, test results, Gumroad product status, and what the owner needs to do next. A progress tracker for the AI governance framework.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+  /* Layout: single column, stacked cards with accent left-border highlights */
+  :root {
+    --bg: #FAFAF9;
+    --bg-card: #FFFFFF;
+    --bg-inset: #F5F5F4;
+    --border: #E7E5E4;
+    --fg: #1C1917;
+    --fg-secondary: #57534E;
+    --fg-muted: #A8A29E;
+    --accent: #2563EB;
+    --accent-soft: rgba(37,99,235,0.07);
+    --green: #16A34A;
+    --green-soft: rgba(22,163,74,0.08);
+    --amber: #D97706;
+    --amber-soft: rgba(217,119,6,0.08);
+    --red: #DC2626;
+    --red-soft: rgba(220,38,38,0.07);
+    --font-display: 'Space Grotesk', system-ui, sans-serif;
+    --font-body: 'Inter', system-ui, sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    --radius: 10px;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0C0A09;
+      --bg-card: #1C1917;
+      --bg-inset: #292524;
+      --border: #44403C;
+      --fg: #FAFAF9;
+      --fg-secondary: #A8A29E;
+      --fg-muted: #78716C;
+      --accent: #3B82F6;
+      --accent-soft: rgba(59,130,246,0.12);
+      --green: #22C55E;
+      --green-soft: rgba(34,197,94,0.12);
+      --amber: #F59E0B;
+      --amber-soft: rgba(245,158,11,0.12);
+      --red: #EF4444;
+      --red-soft: rgba(239,68,68,0.10);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0C0A09;
+    --bg-card: #1C1917;
+    --bg-inset: #292524;
+    --border: #44403C;
+    --fg: #FAFAF9;
+    --fg-secondary: #A8A29E;
+    --fg-muted: #78716C;
+    --accent: #3B82F6;
+    --accent-soft: rgba(59,130,246,0.12);
+    --green: #22C55E;
+    --green-soft: rgba(34,197,94,0.12);
+    --amber: #F59E0B;
+    --amber-soft: rgba(245,158,11,0.12);
+    --red: #EF4444;
+    --red-soft: rgba(239,68,68,0.10);
+    color-scheme: dark;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-body);
+    line-height: 1.6;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 2rem;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; text-wrap: balance; }
+  h1 { font-size: 1.75rem; font-weight: 700; margin-bottom: 0.25rem; }
+  h2 { font-size: 1.15rem; font-weight: 700; margin-bottom: 0.75rem; color: var(--fg); letter-spacing: -0.01em; }
+  .subtitle { color: var(--fg-secondary); font-size: 0.95rem; margin-bottom: 2rem; }
+  .date { color: var(--fg-muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+
+  /* Stat tiles */
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 2rem; }
+  .stat {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1rem;
+  }
+  .stat-value { font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat-label { font-size: 0.75rem; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 0.15rem; }
+  .stat-value.green { color: var(--green); }
+  .stat-value.accent { color: var(--accent); }
+  .stat-value.amber { color: var(--amber); }
+
+  /* Cards */
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .card-accent { border-left: 3px solid var(--accent); }
+  .card-green { border-left: 3px solid var(--green); }
+  .card-amber { border-left: 3px solid var(--amber); }
+  .card-red { border-left: 3px solid var(--red); }
+
+  /* Checklist */
+  .check-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+  .check-list li { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.9rem; }
+  .check-list li::before { flex-shrink: 0; display: inline-block; width: 1.1em; text-align: center; }
+  .check-list li.done { color: var(--fg-secondary); }
+  .check-list li.done::before { content: "\2713"; color: var(--green); font-weight: 600; }
+  .check-list li.todo::before { content: "\25CB"; color: var(--amber); }
+  .check-list li.blocked::before { content: "\25A0"; color: var(--red); font-size: 0.7em; margin-top: 0.25em; }
+
+  /* Badges */
+  .badge {
+    display: inline-block; font-size: 0.7rem; font-weight: 600;
+    padding: 0.15rem 0.5rem; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .badge-green { background: var(--green-soft); color: var(--green); }
+  .badge-amber { background: var(--amber-soft); color: var(--amber); }
+  .badge-red { background: var(--red-soft); color: var(--red); }
+  .badge-accent { background: var(--accent-soft); color: var(--accent); }
+
+  /* Commit log */
+  .commits { display: flex; flex-direction: column; gap: 0.35rem; }
+  .commit { display: flex; gap: 0.5rem; align-items: baseline; font-size: 0.85rem; }
+  .commit-hash { font-family: var(--font-mono); font-size: 0.75rem; color: var(--accent); flex-shrink: 0; }
+  .commit-msg { color: var(--fg-secondary); }
+
+  /* Links */
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .link-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.75rem; }
+  .link-btn {
+    display: inline-flex; align-items: center; gap: 0.35rem;
+    font-size: 0.8rem; font-weight: 500; padding: 0.4rem 0.75rem;
+    border-radius: 6px; background: var(--accent-soft); color: var(--accent);
+    transition: background 0.15s;
+  }
+  .link-btn:hover { background: var(--accent); color: var(--bg-card); text-decoration: none; }
+
+  /* Section spacing */
+  .section { margin-bottom: 2rem; }
+  .section:last-child { margin-bottom: 0; }
+
+  /* Action box */
+  .action-box {
+    background: var(--amber-soft);
+    border: 1px solid var(--amber);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    margin-bottom: 1rem;
+  }
+  .action-box h2 { color: var(--amber); margin-bottom: 0.5rem; }
+  .action-box p { font-size: 0.9rem; color: var(--fg-secondary); margin-bottom: 0.5rem; }
+
+  .mono { font-family: var(--font-mono); font-size: 0.85em; }
+  code { font-family: var(--font-mono); font-size: 0.85em; background: var(--bg-inset); padding: 0.1em 0.35em; border-radius: 4px; }
+  hr { border: none; border-top: 1px solid var(--border); margin: 1.5rem 0; }
+</style>
+
+<div class="wrap">
+  <div style="display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:0.5rem">
+    <h1>Marshalix</h1>
+    <span class="date">14 Dec 2026</span>
+  </div>
+  <p class="subtitle">Project status &mdash; deterministic AI governance for regulated industries</p>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-value green">80</div>
+      <div class="stat-label">Tests passing</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value accent">137</div>
+      <div class="stat-label">Source files</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value green">0</div>
+      <div class="stat-label">Ruff violations</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value amber">Draft</div>
+      <div class="stat-label">Gumroad status</div>
+    </div>
+  </div>
+
+  <!-- Action required -->
+  <div class="section">
+    <div class="action-box">
+      <h2>Action required from you</h2>
+      <p>Two things are blocking monetization &mdash; both are account-level and can only be done by you:</p>
+      <ul class="check-list">
+        <li class="blocked">Connect a payment method on Gumroad so the product can be published &mdash; <a href="https://gumroad.com/settings/payments" target="_blank" rel="noopener">gumroad.com/settings/payments</a></li>
+        <li class="todo">Once payment is connected, tell me to publish the product (or do it from the Gumroad dashboard)</li>
+        <li class="todo">Merge the PR to <code>main</code> (I'll create it when you're ready)</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- What's built -->
+  <div class="section">
+    <h2>What's built <span class="badge badge-green">Complete</span></h2>
+    <div class="card card-green">
+      <ul class="check-list">
+        <li class="done">Evidence Layer &mdash; SIEM, IAM, GeoIP collectors + PII redaction (email, phone, CC &rarr; SHA-256)</li>
+        <li class="done">Debate Engine &mdash; 3 parallel LLM roles (Analyst, Adversary, Compliance), isolated outputs</li>
+        <li class="done">Governor Engine &mdash; deterministic YAML policy DSL, safe expression evaluator, Ed25519 signing</li>
+        <li class="done">Execution Layer &mdash; allow-listed commands, Okta adapter, idempotency, dry-run by default</li>
+        <li class="done">Evidence Vault &mdash; append-only hash chain, replay verification, JSON export for auditors</li>
+        <li class="done">FastAPI Gateway &mdash; full pipeline orchestration, OpenAPI docs with examples</li>
+        <li class="done">HTMX Console &mdash; real-time monitoring dashboard</li>
+        <li class="done">5 policy templates &mdash; IAM Lock, Fraud Review, Payment Auth, Data Export, API Rate Limit</li>
+        <li class="done">80 tests &mdash; unit, integration, gateway, end-to-end</li>
+        <li class="done">CI/CD &mdash; GitHub Actions (ruff lint + format + pytest)</li>
+        <li class="done">MIT License</li>
+        <li class="done">Professional README with architecture diagram and badges</li>
+        <li class="done">Landing page (<code>docs/index.html</code>) with dark/light mode</li>
+        <li class="done">Docker Compose deployment config</li>
+        <li class="done">Ruff lint + format &mdash; zero violations</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Gumroad -->
+  <div class="section">
+    <h2>Gumroad product <span class="badge badge-amber">Draft</span></h2>
+    <div class="card card-amber">
+      <p style="font-size:0.9rem;color:var(--fg-secondary);margin-bottom:0.75rem">
+        Product draft is live at <a href="https://shadowrigs.gumroad.com/l/tadlpi" target="_blank" rel="noopener">shadowrigs.gumroad.com/l/tadlpi</a>.
+        Pay-what-you-want, suggested $49, in the Security &amp; Compliance category. Content link to GitHub repo is attached.
+      </p>
+      <ul class="check-list">
+        <li class="done">Product name, description, and pricing configured</li>
+        <li class="done">Category: Software Development / Cybersecurity / Security &amp; Compliance</li>
+        <li class="done">Tags: ai-governance, fintech, compliance, ai-safety, fastapi, python, banking, audit</li>
+        <li class="done">Content link: GitHub repo access after purchase</li>
+        <li class="todo">Cover image (you can upload from the Gumroad dashboard)</li>
+        <li class="blocked">Payment method required to publish</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- Git history -->
+  <div class="section">
+    <h2>Recent commits <span class="badge badge-accent">Branch: ccr-2206f689-crz0kx</span></h2>
+    <div class="card">
+      <div class="commits">
+        <div class="commit"><span class="commit-hash">f12279d</span><span class="commit-msg">Update test count to 80 in READMEs</span></div>
+        <div class="commit"><span class="commit-hash">9980265</span><span class="commit-msg">Add landing page, gateway tests, and fix all integration issues</span></div>
+        <div class="commit"><span class="commit-hash">20ebbe7</span><span class="commit-msg">Rewrite README as professional project showcase</span></div>
+        <div class="commit"><span class="commit-hash">cbc8b6b</span><span class="commit-msg">Improve API documentation with OpenAPI metadata and examples</span></div>
+        <div class="commit"><span class="commit-hash">2bf09b3</span><span class="commit-msg">Add 3 policy templates: Payment, Data Export, API Rate Limit</span></div>
+        <div class="commit"><span class="commit-hash">4bab858</span><span class="commit-msg">Add GitHub Actions CI and MIT LICENSE</span></div>
+        <div class="commit"><span class="commit-hash">b6592a5</span><span class="commit-msg">Add Marshalix MVP &mdash; deterministic governance layer for AI agents</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Architecture -->
+  <div class="section">
+    <h2>Architecture summary</h2>
+    <div class="card card-accent" style="font-family:var(--font-mono);font-size:0.78rem;line-height:1.7;overflow-x:auto;white-space:pre;color:var(--fg-secondary)">Agent Request
+  &darr;
+Evidence Layer    &mdash; collect SIEM/IAM/GeoIP, freeze bundle, redact PII
+  &darr;
+Debate Engine     &mdash; 3 LLM roles argue in parallel (isolated)
+  &darr;
+Governor          &mdash; deterministic YAML rules, Ed25519 signature
+  &darr;
+Execution Layer   &mdash; allow-listed tools, idempotency, dry-run
+  &darr;
+Evidence Vault    &mdash; append-only hash chain, replay, export</div>
+  </div>
+
+  <!-- What's next -->
+  <div class="section">
+    <h2>What's next</h2>
+    <div class="card">
+      <ul class="check-list">
+        <li class="todo">Create PR to merge branch into <code>main</code></li>
+        <li class="todo">Publish Gumroad product (after payment connected)</li>
+        <li class="todo">Set up GitHub Pages for the landing page</li>
+        <li class="todo">Optional: custom domain for the landing page</li>
+        <li class="todo">Optional: add a demo video or GIF to the README</li>
+        <li class="todo">Optional: write a launch post for social media / email list</li>
+      </ul>
+    </div>
+  </div>
+
+  <hr>
+  <p style="font-size:0.8rem;color:var(--fg-muted);text-align:center">
+    Repository: <a href="https://github.com/SHADOWRIGS/CYberEagle" target="_blank" rel="noopener">SHADOWRIGS/CYberEagle</a>
+    &nbsp;&middot;&nbsp;
+    Gumroad: <a href="https://shadowrigs.gumroad.com/l/tadlpi" target="_blank" rel="noopener">shadowrigs.gumroad.com</a>
+  </p>
+</div>
+
+</body></html>

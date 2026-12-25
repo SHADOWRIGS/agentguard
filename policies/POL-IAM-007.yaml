@@ -1,0 +1,29 @@
+policy: POL-IAM-007
+version: 3
+scope: action.revoke_token
+required_evidence:
+  - auth_log
+  - geoip
+  - account_profile
+
+deny_if:
+  - id: D1
+    when: "account_profile_tier == 'privileged' and not has_manager_ack"
+    description: "Privileged accounts require manager acknowledgement before revocation"
+  - id: D2
+    when: "adversary_risk_flag_false_positive_travel and geoip_distance_km < 500"
+    description: "Likely legitimate travel — do not revoke"
+
+allow_if:
+  - id: A1
+    when: "geoip_countries_10min >= 3 and auth_log_failed_attempts >= 5"
+    description: "Impossible travel with multiple failed attempts — revoke"
+  - id: A2
+    when: "siem_alert_severity == 'critical' and account_profile_tier != 'privileged'"
+    description: "Critical SIEM alert on non-privileged account — revoke"
+
+escalate_to: "role:soc_lead"
+
+args_from:
+  user_id: user_id_raw
+  token_id: token_id_raw

@@ -1,0 +1,25 @@
+policy: POL-IAM-008
+version: 1
+scope: action.block_account
+required_evidence:
+  - auth_log
+  - geoip
+  - account_profile
+
+deny_if:
+  - id: D1
+    when: "account_profile_tier == 'privileged'"
+    description: "Never auto-block a privileged account"
+
+allow_if:
+  - id: A1
+    when: "auth_log_failed_attempts >= 10 and geoip_countries_10min >= 2"
+    description: "Brute force from several countries"
+  - id: A2
+    when: "siem_alert_severity == 'critical'"
+    description: "Critical SIEM alert"
+
+escalate_to: "role:soc_lead"
+
+args_from:
+  account_id: user_id_raw

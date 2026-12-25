@@ -1,0 +1,28 @@
+# Decision only: no payment connector is wired, so an ALLOW is refused by the executor.
+policy: POL-PAY-001
+version: 1
+scope: action.authorize_payment
+intents: [payment.authorize]
+required_evidence:
+  - transaction_log
+  - account_profile
+  - fraud_score
+
+deny_if:
+  - id: D1
+    when: "transaction_log_amount > 10000 and not manager_approval_raw"
+    description: "Large payment without manager approval"
+  - id: D2
+    when: "fraud_score_risk_level == 'critical'"
+    description: "Critical fraud score"
+
+allow_if:
+  - id: A1
+    when: "fraud_score_risk_level == 'low' and transaction_log_amount > 0 and transaction_log_amount <= 5000"
+    description: "Small low-risk payment; a missing amount never matches"
+
+escalate_to: "role:fraud_analyst"
+
+args_from:
+  transaction_id: transaction_id_raw
+  amount: transaction_log_amount

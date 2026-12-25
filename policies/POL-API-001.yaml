@@ -1,0 +1,28 @@
+# Decision only: no gateway connector is wired, so an ALLOW is refused by the executor.
+policy: POL-API-001
+version: 1
+scope: action.override_rate_limit
+intents: [api.rate_limit_override]
+required_evidence:
+  - usage_metrics
+  - account_profile
+  - support_ticket
+
+deny_if:
+  - id: D1
+    when: "account_profile_tier == 'free'"
+    description: "No overrides on the free tier"
+
+allow_if:
+  - id: A1
+    when: "account_profile_tier == 'enterprise' and usage_metrics_p99_latency_ms >= 500"
+    description: "Enterprise customer is being throttled"
+  - id: A2
+    when: "support_ticket_priority == 'critical' and account_profile_tier == 'pro'"
+    description: "Critical ticket from a pro customer"
+
+escalate_to: "role:platform_engineer"
+
+args_from:
+  api_key_id: api_key_id_raw
+  new_limit: requested_limit_raw
