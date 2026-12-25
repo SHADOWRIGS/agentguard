@@ -4,21 +4,21 @@ LibreChat запускает MCP-серверы как процессы со std
 (`fetch`) нельзя запускать внутри контейнера LibreChat: оттуда видны MongoDB,
 Guard, LiteLLM и домашняя сеть. Поэтому:
 
-  LibreChat ─► nexora-mcp-proxy (Guard) ─► nexora-sandbox-connect ─┐  общий том
-                                                                   ▼  /run/nexora-sandbox/fetch.sock
+  LibreChat ─► marshalix-mcp-proxy (Guard) ─► marshalix-sandbox-connect ─┐  общий том
+                                                                   ▼  /run/marshalix-sandbox/fetch.sock
   контейнер sandbox-fetch (сеть internal, без маршрута наружу) ◄───┘
-     nexora-sandbox-serve ─► на каждое подключение — свой процесс mcp-server-fetch
-                                 └─► весь HTTP только через nexora-egress (публичные адреса)
+     marshalix-sandbox-serve ─► на каждое подключение — свой процесс mcp-server-fetch
+                                 └─► весь HTTP только через marshalix-egress (публичные адреса)
 
 Сокет — файл на томе, а не TCP-порт: у контейнера-песочницы нет ни одной
 сети, кроме изолированной сети до egress (или нет сети вовсе), и он не может
 достучаться до LibreChat. У каждой песочницы СВОЙ том с сокетом
-(/run/nexora-sandbox/<id>/<id>.sock): песочница не видит сокеты соседей и не
+(/run/marshalix-sandbox/<id>/<id>.sock): песочница не видит сокеты соседей и не
 может позвать, например, `filesystem` в обход Guard. Guard стоит ДО моста,
 поэтому каждый вызов по-прежнему проходит allow/confirm/deny.
 
 Каждый человек — отдельно. Первой строкой мост передаёт, чей это сеанс:
-`NEXORA-SANDBOX/1 user=<id>`. Песочница подставляет id вместо `{user}` в команду,
+`MARSHALIX-SANDBOX/1 user=<id>`. Песочница подставляет id вместо `{user}` в команду,
 переменные окружения и папки (`--user-dir`), поэтому у каждого своя память и своя
 рабочая папка. Нет строки, она длиннее предела или id не похож на id — сеанс
 закрывается, сервер не запускается (fail closed).
@@ -46,7 +46,7 @@ import threading
 from pathlib import Path
 
 MAX_SESSIONS = 16
-HELLO = b"NEXORA-SANDBOX/1 user="
+HELLO = b"MARSHALIX-SANDBOX/1 user="
 HELLO_TIMEOUT = 5.0
 MAX_HELLO = 128
 # id человека: только буквы, цифры, «_» и «-» — его нельзя превратить в путь («..», «/»).
@@ -218,14 +218,14 @@ class SandboxServer:
             try:
                 command, env = self.prepare(user)
             except (OSError, RuntimeError, ValueError) as exc:
-                print(f"[nexora-sandbox] сеанс отклонён: {exc.__class__.__name__}", file=sys.stderr, flush=True)
+                print(f"[marshalix-sandbox] сеанс отклонён: {exc.__class__.__name__}", file=sys.stderr, flush=True)
                 return
             try:
                 proc = await asyncio.create_subprocess_exec(
                     *command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, env=env,
                     **self.spawn_options(user))
             except (OSError, KeyError, subprocess.SubprocessError) as exc:
-                print(f"[nexora-sandbox] сервер не запущен: {exc.__class__.__name__}", file=sys.stderr, flush=True)
+                print(f"[marshalix-sandbox] сервер не запущен: {exc.__class__.__name__}", file=sys.stderr, flush=True)
                 return
             assert proc.stdin is not None and proc.stdout is not None
 
@@ -267,16 +267,16 @@ class SandboxServer:
 def connect(socket_path: str, stdin=None, stdout=None, user: str | None = None) -> int:
     """Клиент: stdin → сокет, сокет → stdout. Так LibreChat видит обычный stdio-сервер.
 
-    user — id человека (по умолчанию NEXORA_USER_ID, его подставляет LibreChat).
+    user — id человека (по умолчанию MARSHALIX_USER_ID, его подставляет LibreChat).
     Без корректного id мост не подключается: иначе все люди попали бы в одну папку.
     """
     stdin = stdin or sys.stdin.buffer
     stdout = stdout or sys.stdout.buffer
-    user = os.environ.get("NEXORA_USER_ID", "") if user is None else user
+    user = os.environ.get("MARSHALIX_USER_ID", "") if user is None else user
     try:
         hello = hello_line(user)
     except ValueError:
-        print("[nexora-sandbox] неизвестно, чей это сеанс (NEXORA_USER_ID пуст или некорректен)",
+        print("[marshalix-sandbox] неизвестно, чей это сеанс (MARSHALIX_USER_ID пуст или некорректен)",
               file=sys.stderr, flush=True)
         return 2
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -284,7 +284,7 @@ def connect(socket_path: str, stdin=None, stdout=None, user: str | None = None) 
         sock.connect(socket_path)
         sock.sendall(hello)
     except OSError as exc:
-        print(f"[nexora-sandbox] песочница недоступна ({exc.__class__.__name__}): {socket_path}",
+        print(f"[marshalix-sandbox] песочница недоступна ({exc.__class__.__name__}): {socket_path}",
               file=sys.stderr, flush=True)
         sock.close()
         return 1
@@ -353,7 +353,7 @@ def run_serve(argv: list[str] | None = None) -> int:
 
     async def main() -> None:
         srv = await server.start()
-        print(f"[nexora-sandbox] {args.socket} → {' '.join(cmd)}", file=sys.stderr, flush=True)
+        print(f"[marshalix-sandbox] {args.socket} → {' '.join(cmd)}", file=sys.stderr, flush=True)
         async with srv:
             await srv.serve_forever()
 

@@ -1,10 +1,10 @@
 """MCP-прокси: ставится между чатом (LibreChat) и любым MCP-сервером.
 
 Запуск вместо исходного сервера:
-    python -m nexora_guard.mcp_proxy --server telegram --risk medium -- npx some-mcp-server
+    python -m marshalix_guard.mcp_proxy --server telegram --risk medium -- npx some-mcp-server
 
 Прокси пропускает все сообщения JSON-RPC как есть, но перехватывает
-`tools/call`: спрашивает NEXORA Guard и
+`tools/call`: спрашивает MARSHALIX Guard и
   allow   → передаёт вызов серверу,
   confirm → ждёт, пока человек нажмёт кнопку (ссылка уходит в ответ),
   deny    → сразу возвращает понятное объяснение, сервер вызов не видит.
@@ -81,7 +81,7 @@ class Interceptor:
         try:
             verdict = self.evaluate(payload)
         except Exception as exc:  # Guard недоступен → безопаснее не выполнять
-            return _tool_error(message.get("id"), f"Защита NEXORA недоступна ({exc.__class__.__name__}), действие не выполнено.")
+            return _tool_error(message.get("id"), f"Защита MARSHALIX недоступна ({exc.__class__.__name__}), действие не выполнено.")
         decision = verdict.get("decision")
         if decision == "allow":
             return None
@@ -96,7 +96,7 @@ class Interceptor:
             # Режим по умолчанию: сразу вернуть ссылку в чат — человек видит её и нажимает.
             return _tool_error(message.get("id"), notice)
         deadline = time.monotonic() + self.wait_seconds
-        print(f"[nexora-guard] {notice}", file=sys.stderr, flush=True)
+        print(f"[marshalix-guard] {notice}", file=sys.stderr, flush=True)
         while time.monotonic() < deadline:
             status = self.poll(approval_id).get("status")
             if status == "approved":
@@ -108,16 +108,16 @@ class Interceptor:
 
 
 def run(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="NEXORA Guard MCP proxy")
+    ap = argparse.ArgumentParser(description="MARSHALIX Guard MCP proxy")
     ap.add_argument("--server", required=True, help="имя сервера из каталога")
     ap.add_argument("--risk", default="unverified")
-    ap.add_argument("--user", default=os.environ.get("NEXORA_USER_ID", "local"))
-    ap.add_argument("--guard-url", default=os.environ.get("NEXORA_GUARD_URL", "http://localhost:8787"))
-    ap.add_argument("--public-url", default=os.environ.get("NEXORA_GUARD_PUBLIC_URL", ""))
+    ap.add_argument("--user", default=os.environ.get("MARSHALIX_USER_ID", "local"))
+    ap.add_argument("--guard-url", default=os.environ.get("MARSHALIX_GUARD_URL", "http://localhost:8787"))
+    ap.add_argument("--public-url", default=os.environ.get("MARSHALIX_GUARD_PUBLIC_URL", ""))
     ap.add_argument("--actions", default="", help="JSON {tool: action_class} из каталога")
     ap.add_argument("--paths", default="", help="JSON {tool: [аргументы-пути]} из каталога")
     ap.add_argument("--label", default=None, help="понятное имя инструмента для объяснений")
-    ap.add_argument("--wait", type=float, default=float(os.environ.get("NEXORA_GUARD_WAIT", "0")),
+    ap.add_argument("--wait", type=float, default=float(os.environ.get("MARSHALIX_GUARD_WAIT", "0")),
                     help="сколько секунд ждать решения (0 = сразу вернуть ссылку в чат)")
     ap.add_argument("command", nargs=argparse.REMAINDER)
     args = ap.parse_args(argv)
@@ -125,7 +125,7 @@ def run(argv: list[str] | None = None) -> int:
     if not cmd:
         ap.error("укажите команду MCP-сервера после --")
 
-    client = GuardClient(args.guard_url, os.environ.get("NEXORA_GUARD_TOKEN", ""))
+    client = GuardClient(args.guard_url, os.environ.get("MARSHALIX_GUARD_TOKEN", ""))
     interceptor = Interceptor(
         args.server, args.user, args.risk, client.evaluate, client.approval,
         public_url=args.public_url, action_classes=json.loads(args.actions) if args.actions else None,

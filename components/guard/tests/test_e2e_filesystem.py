@@ -1,6 +1,6 @@
 """Сквозной тест с настоящим MCP-сервером @modelcontextprotocol/server-filesystem.
 
-Запускается, только если есть npx и пакет можно скачать (NEXORA_E2E=1).
+Запускается, только если есть npx и пакет можно скачать (MARSHALIX_E2E=1).
 Guard поднимается настоящим uvicorn, прокси — настоящим процессом.
 """
 
@@ -18,8 +18,8 @@ import httpx
 import pytest
 
 pytestmark = pytest.mark.skipif(
-    os.environ.get("NEXORA_E2E") != "1" or shutil.which("npx") is None,
-    reason="сквозной тест: NEXORA_E2E=1 и npx",
+    os.environ.get("MARSHALIX_E2E") != "1" or shutil.which("npx") is None,
+    reason="сквозной тест: MARSHALIX_E2E=1 и npx",
 )
 GUARD_DIR = Path(__file__).resolve().parent.parent
 FS_PACKAGE = "@modelcontextprotocol/server-filesystem@2.4.1"
@@ -40,9 +40,9 @@ def guard(tmp_path):
     policy.write_text((GUARD_DIR / "policies/default.yaml").read_text(encoding="utf-8")
                       .replace("/workspace/{user}", f"{workspace}/{{user}}")
                       .replace("  - /workspace", f"  - {workspace}"), encoding="utf-8")
-    env = os.environ | {"NEXORA_GUARD_POLICY": str(policy), "NEXORA_GUARD_AUDIT": str(tmp_path / "audit.jsonl"),
-                        "NEXORA_GUARD_TOKEN": ""}
-    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "--factory", "nexora_guard.api:create_app",
+    env = os.environ | {"MARSHALIX_GUARD_POLICY": str(policy), "MARSHALIX_GUARD_AUDIT": str(tmp_path / "audit.jsonl"),
+                        "MARSHALIX_GUARD_TOKEN": ""}
+    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "--factory", "marshalix_guard.api:create_app",
                              "--port", str(port)], cwd=GUARD_DIR, env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     url = f"http://127.0.0.1:{port}"
@@ -63,15 +63,15 @@ class Session:
         actions = json.dumps(actions or {"write_file": "write", "read_text_file": "read"})
         extra = ["--paths", json.dumps(paths)] if paths else []
         command = command or ["npx", "-y", FS_PACKAGE, str(workspace)]
-        env = os.environ | ({"NEXORA_USER_ID": user} if user else {})
+        env = os.environ | ({"MARSHALIX_USER_ID": user} if user else {})
         self.p = subprocess.Popen(
-            [sys.executable, "-m", "nexora_guard.mcp_proxy", "--server", server, "--risk", risk,
+            [sys.executable, "-m", "marshalix_guard.mcp_proxy", "--server", server, "--risk", risk,
              "--guard-url", guard_url, "--actions", actions, "--wait", str(wait), *extra, "--", *command],
             cwd=GUARD_DIR, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
             env=env)
         self.next_id = 0
         self.send("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
-                                 "clientInfo": {"name": "nexora-test", "version": "0"}})
+                                 "clientInfo": {"name": "marshalix-test", "version": "0"}})
         self.p.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
         self.p.stdin.flush()
 
@@ -175,7 +175,7 @@ def sandbox_serve(tmp_path):
 
     def start(name, *args):
         sock = tmp_path / "run" / name / f"{name}.sock"
-        proc = subprocess.Popen([sys.executable, "-c", "from nexora_guard.sandbox import run_serve; run_serve()",
+        proc = subprocess.Popen([sys.executable, "-c", "from marshalix_guard.sandbox import run_serve; run_serve()",
                                  "--socket", str(sock), *args], cwd=GUARD_DIR,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         procs.append(proc)
@@ -192,7 +192,7 @@ def sandbox_serve(tmp_path):
 
 
 def bridge(sock):
-    return [sys.executable, "-c", "from nexora_guard.sandbox import run_connect; raise SystemExit(run_connect())", sock]
+    return [sys.executable, "-c", "from marshalix_guard.sandbox import run_connect; raise SystemExit(run_connect())", sock]
 
 
 FS_ACTIONS = {"write_file": "write", "read_text_file": "read", "move_file": "write"}

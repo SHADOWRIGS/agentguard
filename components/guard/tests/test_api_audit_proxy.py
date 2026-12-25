@@ -3,9 +3,9 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from nexora_guard.api import create_app
-from nexora_guard.audit import AuditLog
-from nexora_guard.mcp_proxy import Interceptor
+from marshalix_guard.api import create_app
+from marshalix_guard.audit import AuditLog
+from marshalix_guard.mcp_proxy import Interceptor
 
 
 def make_client(tmp_path, token=""):
@@ -74,7 +74,7 @@ def test_audit_chain_and_tamper_detection(tmp_path):
 
 
 def test_approval_expires(tmp_path):
-    from nexora_guard.approvals import ApprovalStore
+    from marshalix_guard.approvals import ApprovalStore
     s = ApprovalStore(ttl_seconds=10)
     p = s.create("u", "t", "x")
     assert s.get(p.id, now=p.created + 11).status == "expired"
@@ -105,9 +105,9 @@ def test_proxy_blocks_denied_with_explanation():
 def test_proxy_returns_link_immediately_by_default():
     v = {"decision": "confirm", "approval_id": "a1", "confirm_url": "/confirm/a1", "explanation": "Отправить?"}
     i = Interceptor("telegram", "u", "low", evaluate=lambda p: v, poll=lambda _: {"status": "pending"},
-                    public_url="https://nexora.app")
+                    public_url="https://marshalix.app")
     text = i.handle(MSG)["result"]["content"][0]["text"]
-    assert "https://nexora.app/confirm/a1" in text and "повтори" in text
+    assert "https://marshalix.app/confirm/a1" in text and "повтори" in text
 
 
 def test_proxy_waits_for_human():
@@ -139,7 +139,7 @@ def test_proxy_end_to_end_with_fake_server(tmp_path):
     guard.write_text(
         "import json, sys\n"
         "sys.path.insert(0, %r)\n"
-        "from nexora_guard import mcp_proxy\n"
+        "from marshalix_guard import mcp_proxy\n"
         "class Stub:\n"
         "    def __init__(self, *a, **k): pass\n"
         "    def evaluate(self, p): return {'decision': 'deny', 'explanation': 'blocked'} if p['tool']=='delete_all' else {'decision':'allow'}\n"

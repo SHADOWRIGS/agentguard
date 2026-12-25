@@ -1,4 +1,4 @@
-"""Движок политик NEXORA Guard.
+"""Движок политик MARSHALIX Guard.
 
 Порядок проверки вызова инструмента:
 1. Жёсткие запреты по аргументам (секреты, системные пути, выход из папки).
@@ -308,7 +308,7 @@ class Policy:
             return ["неизвестно, чья это папка (некорректный id человека)"]
         if call.action_class not in ACTION_CLASSES or call.action_class == "unknown":
             # Новый инструмент после обновления сервера: какие у него аргументы-пути, неизвестно.
-            return [f"инструмент «{call.tool}» не описан в каталоге NEXORA"]
+            return [f"инструмент «{call.tool}» не описан в каталоге MARSHALIX"]
         root = template.replace(_USER_PLACEHOLDER, call.user_id)
         keys = set(_PATH_KEYS) | {a.lower() for a in call.path_args}
         bad = []
@@ -357,7 +357,7 @@ class Policy:
         if call.server_risk == "unverified" and action != "read":
             unverified = Decision(self.unverified_servers)
             if _STRICTNESS[unverified] > _STRICTNESS[decision]:
-                reasons.append("инструмент не прошёл проверку каталога NEXORA")
+                reasons.append("инструмент не прошёл проверку каталога MARSHALIX")
                 decision, rule = unverified, "unverified_server"
         if call.server_risk == "high" and decision == Decision.ALLOW and action != "read":
             reasons.append("у этого инструмента высокий уровень риска")
@@ -366,7 +366,7 @@ class Policy:
         if action == "write":
             outside = self._outside_sandbox(call)
             if outside:
-                reasons.append("запись вне рабочей папки NEXORA: " + ", ".join(outside))
+                reasons.append("запись вне рабочей папки MARSHALIX: " + ", ".join(outside))
                 decision, rule = _stricter(decision, Decision.CONFIRM), "write_outside_sandbox"
 
         if action in ("send", "publish"):
