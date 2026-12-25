@@ -19,7 +19,9 @@
 - [ ] **Ed25519 вместо HMAC** для вердиктов, ключ из KMS/HSM (асимметрия: подделка подписи невозможна при утечке одного ключа)
 - [ ] **Внешний якорь через провайдер**: интерфейс AnchorProvider → S3 Object Lock / webhook (не только локальный sidecar)
 - [ ] **Nonce в evidence** (replay evidence между кейсами) — когда появятся подписанные коллекторы
-- [ ] **Circuit breaker Debate**: таймаут LLM → DENY (fail-closed), а не зависание
+- [x] **Circuit breaker**: таймаут/сбой зависимости → fail-closed (resilience/circuit_breaker.py)
+- [x] **Canary-guard**: canary/honeypot-токен в ответе агента → hard_block (remediation/canary_guard.py)
+- [x] **Chunk-ACL для RAG**: доступ к чанку по роли и clearance (remediation/chunk_acl.py)
 - [ ] **Splunk-коннектор** (сейчас мок)
 - [ ] **PostgreSQL** backend (конкурентная запись, репликация)
 - [ ] **PolicyAnalyzer**: reachability/shadowing + обязательный default:deny при загрузке политики
