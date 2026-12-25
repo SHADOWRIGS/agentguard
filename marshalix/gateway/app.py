@@ -29,6 +29,7 @@ from marshalix.gateway.deps import (
     get_governor,
     get_vault,
 )
+from marshalix.gateway.validation import InputTooLargeError, validate_case_input
 from marshalix.models import (
     ActionPlan,
     Case,
@@ -340,6 +341,21 @@ async def _process_case(
     tenant_id: str,
     submitted_by: str = "anonymous",
 ) -> CaseResponse:
+    settings = get_settings()
+    # F-09: reject oversized / pathological input with a clean 422 before it
+    # reaches the pipeline (DoS lever + would otherwise surface as a 500).
+    try:
+        validate_case_input(
+            intent,
+            input_data,
+            max_intent_length=settings.max_intent_length,
+            max_input_bytes=settings.max_input_bytes,
+            max_input_depth=settings.max_input_depth,
+            max_input_items=settings.max_input_items,
+        )
+    except InputTooLargeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
     vault = get_vault()
     evidence_collector = get_evidence()
     debate = get_debate()
@@ -375,7 +391,6 @@ async def _process_case(
     decision = governor.govern(bundle, outputs, policy)
     decision.case_id = case.case_id
 
-    settings = get_settings()
     _apply_fail_closed_downgrades(
         decision,
         outputs=outputs,
