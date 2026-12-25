@@ -8,6 +8,25 @@ from marshalix.models import Case, EvidenceBundle, Fact
 
 _DEFAULT_PII_FIELDS = {"email", "phone", "name", "full_name", "first_name", "last_name", "ssn"}
 
+_UNTRUSTED_OPEN = "<untrusted_evidence>"
+_UNTRUSTED_CLOSE = "</untrusted_evidence>"
+
+
+def sanitize_for_llm(value: object, max_len: int = 512) -> str:
+    """Neutralize an external value before it is placed inside an LLM prompt.
+
+    Evidence fields (user_agent, note, reason, …) are attacker-controlled. Three
+    defences, so a value cannot escape its wrapper or read as an instruction:
+    drop non-printable characters (newlines/escapes used to fake prompt turns),
+    defang the untrusted-evidence tags so a value can't close the wrapper, and
+    cap the length. The Governor never decides on this text — it decides on the
+    typed fields — but the debate LLM sees it, so it is fenced here too.
+    """
+    text = str(value)
+    cleaned = "".join(ch for ch in text if ch.isprintable())
+    cleaned = cleaned.replace(_UNTRUSTED_CLOSE, "[/evidence]").replace(_UNTRUSTED_OPEN, "[evidence]")
+    return cleaned[:max_len]
+
 
 class EvidenceCollector:
     """Collects evidence from case input and external sources into a hashed bundle."""
