@@ -28,6 +28,15 @@ from marshalix.models import (
 
 logger = logging.getLogger(__name__)
 
+# model.name marker on a debate output whose live model was unavailable and fell
+# back to the deterministic stub. The gateway treats such a debate as degraded.
+_DEGRADED_MODEL = "stub-fallback"
+
+
+def debate_degraded(outputs: list) -> bool:
+    """True if any role's live model was requested but unavailable (fell back)."""
+    return any(getattr(o.model, "name", None) == _DEGRADED_MODEL for o in outputs)
+
 _ROLE_PROMPTS: dict[Role, str] = {
     Role.ANALYST: (
         "You are the Analyst in a runtime AI-governance system. Argue why the "
@@ -71,17 +80,31 @@ class DebateOrchestrator:
 
     async def run(self, case: Case, bundle: EvidenceBundle) -> list[DebateOutput]:
         case_id = case.case_id if isinstance(case, Case) else case
+        intent = case.intent if isinstance(case, Case) else ""
         roles = [Role.ANALYST, Role.ADVERSARY, Role.COMPLIANCE]
-        return [self._run_role(role, case_id, bundle) for role in roles]
+        return [self._run_role(role, case_id, bundle, intent) for role in roles]
 
-    def _run_role(self, role: Role, case_id: str, bundle: EvidenceBundle) -> DebateOutput:
+    def _run_role(
+        self, role: Role, case_id: str, bundle: EvidenceBundle, intent: str = ""
+    ) -> DebateOutput:
         if not self._use_llm:
             return self._stub_role(role, case_id, bundle)
         try:
-            return self._llm_role(role, case_id, bundle)
+            # Pass the real intent through so the live model debates the actual
+            # action, not the "the requested action" placeholder (audit: H3-intent).
+            return self._llm_role(role, case_id, bundle, intent)
         except Exception as exc:  # unreachable model, bad JSON, schema drift
             logger.warning("LLM role %s failed (%s); falling back to stub", role, exc)
-            return self._stub_role(role, case_id, bundle)
+            out = self._stub_role(role, case_id, bundle)
+            # Mark the degradation: a live model was REQUESTED but unavailable.
+            # The gateway escalates an ALLOW built on a degraded debate instead of
+            # silently executing (H6 / audit 1.6 fail-open on LLM degradation).
+            out.model = ModelInfo(
+                name=_DEGRADED_MODEL,
+                version="degraded",
+                prompt_hash=out.model.prompt_hash if out.model else "",
+            )
+            return out
 
     @staticmethod
     def _facts_table(bundle: EvidenceBundle) -> str:

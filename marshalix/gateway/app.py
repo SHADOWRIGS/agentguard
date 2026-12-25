@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from marshalix.config import get_settings
+from marshalix.debate.orchestrator import debate_degraded
 from marshalix.evidence.collector import bundle_is_trusted, redact_pii
 from marshalix.gateway import approvals
 from marshalix.gateway.auth import (
@@ -333,6 +334,19 @@ async def _process_case(
     policy = governor.find_policy(intent)
     decision = governor.govern(bundle, outputs, policy)
     decision.case_id = case.case_id
+
+    # Fail-closed on a degraded debate (H6 / audit 1.6): if a live model was
+    # configured but unavailable, a role fell back to the deterministic stub. Do
+    # not auto-execute an ALLOW built on that degraded deliberation — escalate.
+    if decision.verdict == Verdict.ALLOW and debate_degraded(outputs):
+        logger.warning(
+            "case %s: downgrading ALLOW to ESCALATE — debate degraded (live model unavailable)",
+            case.case_id,
+        )
+        decision.verdict = Verdict.ESCALATE
+        decision.matched_rule = "llm_unavailable"
+        decision.allowed_tools = []
+        decision.action_plan = ActionPlan()
 
     # Fail-closed on self-asserted evidence (C1 / audit F-01): in live mode a
     # real action must never auto-execute on an ALLOW that was built only from
