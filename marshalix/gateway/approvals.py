@@ -286,6 +286,32 @@ def engage_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "
         "denied_cases": denied,
         "engaged_at": _utcnow().isoformat(),
     }
+    record["action"] = "engage"
     record["signature"] = _reviewer_signature(record, signing_key)
     vault.append(VaultEventType.KILL_SWITCH, "system", record)
     return {"status": "kill_switch_engaged", "denied_pending": denied, "operator": operator}
+
+
+def release_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "") -> dict[str, Any]:
+    """Lift the emergency stop so normal execution can resume. Writes a signed
+    KILL_SWITCH release record (the switch state is the latest such record)."""
+    record = {
+        "operator": operator,
+        "reason": reason,
+        "action": "release",
+        "engaged_at": _utcnow().isoformat(),
+    }
+    record["signature"] = _reviewer_signature(record, signing_key)
+    vault.append(VaultEventType.KILL_SWITCH, "system", record)
+    return {"status": "kill_switch_released", "operator": operator}
+
+
+def kill_switch_active(vault) -> bool:
+    """True when the global emergency stop is currently engaged. The state is the
+    action of the most recent KILL_SWITCH record (engage/release). Records written
+    before this field existed are treated as 'engage' (fail safe)."""
+    latest_action: str | None = None
+    for entry in vault.all_entries():
+        if entry.event_type == VaultEventType.KILL_SWITCH:
+            latest_action = entry.payload.get("action", "engage")
+    return latest_action == "engage"
