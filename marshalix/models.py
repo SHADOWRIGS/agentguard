@@ -145,6 +145,13 @@ class Decision(BaseModel):
     allowed_tools: list[str] = Field(default_factory=list)
     action_plan: ActionPlan = Field(default_factory=ActionPlan)
     signature: str = ""
+    # Signing algorithm for `signature`: "ed25519" (production) or "hmac"
+    # (legacy / tests). Empty is read as legacy hmac so older vault records
+    # still verify. Not part of the signed payload — it only selects the verifier.
+    sig_algo: str = ""
+    # Ed25519 public key (hex) the signature can be checked against OFFLINE.
+    # Recorded for auditors; verification always uses a trusted key, never this.
+    public_key: str = ""
     # Hash of the frozen evidence the decision was made on — bound into the
     # signature so a decision can be tied to exactly its evidence (AI Act art 12).
     evidence_bundle_hash: str = ""

@@ -343,6 +343,8 @@ async def resolve(
         "allowed_tools": decision.allowed_tools,
         "action_plan": decision.action_plan.model_dump(mode="json"),
         "signature": decision.signature,
+        "sig_algo": decision.sig_algo,
+        "public_key": decision.public_key,
         "evidence_bundle_hash": decision.evidence_bundle_hash,
         "expires_at": decision.expires_at.isoformat() if decision.expires_at else None,
         "approved_by": reviewer,
