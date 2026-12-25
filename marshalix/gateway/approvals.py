@@ -261,3 +261,31 @@ async def resolve(
         "resolved_by": reviewer,
         "execution_status": result.status.value,
     }
+
+
+def engage_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "") -> dict[str, Any]:
+    """Emergency stop (EU AI Act art. 14): deny every pending escalation at once
+    and write a signed KILL_SWITCH record. Returns how many cases were denied."""
+    denied = 0
+    for case_id in _pending_case_ids(vault):
+        dec = _escalation_decision(vault, case_id) or {}
+        payload = {
+            "case_id": case_id,
+            "decision_id": dec.get("decision_id", ""),
+            "reviewer": f"kill_switch:{operator}",
+            "approved": False,
+            "reason": "kill_switch",
+            "resolved_at": _utcnow().isoformat(),
+        }
+        payload["reviewer_signature"] = _reviewer_signature(payload, signing_key)
+        vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
+        denied += 1
+    record = {
+        "operator": operator,
+        "reason": reason,
+        "denied_cases": denied,
+        "engaged_at": _utcnow().isoformat(),
+    }
+    record["signature"] = _reviewer_signature(record, signing_key)
+    vault.append(VaultEventType.KILL_SWITCH, "system", record)
+    return {"status": "kill_switch_engaged", "denied_pending": denied, "operator": operator}

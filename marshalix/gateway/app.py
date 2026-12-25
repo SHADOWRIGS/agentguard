@@ -192,6 +192,16 @@ async def resolve_approval_api(
 
 # --- Console (HTML) Endpoints ---
 
+class KillSwitchRequest(BaseModel):
+    operator: str
+    reason: str = ""
+
+
+@app.post("/api/kill-switch", dependencies=_AUTH)
+async def kill_switch_api(req: KillSwitchRequest) -> dict[str, Any]:
+    return approvals.engage_kill_switch(get_vault(), _signing_key(), req.operator, req.reason)
+
+
 @app.get("/", response_class=HTMLResponse, dependencies=_CONSOLE)
 async def dashboard(request: Request) -> HTMLResponse:
     vault = get_vault()
