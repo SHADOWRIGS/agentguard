@@ -15,7 +15,12 @@ from pydantic import BaseModel, Field
 from marshalix.config import get_settings
 from marshalix.evidence.collector import bundle_is_trusted
 from marshalix.gateway import approvals
-from marshalix.gateway.auth import require_api_key, require_console_login
+from marshalix.gateway.auth import (
+    require_api_key,
+    require_approver,
+    require_console_login,
+    require_principal,
+)
 from marshalix.gateway.deps import (
     get_debate,
     get_evidence,
@@ -83,9 +88,11 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "marshalix"}
 
 
-@app.post("/api/cases", response_model=CaseResponse, dependencies=_AUTH)
-async def create_case_api(req: CaseRequest) -> CaseResponse:
-    return await _process_case(req.intent, req.input, req.tenant_id)
+@app.post("/api/cases", response_model=CaseResponse)
+async def create_case_api(
+    req: CaseRequest, principal: str = Depends(require_principal)
+) -> CaseResponse:
+    return await _process_case(req.intent, req.input, req.tenant_id, submitted_by=principal)
 
 
 @app.get("/api/cases", dependencies=_AUTH)
@@ -146,9 +153,11 @@ async def export_case_pdf(case_id: str) -> Response:
 # --- Human-approval queue (ESCALATE) ---
 
 class ApprovalRequest(BaseModel):
-    reviewer: str
     approved: bool
     note: str = ""
+    # `reviewer` is ignored if sent: the reviewer identity comes from the
+    # authenticated principal, never from the request body (C3 / audit F-03).
+    reviewer: str = ""
 
 
 @app.get("/api/approvals", dependencies=_AUTH)
@@ -157,15 +166,19 @@ async def list_approvals_api() -> list[dict[str, Any]]:
     return approvals.list_pending(get_vault(), settings.approval_sla_seconds, _signing_key())
 
 
-@app.post("/api/approvals/{case_id}", dependencies=_AUTH)
-async def resolve_approval_api(case_id: str, req: ApprovalRequest) -> dict[str, Any]:
+@app.post("/api/approvals/{case_id}")
+async def resolve_approval_api(
+    case_id: str,
+    req: ApprovalRequest,
+    reviewer: str = Depends(require_approver),
+) -> dict[str, Any]:
     result = await approvals.resolve(
         get_vault(),
         get_governor(),
         get_executor(),
         case_id,
         approved=req.approved,
-        reviewer=req.reviewer,
+        reviewer=reviewer,
         note=req.note,
         signing_key=_signing_key(),
     )
@@ -205,12 +218,13 @@ async def new_case_form(request: Request) -> HTMLResponse:
     return templates.TemplateResponse(request, "new_case.html", {"error": None})
 
 
-@app.post("/cases", response_model=None, dependencies=_CONSOLE)
+@app.post("/cases", response_model=None)
 async def create_case_form(
     request: Request,
     intent: str = Form(...),
     tenant_id: str = Form("default"),
     input_json: str = Form("{}"),
+    principal: str = Depends(require_console_login),
 ):
     try:
         input_data = json.loads(input_json)
@@ -219,7 +233,7 @@ async def create_case_form(
             request, "new_case.html", {"error": f"Invalid JSON: {e}"},
         )
 
-    result = await _process_case(intent, input_data, tenant_id)
+    result = await _process_case(intent, input_data, tenant_id, submitted_by=principal)
     return RedirectResponse(url=f"/cases/{result.case_id}", status_code=303)
 
 
@@ -278,7 +292,12 @@ async def export_case_html(case_id: str) -> JSONResponse:
 
 # --- Internal helpers ---
 
-async def _process_case(intent: str, input_data: dict[str, Any], tenant_id: str) -> CaseResponse:
+async def _process_case(
+    intent: str,
+    input_data: dict[str, Any],
+    tenant_id: str,
+    submitted_by: str = "anonymous",
+) -> CaseResponse:
     vault = get_vault()
     evidence_collector = get_evidence()
     debate = get_debate()
@@ -286,7 +305,11 @@ async def _process_case(intent: str, input_data: dict[str, Any], tenant_id: str)
     executor = get_executor()
 
     case = Case(intent=intent, input=input_data, tenant_id=tenant_id)
-    vault.append(VaultEventType.CASE_OPENED, case.case_id, case.model_dump(mode="json"))
+    case_opened = case.model_dump(mode="json")
+    # Record who submitted the case (authenticated identity) so an approver can
+    # never approve their own submission (C3 / audit F-03 self-approval).
+    case_opened["submitted_by"] = submitted_by
+    vault.append(VaultEventType.CASE_OPENED, case.case_id, case_opened)
 
     bundle = await evidence_collector.collect(case)
     vault.append(VaultEventType.EVIDENCE_FIXED, case.case_id, {

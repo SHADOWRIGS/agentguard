@@ -46,6 +46,14 @@ def _is_resolved(vault, case_id: str) -> bool:
     )
 
 
+def _submitter(vault, case_id: str) -> str | None:
+    """Identity that opened the case, for the self-approval check."""
+    for entry in vault.get_by_case(case_id):
+        if entry.event_type == VaultEventType.CASE_OPENED:
+            return entry.payload.get("submitted_by")
+    return None
+
+
 def _case_opened_at(vault, case_id: str) -> datetime | None:
     for entry in vault.get_by_case(case_id):
         if entry.event_type == VaultEventType.DECISION and entry.payload.get(
@@ -138,6 +146,19 @@ async def resolve(
         return {"error": "no pending escalation for this case"}
     if _is_resolved(vault, case_id):
         return {"error": "case already resolved"}
+
+    # Segregation of duties (C3 / audit F-03): the person who submitted a case
+    # may not approve it themselves. Only enforced for real identities — in open
+    # dev mode everyone is "anonymous" and the check is skipped.
+    submitter = _submitter(vault, case_id)
+    if (
+        approved
+        and reviewer
+        and reviewer != "anonymous"
+        and submitter
+        and submitter == reviewer
+    ):
+        return {"error": "self-approval is not allowed: the submitter cannot approve their own case"}
 
     # Approving something no policy covers would execute nothing; refuse up front
     # so the case is not marked resolved.
