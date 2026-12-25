@@ -1,12 +1,12 @@
 services:
-  provenant:
+  marshalix:
     build: .
     ports:
       - "8000:8000"
     environment:
       - AGENTGUARD_DRY_RUN=true
       - AGENTGUARD_POLICIES_DIR=/app/policies
-      - AGENTGUARD_VAULT_PATH=/data/provenant.db
+      - AGENTGUARD_VAULT_PATH=/data/marshalix.db
       # Set a real key before exposing the port:
       # - AGENTGUARD_API_KEYS=replace-with-a-strong-key
       - AGENTGUARD_SIGNING_KEY=change-me-in-production

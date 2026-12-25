@@ -27,7 +27,7 @@ from agentguard.models import Case, DebateOutput, EvidenceBundle, VaultEventType
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="Provenant",
+    title="Marshalix",
     description="Runtime governance for AI agents: prove every decision. (engine: agentguard)",
     version="0.1.0",
 )

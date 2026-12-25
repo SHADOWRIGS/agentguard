@@ -1,12 +1,12 @@
-# Provenant
+# Marshalix
 
 **Runtime governance for AI agents. Prove every decision.**
 
-> Working name: **Provenant** (from *provenance* — the proven chain of where a
+> Working name: **Marshalix** (from *provenance* — the proven chain of where a
 > decision came from and why). The Python package is still imported as
 > `agentguard`; the product name is being finalised.
 
-Guardrails tell you what a model *said*. Provenant proves what an agent was
+Guardrails tell you what a model *said*. Marshalix proves what an agent was
 *allowed to do*, and why. A deterministic Governor applies a versioned policy to
 frozen evidence, signs the verdict, and writes it to a hash-chained vault that an
 auditor can replay months later.
