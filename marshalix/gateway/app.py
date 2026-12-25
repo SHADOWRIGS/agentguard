@@ -33,6 +33,7 @@ from marshalix.models import (
     ActionPlan,
     Case,
     DebateOutput,
+    Decision,
     EvidenceBundle,
     VaultEventType,
     Verdict,
@@ -294,6 +295,45 @@ async def export_case_html(case_id: str) -> JSONResponse:
 
 # --- Internal helpers ---
 
+def _apply_fail_closed_downgrades(
+    decision: Decision,
+    *,
+    outputs: list[DebateOutput],
+    bundle: EvidenceBundle,
+    dry_run: bool,
+    allow_untrusted: bool,
+) -> None:
+    """Fail-closed post-governance downgrades, shared by live decisioning and
+    replay so the two agree. An ALLOW is downgraded to ESCALATE when:
+      - the debate was degraded (a live model fell back to stub) — H6 / 1.6; or
+      - live execution is on and the ALLOW rests only on self-asserted,
+        untrusted case-body evidence — C1 / F-01.
+    Demos/sandboxes (dry_run, or allow_untrusted) keep the ALLOW as a simulation.
+    """
+    if decision.verdict != Verdict.ALLOW:
+        return
+    if debate_degraded(outputs):
+        logger.warning(
+            "case %s: downgrading ALLOW to ESCALATE — debate degraded (live model unavailable)",
+            decision.case_id,
+        )
+        decision.verdict = Verdict.ESCALATE
+        decision.matched_rule = "llm_unavailable"
+        decision.allowed_tools = []
+        decision.action_plan = ActionPlan()
+        return
+    if not dry_run and not allow_untrusted and not bundle_is_trusted(bundle):
+        logger.warning(
+            "case %s: downgrading ALLOW to ESCALATE — decision built only from "
+            "self-asserted (untrusted) evidence and live execution is enabled",
+            decision.case_id,
+        )
+        decision.verdict = Verdict.ESCALATE
+        decision.matched_rule = "untrusted_evidence"
+        decision.allowed_tools = []
+        decision.action_plan = ActionPlan()
+
+
 async def _process_case(
     intent: str,
     input_data: dict[str, Any],
@@ -335,41 +375,14 @@ async def _process_case(
     decision = governor.govern(bundle, outputs, policy)
     decision.case_id = case.case_id
 
-    # Fail-closed on a degraded debate (H6 / audit 1.6): if a live model was
-    # configured but unavailable, a role fell back to the deterministic stub. Do
-    # not auto-execute an ALLOW built on that degraded deliberation — escalate.
-    if decision.verdict == Verdict.ALLOW and debate_degraded(outputs):
-        logger.warning(
-            "case %s: downgrading ALLOW to ESCALATE — debate degraded (live model unavailable)",
-            case.case_id,
-        )
-        decision.verdict = Verdict.ESCALATE
-        decision.matched_rule = "llm_unavailable"
-        decision.allowed_tools = []
-        decision.action_plan = ActionPlan()
-
-    # Fail-closed on self-asserted evidence (C1 / audit F-01): in live mode a
-    # real action must never auto-execute on an ALLOW that was built only from
-    # untrusted case-body facts. The caller controls that input, so an attacker
-    # could otherwise fabricate the very facts a policy allows on. Downgrade to
-    # ESCALATE so a human reviews it. Demos/sandboxes (dry_run, or the explicit
-    # allow_untrusted_evidence flag) keep the ALLOW as a simulation.
     settings = get_settings()
-    if (
-        decision.verdict == Verdict.ALLOW
-        and not executor.dry_run
-        and not settings.allow_untrusted_evidence
-        and not bundle_is_trusted(bundle)
-    ):
-        logger.warning(
-            "case %s: downgrading ALLOW to ESCALATE — decision built only from "
-            "self-asserted (untrusted) evidence and live execution is enabled",
-            case.case_id,
-        )
-        decision.verdict = Verdict.ESCALATE
-        decision.matched_rule = "untrusted_evidence"
-        decision.allowed_tools = []
-        decision.action_plan = ActionPlan()
+    _apply_fail_closed_downgrades(
+        decision,
+        outputs=outputs,
+        bundle=bundle,
+        dry_run=executor.dry_run,
+        allow_untrusted=settings.allow_untrusted_evidence,
+    )
 
     from datetime import UTC, datetime, timedelta
 
@@ -389,6 +402,10 @@ async def _process_case(
         "signature": decision.signature,
         "evidence_bundle_hash": decision.evidence_bundle_hash,
         "expires_at": decision.expires_at.isoformat() if decision.expires_at else None,
+        # Snapshot the exact rules used + their content hash (H9 / AI Act art 12),
+        # so replay judges against the policy as it stood at decision time.
+        "policy_snapshot": policy.snapshot() if policy is not None else None,
+        "policy_sha256": policy.sha256() if policy is not None else None,
     })
 
     exec_result = await executor.run(decision)
@@ -434,22 +451,60 @@ def _replay(case_id: str) -> dict[str, Any]:
 
     outputs = [DebateOutput.model_validate(e.payload) for e in debate_entries]
 
-    policy_id = decision_entry.payload.get("policy_id", "")
-    policy = governor.policies.get(policy_id)
+    # Replay against the policy as it stood at decision time (H9 / row 35). A
+    # later-edited policy must not change the verdict of a past case. Use the
+    # snapshot frozen into the vault; fall back to the live registry only for
+    # legacy records written before snapshots existed.
+    from marshalix.governor.dsl import Policy
+    snapshot = decision_entry.payload.get("policy_snapshot")
+    policy_source = "snapshot"
+    if snapshot:
+        policy = Policy.model_validate(snapshot)
+    else:
+        policy = governor.policies.get(decision_entry.payload.get("policy_id", ""))
+        policy_source = "live_registry_fallback"
 
     replayed = governor.govern(bundle, outputs, policy)
+    replayed.case_id = case_id
+    # Apply the SAME fail-closed downgrades the gateway applied at decision time,
+    # so the replayed verdict matches what was actually stored and executed
+    # (fixes a display-only ALLOW/ESCALATE mismatch the auditor flagged). Use the
+    # executor's current mode so replay mirrors how the case was decided.
+    settings = get_settings()
+    _apply_fail_closed_downgrades(
+        replayed,
+        outputs=outputs,
+        bundle=bundle,
+        dry_run=get_executor().dry_run,
+        allow_untrusted=settings.allow_untrusted_evidence,
+    )
+
     original_verdict = decision_entry.payload.get("verdict", "")
     original_rule = decision_entry.payload.get("matched_rule", "")
+    original_tools = decision_entry.payload.get("allowed_tools", [])
+    original_plan = decision_entry.payload.get("action_plan")
 
-    match = replayed.verdict.value == original_verdict and replayed.matched_rule == original_rule
+    # F-10 (row 38): compare the WHOLE decision, not just verdict + rule. A
+    # replay that lands on the same verdict but different allowed tools or a
+    # different action plan is NOT deterministic.
+    replayed_plan = replayed.action_plan.model_dump(mode="json")
+    verdict_match = replayed.verdict.value == original_verdict
+    rule_match = replayed.matched_rule == original_rule
+    tools_match = sorted(replayed.allowed_tools) == sorted(original_tools)
+    plan_match = original_plan is None or replayed_plan == original_plan
 
     return {
         "case_id": case_id,
+        "policy_source": policy_source,
         "original_verdict": original_verdict,
         "original_rule": original_rule,
         "replayed_verdict": replayed.verdict.value,
         "replayed_rule": replayed.matched_rule,
-        "deterministic": match,
+        "verdict_match": verdict_match,
+        "rule_match": rule_match,
+        "tools_match": tools_match,
+        "plan_match": plan_match,
+        "deterministic": verdict_match and rule_match and tools_match and plan_match,
     }
 
 

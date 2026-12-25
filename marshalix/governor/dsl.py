@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from pathlib import Path
 
 import yaml
@@ -28,6 +30,16 @@ class Policy(BaseModel):
     escalate_to: str = ""
 
     model_config = {"populate_by_name": True}
+
+    def snapshot(self) -> dict:
+        """The exact rules used, serialized so a decision can be replayed against
+        the policy as it stood at decision time (not a later edited version)."""
+        return self.model_dump(mode="json", by_alias=True)
+
+    def sha256(self) -> str:
+        """Stable content hash of this policy (AI Act art 12 audit trail)."""
+        canonical = json.dumps(self.snapshot(), sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def load_policy(yaml_path: str | Path) -> Policy:
