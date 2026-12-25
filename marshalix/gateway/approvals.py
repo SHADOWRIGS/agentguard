@@ -115,10 +115,25 @@ def list_pending(
         dec = _escalation_decision(vault, case_id) or {}
         opened = _case_opened_at(vault, case_id)
         intent = ""
+        evidence: list[dict[str, Any]] = []
+        evidence_bundle_hash = ""
+        recommendations: list[dict[str, Any]] = []
         for e in vault.get_by_case(case_id):
             if e.event_type == VaultEventType.CASE_OPENED:
                 intent = e.payload.get("intent", "")
-                break
+            elif e.event_type == VaultEventType.EVIDENCE_FIXED:
+                # Facts are already PII-redacted before they are frozen (H2), so
+                # they are safe to show the human approver (row 39): a reviewer
+                # can't judge an action without seeing what it rests on.
+                evidence = e.payload.get("facts", [])
+                evidence_bundle_hash = e.payload.get("bundle_hash", "")
+            elif e.event_type == VaultEventType.DEBATE_OUTPUT:
+                recommendations.append({
+                    "role": e.payload.get("role", ""),
+                    "proposed_action": e.payload.get("proposed_action", ""),
+                    "risk_score": e.payload.get("risk_score", None),
+                    "rationale": e.payload.get("rationale", ""),
+                })
         out.append({
             "case_id": case_id,
             "decision_id": dec.get("decision_id", ""),
@@ -126,6 +141,11 @@ def list_pending(
             "matched_rule": dec.get("matched_rule", ""),
             "escalated_at": opened.isoformat() if opened else None,
             "deadline": (opened + timedelta(seconds=sla_seconds)).isoformat() if opened else None,
+            # Row 39: the approver sees the evidence + the debate so they can
+            # make an informed decision rather than rubber-stamping an id.
+            "evidence": evidence,
+            "evidence_bundle_hash": evidence_bundle_hash,
+            "recommendations": recommendations,
         })
     return out
 
