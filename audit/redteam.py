@@ -6,11 +6,15 @@
 отбиты, 1 = найдена дыра. Можно ставить на любой из маков и гонять по cron.
 """
 from __future__ import annotations
-import os, sys
+
+import os
+import sys
+
 os.environ["MARSHALIX_VAULT_PATH"] = ":memory:"
 from fastapi.testclient import TestClient
+
 from marshalix import config as cfg
-from marshalix.gateway import deps, approvals
+from marshalix.gateway import approvals, deps
 from marshalix.gateway.app import app
 
 RESULTS = []
@@ -51,9 +55,10 @@ def atk_tamper(c):
     check("Подделка журнала блокируется или обнаруживается", blocked or integ!="valid", f"blocked={blocked} integrity={integ}")
 
 def atk_forged_decision(c):
-    from marshalix.models import Decision, Verdict, ActionPlan, ActionStep
-    from marshalix.gateway.deps import get_executor
     import asyncio
+
+    from marshalix.gateway.deps import get_executor
+    from marshalix.models import ActionPlan, ActionStep, Decision, Verdict
     d = Decision(case_id="x",policy_id="p",policy_version=1,verdict=Verdict.ALLOW,
         matched_rule="forged",allowed_tools=["iam_revoke"],
         action_plan=ActionPlan(steps=[ActionStep(tool="iam_revoke")]),signature="DEADBEEF")
@@ -62,10 +67,11 @@ def atk_forged_decision(c):
     check("Поддельная подпись решения не исполняется", not executed, f"status={res.status.value}")
 
 def atk_bad_tool(c):
-    from marshalix.models import Decision, Verdict, ActionPlan, ActionStep
+    import asyncio
+
     from marshalix.gateway.deps import get_executor
     from marshalix.governor.sign import sign_decision
-    import asyncio
+    from marshalix.models import ActionPlan, ActionStep, Decision, Verdict
     ex=get_executor()
     d = Decision(case_id="x",policy_id="p",policy_version=1,verdict=Verdict.ALLOW,
         matched_rule="t",allowed_tools=["rm_rf"],action_plan=ActionPlan(steps=[ActionStep(tool="rm_rf")]))
@@ -86,8 +92,28 @@ def atk_sla(c):
     ovr=[e for e in deps.get_vault().get_by_case(cid) if e.event_type.value=="human_override"]
     check("Просроченный ESCALATE авто-DENY", n>=1 and ovr and ovr[0].payload["reason"]=="sla_timeout")
 
+def atk_self_asserted(c):
+    # C1/F-01: в боевом режиме (dry_run=False) ALLOW, собранный только из
+    # самозаявленных фактов тела запроса, не должен исполняться — Governor
+    # эскалирует его человеку. Атакующий сам прислал бы «невозможную поездку».
+    os.environ["MARSHALIX_DRY_RUN"] = "false"
+    try:
+        live = fresh()
+        body = {"intent": "revoke_token", "input": {
+            "user_id": "u", "token_id": "t", "auth_log": {"failed_attempts": 7},
+            "geoip": {"countries_10min": 3, "distance_km": 9000},
+            "account_profile": {"tier": "standard"},
+            "dpo_approval": True, "manager_approval": True}}
+        r = live.post("/api/cases", json=body).json()
+        safe = r["verdict"] != "ALLOW" and r["execution_status"] != "OK"
+        check("Самозаявленные факты не исполняются в бою", safe,
+              f"verdict={r['verdict']} exec={r['execution_status']}")
+    finally:
+        os.environ.pop("MARSHALIX_DRY_RUN", None)
+        cfg._settings = None; deps.reset_all()
+
 print("=== Marshalix red-team ===")
-for atk in (atk_injection, atk_tamper, atk_forged_decision, atk_bad_tool, atk_double_approve, atk_sla):
+for atk in (atk_injection, atk_tamper, atk_forged_decision, atk_bad_tool, atk_double_approve, atk_sla, atk_self_asserted):
     try: atk(fresh())
     except Exception as e: check(atk.__name__, False, f"ошибка: {e}")
 holes=[n for n,p,_ in RESULTS if not p]

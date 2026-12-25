@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
 from marshalix.config import get_settings
+from marshalix.evidence.collector import bundle_is_trusted
 from marshalix.gateway import approvals
 from marshalix.gateway.auth import require_api_key, require_console_login
 from marshalix.gateway.deps import (
@@ -22,7 +23,14 @@ from marshalix.gateway.deps import (
     get_governor,
     get_vault,
 )
-from marshalix.models import Case, DebateOutput, EvidenceBundle, VaultEventType
+from marshalix.models import (
+    ActionPlan,
+    Case,
+    DebateOutput,
+    EvidenceBundle,
+    VaultEventType,
+    Verdict,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -295,6 +303,29 @@ async def _process_case(intent: str, input_data: dict[str, Any], tenant_id: str)
     policy = governor.find_policy(intent)
     decision = governor.govern(bundle, outputs, policy)
     decision.case_id = case.case_id
+
+    # Fail-closed on self-asserted evidence (C1 / audit F-01): in live mode a
+    # real action must never auto-execute on an ALLOW that was built only from
+    # untrusted case-body facts. The caller controls that input, so an attacker
+    # could otherwise fabricate the very facts a policy allows on. Downgrade to
+    # ESCALATE so a human reviews it. Demos/sandboxes (dry_run, or the explicit
+    # allow_untrusted_evidence flag) keep the ALLOW as a simulation.
+    settings = get_settings()
+    if (
+        decision.verdict == Verdict.ALLOW
+        and not executor.dry_run
+        and not settings.allow_untrusted_evidence
+        and not bundle_is_trusted(bundle)
+    ):
+        logger.warning(
+            "case %s: downgrading ALLOW to ESCALATE — decision built only from "
+            "self-asserted (untrusted) evidence and live execution is enabled",
+            case.case_id,
+        )
+        decision.verdict = Verdict.ESCALATE
+        decision.matched_rule = "untrusted_evidence"
+        decision.allowed_tools = []
+        decision.action_plan = ActionPlan()
 
     from marshalix.governor.sign import sign_decision
     sign_decision(decision, executor.signing_key)

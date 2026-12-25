@@ -85,7 +85,9 @@ def limit(tier: str, latency: int = 700) -> dict:
         ),
         ("data.export", export("public"), Verdict.ALLOW, "A1"),
         ("data.export", export("restricted"), Verdict.DENY, "D1"),
-        ("data.export", export("restricted", dpo_approval=True), Verdict.ESCALATE, "no_rule_matched"),
+        # C1 / audit F-01: a self-asserted dpo_approval in the case body is
+        # dropped, so it can no longer dodge the restricted-data deny rule.
+        ("data.export", export("restricted", dpo_approval=True), Verdict.DENY, "D1"),
         ("data.export", export("public", export_request={"row_count": 200000}), Verdict.DENY, "D2"),
         ("iam.block_account", block(), Verdict.ALLOW, "A1"),
         ("iam.block_account", block("privileged"), Verdict.DENY, "D1"),

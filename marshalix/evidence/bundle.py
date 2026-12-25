@@ -63,8 +63,13 @@ class EvidenceCollector:
                 provenance="case.input.account_profile",
             ))
 
+        from marshalix.evidence.collector import _FORBIDDEN_INPUT_KEYS
+
         for key, val in inp.items():
             if key in {"auth_log", "geoip", "siem_alert", "account_profile"}:
+                continue
+            if key in _FORBIDDEN_INPUT_KEYS:
+                # Self-asserted approval field — never trust it from case input.
                 continue
             bundle.facts.append(Fact(
                 type=key,
