@@ -1,8 +1,8 @@
 # Landing page
 
-Static single-page site for Marshall X (`index.html` + `logo.png`, no build step, no external
+Static single-page site for Marshall X (`index.html` + `mark.png`, no build step, no external
 assets), in English and Russian. The gate demo mirrors the rules of `policies/POL-IAM-007.yaml`
-in the browser: when that policy changes, update `decide()` in the page. The "What is ready"
+in the browser: when that policy changes, update `decide()` in the page. The status labels in the "Product"
 section must match the real state of the code.
 
 ## Open locally
