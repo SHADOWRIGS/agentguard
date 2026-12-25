@@ -22,6 +22,10 @@ class Settings:
     approval_sla_seconds: int = 86400
     # Debate: use a live OpenAI-compatible model, or the deterministic offline stub.
     use_llm: bool = False
+    # Governor as a separate service. When the URL is set, this process holds no
+    # policies, signing key, vault or tools: it can only ask the Governor.
+    governor_url: str = ""
+    governor_api_key: str = ""
     model_base_url: str = "http://localhost:11434/v1"
     model_name: str = "qwen2.5:14b"
     model_temperature: float = 0.1
@@ -44,6 +48,8 @@ def load_settings() -> Settings:
         api_keys=_split_keys(os.environ.get("AGENTGUARD_API_KEYS", "")),
         approval_sla_seconds=int(os.environ.get("AGENTGUARD_APPROVAL_SLA_SECONDS", "86400")),
         use_llm=os.environ.get("AGENTGUARD_USE_LLM", "false").lower() in ("true", "1", "yes"),
+        governor_url=os.environ.get("AGENTGUARD_GOVERNOR_URL", "").rstrip("/"),
+        governor_api_key=os.environ.get("AGENTGUARD_GOVERNOR_API_KEY", ""),
         model_base_url=os.environ.get("AGENTGUARD_MODEL_BASE_URL", "http://localhost:11434/v1"),
         model_name=os.environ.get("AGENTGUARD_MODEL_NAME", "qwen2.5:14b"),
         model_temperature=float(os.environ.get("AGENTGUARD_MODEL_TEMPERATURE", "0.1")),

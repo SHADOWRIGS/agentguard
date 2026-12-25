@@ -146,6 +146,8 @@ class Case(BaseModel):
     tenant_id: str = "default"
     intent: str
     input: dict[str, Any] = Field(default_factory=dict)
+    # Arguments of the requested tool call. Copied verbatim into the signed plan.
+    args: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime = Field(default_factory=_utcnow)
 
 

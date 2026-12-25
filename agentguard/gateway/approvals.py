@@ -155,15 +155,17 @@ async def resolve(
 
     # Approved: build an ALLOW decision for this case, sign (Governor) and execute.
     intent = ""
+    args: dict[str, Any] = {}
     for e in vault.get_by_case(case_id):
         if e.event_type == VaultEventType.CASE_OPENED:
             intent = e.payload.get("intent", "")
+            args = e.payload.get("args", {})
             break
     policy = governor.find_policy(intent)
     if policy is None:
         return {"error": "policy not found for approved case"}
 
-    plan = _build_action_plan(policy, Verdict.ALLOW)
+    plan = _build_action_plan(policy, Verdict.ALLOW, args)
     decision = Decision(
         case_id=case_id,
         policy_id=policy.policy_id,
@@ -181,6 +183,7 @@ async def resolve(
         "policy_id": decision.policy_id,
         "policy_version": decision.policy_version,
         "allowed_tools": decision.allowed_tools,
+        "action_plan": decision.action_plan.model_dump(mode="json"),
         "signature": decision.signature,
         "approved_by": reviewer,
     })

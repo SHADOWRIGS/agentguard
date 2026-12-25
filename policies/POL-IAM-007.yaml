@@ -1,6 +1,8 @@
 policy: POL-IAM-007
-version: 3
+version: 4
 scope: action.revoke_token
+args: [token_id]
+subject_arg: token_id
 required_evidence:
   - auth_log
   - geoip

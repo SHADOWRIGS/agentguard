@@ -18,6 +18,11 @@ class Policy(BaseModel):
     policy_id: str = Field(alias="policy")
     version: int = 1
     scope: str = ""
+    # Arguments the tool may be called with; anything else is refused.
+    args: list[str] = Field(default_factory=list)
+    # The argument naming what the action acts on. The Governor service only
+    # accepts evidence recorded about exactly this value.
+    subject_arg: str = ""
     required_evidence: list[str] = Field(default_factory=list)
     deny_if: list[PolicyRule] = Field(default_factory=list)
     allow_if: list[PolicyRule] = Field(default_factory=list)
