@@ -158,4 +158,6 @@ def test_llm_failure_falls_back_to_stub():
     }))
     orch = DebateOrchestrator(use_llm=True, client=Broken())
     out = orch._run_role(Role.ANALYST, bundle.case_id, bundle)
-    assert out.model.name == "stub"  # fell back, case not lost
+    # Fell back to the stub (case not lost) AND marked degraded so the gateway
+    # escalates instead of silently executing an ALLOW (H6 fail-closed).
+    assert out.model.name == "stub-fallback"
