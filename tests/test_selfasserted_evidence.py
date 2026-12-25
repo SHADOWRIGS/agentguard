@@ -79,13 +79,23 @@ def test_dry_run_demo_still_allows(monkeypatch, _reset):
     assert r.json()["verdict"] == Verdict.ALLOW.value
 
 
-def test_live_mode_self_asserted_allow_escalates(monkeypatch, _reset):
+# Live mode now requires a real signing key + API keys (H1 fail-closed guard).
+_LIVE_HDR = {"X-API-Key": "live-key"}
+
+
+def _set_live(monkeypatch):
     monkeypatch.setenv("MARSHALIX_DRY_RUN", "false")
+    monkeypatch.setenv("MARSHALIX_SIGNING_KEY", "a-real-production-secret")
+    monkeypatch.setenv("MARSHALIX_API_KEYS", "live-key")
     monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
-    r = TestClient(app).post("/api/cases", json=_revoke_allow_body())
-    assert r.status_code == 200
+
+
+def test_live_mode_self_asserted_allow_escalates(monkeypatch, _reset):
+    _set_live(monkeypatch)
+    r = TestClient(app).post("/api/cases", json=_revoke_allow_body(), headers=_LIVE_HDR)
+    assert r.status_code == 200, r.text
     body = r.json()
     assert body["verdict"] == Verdict.ESCALATE.value
     assert body["matched_rule"] == "untrusted_evidence"
@@ -94,11 +104,10 @@ def test_live_mode_self_asserted_allow_escalates(monkeypatch, _reset):
 
 
 def test_live_mode_opt_in_allows_untrusted(monkeypatch, _reset):
-    monkeypatch.setenv("MARSHALIX_DRY_RUN", "false")
+    _set_live(monkeypatch)
     monkeypatch.setenv("MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE", "true")
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
-    r = TestClient(app).post("/api/cases", json=_revoke_allow_body())
-    assert r.status_code == 200
+    r = TestClient(app).post("/api/cases", json=_revoke_allow_body(), headers=_LIVE_HDR)
+    assert r.status_code == 200, r.text
     assert r.json()["verdict"] == Verdict.ALLOW.value

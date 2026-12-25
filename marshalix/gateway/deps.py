@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from marshalix.config import get_settings
+from marshalix.config import assert_live_mode_secure, get_settings
 from marshalix.debate.orchestrator import DebateOrchestrator
 from marshalix.evidence.collector import EvidenceCollector
 from marshalix.executor.engine import ExecutionEngine
@@ -59,8 +59,14 @@ def get_governor() -> GovernorEngine:
 def get_executor() -> ExecutionEngine:
     global _executor
     if _executor is None:
-        dry_run = os.environ.get("MARSHALIX_DRY_RUN", "true").lower() in ("true", "1", "yes")
-        _executor = ExecutionEngine(dry_run=dry_run)
+        settings = get_settings()
+        # H1 / audit F-02: fail-closed on insecure live config, and sign/verify
+        # with the SAME configured key (the gateway signs with this key too).
+        assert_live_mode_secure(settings)
+        _executor = ExecutionEngine(
+            dry_run=settings.dry_run,
+            signing_key=settings.signing_key.encode(),
+        )
     return _executor
 
 

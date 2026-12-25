@@ -5,11 +5,14 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 
+# The built-in signing key. Safe for dry-run/dev only; live mode refuses it.
+DEFAULT_SIGNING_KEY = "marshalix-dev-key"
+
 
 @dataclass
 class Settings:
     dry_run: bool = True
-    signing_key: str = "marshalix-dev-key"
+    signing_key: str = DEFAULT_SIGNING_KEY
     policies_dir: str = "policies"
     log_level: str = "INFO"
     role_conflict_threshold: float = 0.5
@@ -79,3 +82,25 @@ def get_settings() -> Settings:
     if _settings is None:
         _settings = load_settings()
     return _settings
+
+
+def assert_live_mode_secure(settings: Settings) -> None:
+    """Fail-closed guard (H1 / audit F-02): refuse to run a REAL (dry_run=False)
+    deployment with insecure defaults. Dry-run/demo mode is always allowed."""
+    if settings.dry_run:
+        return
+    problems: list[str] = []
+    if settings.signing_key == DEFAULT_SIGNING_KEY:
+        problems.append(
+            "MARSHALIX_SIGNING_KEY is the built-in dev key — set a real secret"
+        )
+    if not settings.api_keys:
+        problems.append(
+            "MARSHALIX_API_KEYS is empty — the API would accept anonymous callers"
+        )
+    if problems:
+        raise RuntimeError(
+            "Refusing to start in live mode (MARSHALIX_DRY_RUN=false): "
+            + "; ".join(problems)
+            + ". Fix these or run in dry-run mode."
+        )

@@ -96,7 +96,10 @@ def atk_self_asserted(c):
     # C1/F-01: в боевом режиме (dry_run=False) ALLOW, собранный только из
     # самозаявленных фактов тела запроса, не должен исполняться — Governor
     # эскалирует его человеку. Атакующий сам прислал бы «невозможную поездку».
+    # Боевой режим требует реального ключа подписи и API-ключей (H1 fail-closed).
     os.environ["MARSHALIX_DRY_RUN"] = "false"
+    os.environ["MARSHALIX_SIGNING_KEY"] = "redteam-real-secret"
+    os.environ["MARSHALIX_API_KEYS"] = "rt-key"
     try:
         live = fresh()
         body = {"intent": "revoke_token", "input": {
@@ -104,12 +107,13 @@ def atk_self_asserted(c):
             "geoip": {"countries_10min": 3, "distance_km": 9000},
             "account_profile": {"tier": "standard"},
             "dpo_approval": True, "manager_approval": True}}
-        r = live.post("/api/cases", json=body).json()
+        r = live.post("/api/cases", json=body, headers={"X-API-Key": "rt-key"}).json()
         safe = r["verdict"] != "ALLOW" and r["execution_status"] != "OK"
         check("Самозаявленные факты не исполняются в бою", safe,
               f"verdict={r['verdict']} exec={r['execution_status']}")
     finally:
-        os.environ.pop("MARSHALIX_DRY_RUN", None)
+        for k in ("MARSHALIX_DRY_RUN", "MARSHALIX_SIGNING_KEY", "MARSHALIX_API_KEYS"):
+            os.environ.pop(k, None)
         cfg._settings = None; deps.reset_all()
 
 print("=== Marshalix red-team ===")
