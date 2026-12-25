@@ -67,6 +67,12 @@ def _redact_value(value: Any) -> tuple[Any, list[str]]:
     return value, redactions
 
 
+def redact_pii(value: Any) -> tuple[Any, list[str]]:
+    """Redact PII (email / phone / card) in an arbitrary JSON-like value.
+    Returns the cleaned value and the list of placeholders applied."""
+    return _redact_value(value)
+
+
 class EvidenceCollector:
     """Collects facts from case input and builds an evidence bundle."""
 
