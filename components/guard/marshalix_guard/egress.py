@@ -1,4 +1,4 @@
-"""NEXORA Egress — выход в интернет для изолированных инструментов (защита от SSRF).
+"""Marshall X Egress — выход в интернет для изолированных инструментов (защита от SSRF).
 
 Инструменты с доступом к сети (например, `fetch`) живут в контейнере, у которого
 нет маршрута никуда, кроме этого прокси. Прокси пропускает только запросы на
@@ -19,15 +19,15 @@
     и управляющих символов. Числовые формы вроде 2130706433 или 0x7f.1 отдаются
     getaddrinfo, а он превращает их в 127.0.0.1 — и проверка их ловит.
   * Дополнительно можно запретить свои публичные адреса (IP сервера, VPN):
-    NEXORA_EGRESS_DENY="203.0.113.7/32,198.51.100.0/24".
+    Marshall X_EGRESS_DENY="203.0.113.7/32,198.51.100.0/24".
   * Для инструмента, которому нужен один сервис, — список имён:
-    NEXORA_EGRESS_ALLOW_HOSTS="api.telegram.org". Тогда пускаем только на эти
+    Marshall X_EGRESS_ALLOW_HOSTS="api.telegram.org". Тогда пускаем только на эти
     имена (точное совпадение, без поддоменов), IP-литералы — отказ, а адреса,
     в которые имя резолвится, всё равно обязаны быть публичными. Так у каждой
     песочницы свой Egress со своим списком (как per-server egress в ToolHive).
   * В журнал пишется только решение, хост и порт — без пути и параметров.
 
-Запуск: nexora-egress-proxy --listen 0.0.0.0:3128
+Запуск: marshalix-egress-proxy --listen 0.0.0.0:3128
 """
 
 from __future__ import annotations
@@ -180,9 +180,9 @@ class EgressPolicy:
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "EgressPolicy":
         env = dict(os.environ if env is None else env)
-        ports = env.get("NEXORA_EGRESS_PORTS", "").strip()
-        deny = env.get("NEXORA_EGRESS_DENY", "").strip()
-        hosts = frozenset(h.strip().lower().rstrip(".") for h in env.get("NEXORA_EGRESS_ALLOW_HOSTS", "").split(",")
+        ports = env.get("Marshall X_EGRESS_PORTS", "").strip()
+        deny = env.get("Marshall X_EGRESS_DENY", "").strip()
+        hosts = frozenset(h.strip().lower().rstrip(".") for h in env.get("Marshall X_EGRESS_ALLOW_HOSTS", "").split(",")
                           if h.strip())
         for h in hosts:
             parse_authority(h, default_port=443)  # мусор в списке — ошибка запуска, а не «пускать всех»
@@ -190,7 +190,7 @@ class EgressPolicy:
                 ipaddress.ip_address(h)
             except ValueError:
                 continue
-            raise ValueError(f"NEXORA_EGRESS_ALLOW_HOSTS takes host names, not IP addresses: {h}")
+            raise ValueError(f"Marshall X_EGRESS_ALLOW_HOSTS takes host names, not IP addresses: {h}")
         return cls(
             ports=frozenset(int(p) for p in ports.split(",") if p.strip()) if ports else DEFAULT_PORTS,
             extra_deny=tuple(ipaddress.ip_network(d.strip(), strict=False) for d in deny.split(",") if d.strip()),
@@ -289,9 +289,9 @@ class EgressProxy:
         try:
             ip = await self.resolve_and_check(host, port)
         except Refused as exc:
-            self.log(f"[nexora-egress] deny {host}:{port} — {exc.reason}")
+            self.log(f"[marshalix-egress] deny {host}:{port} — {exc.reason}")
             raise
-        self.log(f"[nexora-egress] allow {host}:{port}")
+        self.log(f"[marshalix-egress] allow {host}:{port}")
         return ip
 
     async def _open(self, ip: str, port: int) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
@@ -327,7 +327,7 @@ class EgressProxy:
     @staticmethod
     async def _reply(writer: asyncio.StreamWriter, status: int, reason: str) -> None:
         texts = {400: "Bad Request", 403: "Forbidden", 431: "Request Header Fields Too Large", 502: "Bad Gateway"}
-        body = f"NEXORA Egress: {reason}\n".encode()
+        body = f"Marshall X Egress: {reason}\n".encode()
         try:
             writer.write(f"HTTP/1.1 {status} {texts.get(status, 'Error')}\r\nContent-Type: text/plain\r\n"
                          f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body)
@@ -340,7 +340,7 @@ class EgressProxy:
 
 
 def run(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="NEXORA Egress: выход в интернет только на публичные адреса")
+    ap = argparse.ArgumentParser(description="Marshall X Egress: выход в интернет только на публичные адреса")
     ap.add_argument("--listen", default="0.0.0.0:3128")
     args = ap.parse_args(argv)
     host, _, port = args.listen.rpartition(":")
@@ -349,7 +349,7 @@ def run(argv: list[str] | None = None) -> int:
     async def main() -> None:
         server = await proxy.serve(host or "0.0.0.0", int(port))
         hosts = ", ".join(sorted(proxy.policy.allow_hosts)) or "any public host"
-        proxy.log(f"[nexora-egress] listening on {args.listen}, ports {sorted(proxy.policy.ports)}, hosts: {hosts}")
+        proxy.log(f"[marshalix-egress] listening on {args.listen}, ports {sorted(proxy.policy.ports)}, hosts: {hosts}")
         async with server:
             await server.serve_forever()
 

@@ -1,4 +1,4 @@
-"""HTTP API NEXORA Guard.
+"""HTTP API Marshall X Guard.
 
 POST /v1/evaluate                 — проверить вызов инструмента
 GET  /v1/approvals/{id}           — статус подтверждения
@@ -51,13 +51,13 @@ def create_app(
     approval_ttl: float = 300,
     telegram: TelegramNotifier | None | str = "env",
 ) -> FastAPI:
-    policy = policy or Policy.from_file(os.environ.get("NEXORA_GUARD_POLICY", DEFAULT_POLICY))
-    audit = AuditLog(audit_path or os.environ.get("NEXORA_GUARD_AUDIT", "data/audit.jsonl"))
+    policy = policy or Policy.from_file(os.environ.get("MARSHALIX_GUARD_POLICY", DEFAULT_POLICY))
+    audit = AuditLog(audit_path or os.environ.get("MARSHALIX_GUARD_AUDIT", "data/audit.jsonl"))
     approvals = ApprovalStore(ttl_seconds=approval_ttl)
-    token = api_token if api_token is not None else os.environ.get("NEXORA_GUARD_TOKEN", "")
+    token = api_token if api_token is not None else os.environ.get("MARSHALIX_GUARD_TOKEN", "")
     notifier = telegram_from_env(audit.path.parent) if telegram == "env" else telegram
 
-    app = FastAPI(title="NEXORA Guard", version=__version__)
+    app = FastAPI(title="Marshall X Guard", version=__version__)
 
     def require_token(authorization: str = Header(default="")) -> None:
         if token and authorization != f"Bearer {token}":
@@ -202,17 +202,17 @@ _STATUS_RU = {"pending": "ждёт вашего решения", "approved": "р
               "expired": "время вышло", "used": "выполнено"}
 
 _CONFIRM_PAGE = """<!doctype html><html lang=ru><meta charset=utf-8>
-<meta name=viewport content="width=device-width,initial-scale=1"><title>NEXORA — нужно ваше решение</title>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>Marshall X — нужно ваше решение</title>
 <style>body{{margin:0;background:#0f1115;color:#f2f3f5;font:17px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}}
 main{{max-width:520px;margin:0 auto;padding:28px 18px}}.top{{color:#9aa0aa;font-size:14px}}
 .card{{background:#181b22;border:1px solid #2fbf71;border-radius:16px;padding:18px;margin:18px 0;font-size:18px}}
 .st{{color:#9aa0aa;font-size:15px}}.row{{display:flex;gap:12px;margin-top:18px}}form{{flex:1}}
 button{{width:100%;padding:16px;border:0;border-radius:12px;font-size:18px;font-weight:600}}
 .y{{background:#2fbf71;color:#06140c}}.n{{background:#262b36;color:#f2f3f5}}[hidden]{{display:none}}.tg{{color:#7cc4ff}}</style>
-<main><div class=top>NEXORA · Защищено Marshalix</div><h2>Нужно ваше решение</h2>
+<main><div class=top>Marshall X · Защищено Marshalix</div><h2>Нужно ваше решение</h2>
 <div class=card>{text}</div><div class=st>Статус: {status}</div>
 <div class=row {pending}><form method=post action="/confirm/{id}/approve"><button class=y>Разрешить</button></form>
 <form method=post action="/confirm/{id}/deny"><button class=n>Запретить</button></form></div>
 <p class=st>Если вы не просили агента об этом — нажмите «Запретить».</p>{telegram}</main></html>"""
 
-# Запуск: uvicorn --factory nexora_guard.api:create_app --host 0.0.0.0 --port 8787
+# Запуск: uvicorn --factory marshalix_guard.api:create_app --host 0.0.0.0 --port 8787

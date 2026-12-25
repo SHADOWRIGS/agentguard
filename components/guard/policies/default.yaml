@@ -1,4 +1,4 @@
-# Политика NEXORA Guard по умолчанию — для простого режима.
+# Политика Marshall X Guard по умолчанию — для простого режима.
 # allow = выполнить сразу, confirm = спросить человека, deny = запретить.
 actions:
   read: allow        # посмотреть, найти, прочитать
@@ -26,7 +26,7 @@ user_scoped_servers:
 
 # Ссылки на эти домены не считаются «утечкой наружу».
 trusted_domains:
-  - nexora.app
+  - marshalix.app
   - api.telegram.org
   - graph.instagram.com
   - open.tiktokapis.com
