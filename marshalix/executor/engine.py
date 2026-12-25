@@ -68,26 +68,42 @@ class ExecutionEngine:
 
         from marshalix.governor.sign import verify_signature
 
-        if decision.signature and not verify_signature(decision, self.signing_key):
-            logger.error("Signature verification failed for decision %s", decision.decision_id)
+        # Fail-closed: every decision reaching the executor must carry a VALID
+        # Governor signature. A missing (empty) signature is rejected exactly
+        # like a forged one — an unsigned decision must never execute. (The old
+        # `decision.signature and ...` guard skipped verification when the
+        # signature was empty, letting an unsigned ALLOW through.)
+        if not verify_signature(decision, self.signing_key):
+            reason = "signature_missing" if not decision.signature else "signature_mismatch"
+            logger.error(
+                "Signature verification failed (%s) for decision %s",
+                reason,
+                decision.decision_id,
+            )
             return ExecutionResult(
                 decision_id=decision.decision_id,
                 status=ExecutionStatus.FAILED,
                 steps=[StepResult(
                     tool="__signature_check__",
                     status=ExecutionStatus.FAILED,
-                    output={"error": "signature_mismatch"},
+                    output={"error": reason},
                 )],
             )
 
         step_results: list[StepResult] = []
         overall = ExecutionStatus.DRY_RUN if self.dry_run else ExecutionStatus.OK
 
+        allowed_tools = {t.strip().lower() for t in decision.allowed_tools}
         for step in decision.action_plan.steps:
-            if step.tool not in self._allowlist:
-                logger.warning("Tool %s not in allowlist — security event", step.tool)
+            # Canonicalize the tool name BEFORE any allowlist check. A forged or
+            # malformed decision could otherwise smuggle "iam_block " (trailing
+            # space) or "IAM_BLOCK" (case) past a raw string match. Normalize
+            # once and use the normalized name for every check and lookup.
+            tool = step.tool.strip().lower()
+            if tool not in self._allowlist:
+                logger.warning("Tool %s not in allowlist — security event", tool)
                 step_results.append(StepResult(
-                    tool=step.tool,
+                    tool=tool,
                     args=step.args,
                     status=ExecutionStatus.FAILED,
                     output={"error": "tool_not_in_allowlist"},
@@ -97,9 +113,9 @@ class ExecutionEngine:
                     break
                 continue
 
-            if step.tool not in decision.allowed_tools:
+            if tool not in allowed_tools:
                 step_results.append(StepResult(
-                    tool=step.tool,
+                    tool=tool,
                     args=step.args,
                     status=ExecutionStatus.FAILED,
                     output={"error": "tool_not_in_decision_allowed_tools"},
@@ -111,7 +127,7 @@ class ExecutionEngine:
 
             idem_key = sha256_hex(canonical_json({
                 "decision_id": decision.decision_id,
-                "tool": step.tool,
+                "tool": tool,
                 "args": step.args,
             }))
 
@@ -121,10 +137,10 @@ class ExecutionEngine:
                     step_results.append(cached)
                 continue
 
-            adapter = self._adapters.get(step.tool)
+            adapter = self._adapters.get(tool)
             if adapter is None:
                 step_results.append(StepResult(
-                    tool=step.tool,
+                    tool=tool,
                     args=step.args,
                     status=ExecutionStatus.FAILED,
                     output={"error": "no_adapter_registered"},
@@ -155,7 +171,7 @@ class ExecutionEngine:
                 status = ExecutionStatus.FAILED
 
             result = StepResult(
-                tool=step.tool,
+                tool=tool,
                 args=step.args,
                 status=status,
                 output=output,

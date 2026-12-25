@@ -110,6 +110,24 @@ def safe_eval(expr: str, context: dict[str, Any]) -> bool:
 # --- Governor ---
 
 
+# Most restrictive first. Used by ``strictest`` to combine several decisions
+# (e.g. the Governor's own verdict with an outside reviewer's) so the strictest
+# always wins — a permissive verdict can never override a restrictive one.
+_STRICTNESS = [
+    Verdict.DENY,
+    Verdict.REQUIRE_MORE_EVIDENCE,
+    Verdict.ESCALATE,
+    Verdict.ALLOW,
+]
+
+
+def strictest(*decisions: Decision) -> Decision:
+    """Return the most restrictive decision; on a tie the first one wins."""
+    if not decisions:
+        raise ValueError("strictest() needs at least one decision")
+    return min(decisions, key=lambda d: _STRICTNESS.index(d.verdict))
+
+
 def _build_context(
     bundle: EvidenceBundle,
     debate_outputs: list[DebateOutput],
@@ -119,10 +137,20 @@ def _build_context(
 
     for fact in bundle.facts:
         prefix = fact.type
-        if isinstance(fact.value, dict):
-            for k, v in fact.value.items():
+        value = fact.value
+        # Collectors wrap a scalar fact as {"raw": x}. Expose BOTH the flattened
+        # "<type>_raw" key the policies read AND the bare "<type>" name as the
+        # scalar itself — otherwise a rule reading the bare name would get a
+        # non-empty {"raw": False} dict and read it as TRUE (a silent bypass).
+        if isinstance(value, dict) and set(value) == {"raw"}:
+            scalar = value["raw"]
+            ctx[f"{prefix}_raw"] = scalar
+            ctx[prefix] = scalar
+            continue
+        if isinstance(value, dict):
+            for k, v in value.items():
                 ctx[f"{prefix}_{k}"] = v
-        ctx[prefix] = fact.value
+        ctx[prefix] = value
 
     valid_evidence_ids = {f.id for f in bundle.facts}
 
