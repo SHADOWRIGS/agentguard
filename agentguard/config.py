@@ -13,6 +13,22 @@ class Settings:
     policies_dir: str = "policies"
     log_level: str = "INFO"
     role_conflict_threshold: float = 0.5
+    # Durable audit vault. ":memory:" is an isolated in-process vault (tests,
+    # ephemeral demos); set a file path in production so the trail survives restarts.
+    vault_path: str = ":memory:"
+    # API keys accepted on /api (comma-separated). Empty = auth disabled (dev only).
+    api_keys: tuple[str, ...] = ()
+    # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
+    approval_sla_seconds: int = 86400
+    # Debate: use a live OpenAI-compatible model, or the deterministic offline stub.
+    use_llm: bool = False
+    model_base_url: str = "http://localhost:11434/v1"
+    model_name: str = "qwen2.5:14b"
+    model_temperature: float = 0.1
+
+
+def _split_keys(raw: str) -> tuple[str, ...]:
+    return tuple(k.strip() for k in raw.split(",") if k.strip())
 
 
 def load_settings() -> Settings:
@@ -24,6 +40,13 @@ def load_settings() -> Settings:
         role_conflict_threshold=float(
             os.environ.get("AGENTGUARD_ROLE_CONFLICT_THRESHOLD", "0.5")
         ),
+        vault_path=os.environ.get("AGENTGUARD_VAULT_PATH", ":memory:"),
+        api_keys=_split_keys(os.environ.get("AGENTGUARD_API_KEYS", "")),
+        approval_sla_seconds=int(os.environ.get("AGENTGUARD_APPROVAL_SLA_SECONDS", "86400")),
+        use_llm=os.environ.get("AGENTGUARD_USE_LLM", "false").lower() in ("true", "1", "yes"),
+        model_base_url=os.environ.get("AGENTGUARD_MODEL_BASE_URL", "http://localhost:11434/v1"),
+        model_name=os.environ.get("AGENTGUARD_MODEL_NAME", "qwen2.5:14b"),
+        model_temperature=float(os.environ.get("AGENTGUARD_MODEL_TEMPERATURE", "0.1")),
     )
 
 

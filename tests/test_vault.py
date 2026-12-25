@@ -1,4 +1,4 @@
-"""Vault store unit tests — append-only hash-chain integrity."""
+"""Vault store unit tests — append-only hash-chain integrity + persistence."""
 
 from __future__ import annotations
 
@@ -12,7 +12,10 @@ def test_append_and_retrieve():
     entry = vault.append(VaultEventType.CASE_OPENED, "case-1", {"intent": "test"})
     assert entry.entry_hash
     assert entry.prev_hash == ""
-    assert vault.get(entry.entry_id) is entry
+    fetched = vault.get(entry.entry_id)
+    assert fetched is not None
+    assert fetched.entry_hash == entry.entry_hash
+    assert fetched.payload == {"intent": "test"}
 
 
 def test_hash_chain():
@@ -27,11 +30,17 @@ def test_hash_chain():
 
 
 def test_chain_integrity_broken():
+    """Editing any stored record must break verification from that point on."""
     vault = VaultStore()
-    vault.append(VaultEventType.CASE_OPENED, "case-1", {"intent": "test"})
+    e1 = vault.append(VaultEventType.CASE_OPENED, "case-1", {"intent": "test"})
     vault.append(VaultEventType.DECISION, "case-1", {"verdict": "ALLOW"})
 
-    vault._entries[0].entry_hash = "tampered"
+    # Tamper directly in the backing store, as an attacker with DB access would.
+    vault._conn.execute(
+        "UPDATE vault SET payload=? WHERE entry_id=?",
+        ('{"intent":"HACKED"}', e1.entry_id),
+    )
+    vault._conn.commit()
     assert not vault.verify_chain()
 
 
@@ -44,6 +53,21 @@ def test_get_by_case():
     entries = vault.get_by_case("case-1")
     assert len(entries) == 2
     assert all(e.case_id == "case-1" for e in entries)
+
+
+def test_persistence_across_restart(tmp_path):
+    """The whole product rests on this: the trail survives a restart."""
+    db = str(tmp_path / "vault.db")
+    v1 = VaultStore(db)
+    v1.append(VaultEventType.CASE_OPENED, "case-1", {"intent": "test"})
+    v1.append(VaultEventType.DECISION, "case-1", {"verdict": "ALLOW"})
+    assert len(v1) == 2
+
+    # Reopen as a fresh process would.
+    v2 = VaultStore(db)
+    assert len(v2) == 2
+    assert v2.verify_chain()
+    assert v2.get_by_case("case-1")[1].payload == {"verdict": "ALLOW"}
 
 
 def test_export_case():

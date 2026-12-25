@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from agentguard.config import get_settings
 from agentguard.debate.orchestrator import DebateOrchestrator
 from agentguard.evidence.collector import EvidenceCollector
 from agentguard.executor.engine import ExecutionEngine
@@ -29,7 +30,7 @@ def _policies_dir() -> str:
 def get_vault() -> VaultStore:
     global _vault
     if _vault is None:
-        _vault = VaultStore()
+        _vault = VaultStore(get_settings().vault_path)
     return _vault
 
 
@@ -43,7 +44,7 @@ def get_evidence() -> EvidenceCollector:
 def get_debate() -> DebateOrchestrator:
     global _debate
     if _debate is None:
-        _debate = DebateOrchestrator()
+        _debate = DebateOrchestrator(use_llm=get_settings().use_llm)
     return _debate
 
 

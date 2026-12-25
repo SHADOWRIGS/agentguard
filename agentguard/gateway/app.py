@@ -7,11 +7,14 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request, Form
+from fastapi import Depends, FastAPI, HTTPException, Request, Form
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
+from agentguard.config import get_settings
+from agentguard.gateway import approvals
+from agentguard.gateway.auth import require_api_key
 from agentguard.gateway.deps import (
     get_debate,
     get_evidence,
@@ -24,10 +27,16 @@ from agentguard.models import Case, DebateOutput, EvidenceBundle, Verdict, Vault
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="AgentGuard",
-    description="Runtime governance for AI agents in regulated industries",
+    title="Provenant",
+    description="Runtime governance for AI agents: prove every decision. (engine: agentguard)",
     version="0.1.0",
 )
+
+_AUTH = [Depends(require_api_key)]
+
+
+def _signing_key() -> bytes:
+    return get_settings().signing_key.encode()
 
 _TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "console" / "templates"
 templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
@@ -65,12 +74,12 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "agentguard"}
 
 
-@app.post("/api/cases", response_model=CaseResponse)
+@app.post("/api/cases", response_model=CaseResponse, dependencies=_AUTH)
 async def create_case_api(req: CaseRequest) -> CaseResponse:
     return await _process_case(req.intent, req.input, req.tenant_id)
 
 
-@app.get("/api/cases")
+@app.get("/api/cases", dependencies=_AUTH)
 async def list_cases_api() -> list[CaseSummary]:
     vault = get_vault()
     cases: dict[str, CaseSummary] = {}
@@ -89,7 +98,7 @@ async def list_cases_api() -> list[CaseSummary]:
     return list(cases.values())
 
 
-@app.get("/api/cases/{case_id}")
+@app.get("/api/cases/{case_id}", dependencies=_AUTH)
 async def get_case_api(case_id: str) -> dict[str, Any]:
     vault = get_vault()
     entries = vault.get_by_case(case_id)
@@ -101,14 +110,45 @@ async def get_case_api(case_id: str) -> dict[str, Any]:
     }
 
 
-@app.post("/api/cases/{case_id}/replay")
+@app.post("/api/cases/{case_id}/replay", dependencies=_AUTH)
 async def replay_case_api(case_id: str) -> dict[str, Any]:
     return _replay(case_id)
 
 
-@app.get("/api/cases/{case_id}/export")
+@app.get("/api/cases/{case_id}/export", dependencies=_AUTH)
 async def export_case_api(case_id: str) -> JSONResponse:
     return _export(case_id)
+
+
+# --- Human-approval queue (ESCALATE) ---
+
+class ApprovalRequest(BaseModel):
+    reviewer: str
+    approved: bool
+    note: str = ""
+
+
+@app.get("/api/approvals", dependencies=_AUTH)
+async def list_approvals_api() -> list[dict[str, Any]]:
+    settings = get_settings()
+    return approvals.list_pending(get_vault(), settings.approval_sla_seconds, _signing_key())
+
+
+@app.post("/api/approvals/{case_id}", dependencies=_AUTH)
+async def resolve_approval_api(case_id: str, req: ApprovalRequest) -> dict[str, Any]:
+    result = await approvals.resolve(
+        get_vault(),
+        get_governor(),
+        get_executor(),
+        case_id,
+        approved=req.approved,
+        reviewer=req.reviewer,
+        note=req.note,
+        signing_key=_signing_key(),
+    )
+    if "error" in result:
+        raise HTTPException(status_code=409, detail=result["error"])
+    return result
 
 
 # --- Console (HTML) Endpoints ---
