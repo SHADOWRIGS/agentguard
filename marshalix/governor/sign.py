@@ -18,6 +18,8 @@ def _signable_payload(decision: Decision) -> bytes:
         "matched_rule": decision.matched_rule,
         "allowed_tools": decision.allowed_tools,
         "action_plan": decision.action_plan.model_dump(mode="json"),
+        "evidence_bundle_hash": decision.evidence_bundle_hash,
+        "expires_at": decision.expires_at.isoformat() if decision.expires_at else "",
     }
     return canonical_json(data)
 

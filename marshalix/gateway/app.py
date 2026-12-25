@@ -371,7 +371,11 @@ async def _process_case(
         decision.allowed_tools = []
         decision.action_plan = ActionPlan()
 
+    from datetime import UTC, datetime, timedelta
+
     from marshalix.governor.sign import sign_decision
+    # Stamp a freshness window before signing (replay / stale-decision protection).
+    decision.expires_at = datetime.now(UTC) + timedelta(seconds=settings.decision_ttl_seconds)
     sign_decision(decision, executor.signing_key)
 
     vault.append(VaultEventType.DECISION, case.case_id, {
@@ -383,6 +387,8 @@ async def _process_case(
         "allowed_tools": decision.allowed_tools,
         "action_plan": decision.action_plan.model_dump(mode="json"),
         "signature": decision.signature,
+        "evidence_bundle_hash": decision.evidence_bundle_hash,
+        "expires_at": decision.expires_at.isoformat() if decision.expires_at else None,
     })
 
     exec_result = await executor.run(decision)

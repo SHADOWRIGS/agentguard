@@ -136,6 +136,12 @@ class Decision(BaseModel):
     allowed_tools: list[str] = Field(default_factory=list)
     action_plan: ActionPlan = Field(default_factory=ActionPlan)
     signature: str = ""
+    # Hash of the frozen evidence the decision was made on — bound into the
+    # signature so a decision can be tied to exactly its evidence (AI Act art 12).
+    evidence_bundle_hash: str = ""
+    # Freshness: a signed decision is only executable until this time. None = no
+    # expiry (dry-run/tests). Bound into the signature so it cannot be extended.
+    expires_at: datetime | None = None
     created_at: datetime = Field(default_factory=_utcnow)
 
 

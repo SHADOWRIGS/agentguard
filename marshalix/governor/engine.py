@@ -249,6 +249,7 @@ class GovernorEngine:
             "case_id": bundle.case_id,
             "policy_id": policy.policy_id,
             "policy_version": policy.version,
+            "evidence_bundle_hash": bundle.bundle_hash,
         }
 
         present_types = {f.type for f in bundle.facts}

@@ -57,3 +57,23 @@ def test_signature_binds_allowed_tools():
 def test_signature_fails_under_wrong_key():
     d = _signed()
     assert not verify_signature(d, b"a-different-key")
+
+
+def test_signature_binds_evidence_hash():
+    d = _signed()
+    d.evidence_bundle_hash = "tampered-hash"
+    assert not verify_signature(d, KEY)
+
+
+def test_signature_binds_expiry():
+    from datetime import UTC, datetime, timedelta
+    d = Decision(
+        case_id="c1", policy_id="p", policy_version=1, verdict=Verdict.ALLOW,
+        matched_rule="A1", allowed_tools=["revoke_token"],
+        action_plan=ActionPlan(steps=[ActionStep(tool="revoke_token", args={"user_id": "a"})]),
+        expires_at=datetime.now(UTC) + timedelta(seconds=300),
+    )
+    sign_decision(d, KEY)
+    assert verify_signature(d, KEY)
+    d.expires_at = datetime.now(UTC) + timedelta(days=3650)  # try to extend validity
+    assert not verify_signature(d, KEY)
