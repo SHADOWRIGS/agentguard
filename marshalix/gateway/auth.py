@@ -91,6 +91,29 @@ def require_approver(
     )
 
 
+def caller_tenant(
+    x_api_key: str | None = Header(default=None),
+    credentials: HTTPBasicCredentials | None = Depends(_basic_identity),
+) -> str | None:
+    """Tenant isolation (H7). Returns the tenant the caller's key is scoped to,
+    or None when tenant scoping is off (no MARSHALIX_TENANT_KEYS → single-tenant
+    / dev). When scoping IS on, a key that maps to no tenant is rejected (403,
+    fail closed) so an unmapped key can't read every tenant's cases."""
+    settings = get_settings()
+    if not settings.tenant_keys:
+        return None
+    presented = _present_key(x_api_key, credentials)
+    if presented:
+        for key, tenant in settings.tenant_keys.items():
+            if hmac.compare_digest(presented, key):
+                return tenant
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="API key is not scoped to any tenant",
+        headers={"WWW-Authenticate": "API-Key"},
+    )
+
+
 def require_api_key(x_api_key: str | None = Header(default=None)) -> str:
     """FastAPI dependency: accept the request only with a valid API key.
 
