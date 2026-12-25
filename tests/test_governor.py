@@ -96,7 +96,7 @@ class TestPolicyLoading:
     def test_load_policy(self):
         policy = load_policy(POLICIES_DIR / "POL-IAM-007.yaml")
         assert policy.policy_id == "POL-IAM-007"
-        assert policy.version == 3
+        assert policy.version == 4
         assert policy.scope == "action.revoke_token"
         assert len(policy.deny_if) == 2
         assert len(policy.allow_if) == 2

@@ -117,12 +117,17 @@ def _build_context(
     """Flatten evidence facts and validated debate claims into a dict."""
     ctx: dict[str, Any] = {}
 
+    # Whole facts first, flattened fields second: a fact *named*
+    # "account_profile_tier" must not shadow the tier inside account_profile.
     for fact in bundle.facts:
-        prefix = fact.type
+        # Collectors wrap scalars as {"raw": x}. Unwrap, otherwise a fact whose
+        # value is False would read as true (a non-empty dict) in a rule.
+        is_scalar = isinstance(fact.value, dict) and set(fact.value) == {"raw"}
+        ctx[fact.type] = fact.value["raw"] if is_scalar else fact.value
+    for fact in bundle.facts:
         if isinstance(fact.value, dict):
             for k, v in fact.value.items():
-                ctx[f"{prefix}_{k}"] = v
-        ctx[prefix] = fact.value
+                ctx[f"{fact.type}_{k}"] = v
 
     valid_evidence_ids = {f.id for f in bundle.facts}
 
@@ -143,13 +148,32 @@ def _build_context(
     return ctx
 
 
-def _build_action_plan(policy: Policy, decision_verdict: Verdict) -> ActionPlan:
+# A malformed rule or a value of an unexpected type.
+_RULE_ERRORS = (ValueError, SyntaxError, TypeError, RecursionError)
+
+# Most restrictive first.
+_STRICTNESS = [
+    Verdict.DENY,
+    Verdict.REQUIRE_MORE_EVIDENCE,
+    Verdict.ESCALATE,
+    Verdict.ALLOW,
+]
+
+
+def strictest(*decisions: Decision) -> Decision:
+    """The most restrictive decision; the first one wins a tie."""
+    return min(decisions, key=lambda d: _STRICTNESS.index(d.verdict))
+
+
+def _build_action_plan(
+    policy: Policy, decision_verdict: Verdict, args: dict[str, Any] | None = None
+) -> ActionPlan:
     if decision_verdict != Verdict.ALLOW:
         return ActionPlan()
     scope = policy.scope
     if scope.startswith("action."):
         tool_name = scope.removeprefix("action.")
-        return ActionPlan(steps=[ActionStep(tool=tool_name)])
+        return ActionPlan(steps=[ActionStep(tool=tool_name, args=dict(args or {}))])
     return ActionPlan()
 
 
@@ -170,11 +194,8 @@ class GovernorEngine:
             scope_tool = policy.scope.removeprefix("action.")
             if scope_tool == tool_name:
                 return policy
-        for policy in self.policies.values():
-            if intent in policy.scope or policy.scope in intent:
-                return policy
-        if self.policies:
-            return next(iter(self.policies.values()))
+        # No near matches and no default policy: an intent nobody wrote a policy
+        # for must not be judged by somebody else's rules.
         return None
 
     def govern(
@@ -182,6 +203,7 @@ class GovernorEngine:
         bundle: EvidenceBundle,
         debate_outputs: list[DebateOutput],
         policy: Policy | None = None,
+        args: dict[str, Any] | None = None,
     ) -> Decision:
         if policy is None:
             if not self.policies:
@@ -192,7 +214,13 @@ class GovernorEngine:
                     verdict=Verdict.ESCALATE,
                     matched_rule="no_policy_loaded",
                 )
-            policy = next(iter(self.policies.values()))
+            return Decision(
+                case_id=bundle.case_id,
+                policy_id="none",
+                policy_version=0,
+                verdict=Verdict.DENY,
+                matched_rule="no_policy_for_intent",
+            )
         base = {
             "case_id": bundle.case_id,
             "policy_id": policy.policy_id,
@@ -214,8 +242,13 @@ class GovernorEngine:
             try:
                 if safe_eval(rule.when, ctx):
                     return Decision(**base, verdict=Verdict.DENY, matched_rule=rule.id)
-            except (ValueError, SyntaxError):
-                continue
+            except _RULE_ERRORS:
+                # A deny rule that cannot be evaluated has not been passed.
+                return Decision(
+                    **base,
+                    verdict=Verdict.ESCALATE,
+                    matched_rule=f"rule_error:{rule.id}",
+                )
 
         analyst_score: float | None = None
         adversary_score: float | None = None
@@ -238,7 +271,7 @@ class GovernorEngine:
         for rule in policy.allow_if:
             try:
                 if safe_eval(rule.when, ctx):
-                    plan = _build_action_plan(policy, Verdict.ALLOW)
+                    plan = _build_action_plan(policy, Verdict.ALLOW, args)
                     tool_names = [s.tool for s in plan.steps]
                     return Decision(
                         **base,
@@ -247,7 +280,7 @@ class GovernorEngine:
                         allowed_tools=tool_names,
                         action_plan=plan,
                     )
-            except (ValueError, SyntaxError):
+            except _RULE_ERRORS:
                 continue
 
         return Decision(

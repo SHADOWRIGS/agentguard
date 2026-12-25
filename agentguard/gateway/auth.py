@@ -10,12 +10,16 @@ from __future__ import annotations
 
 import hmac
 import logging
+from typing import Annotated
 
-from fastapi import Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, status
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from agentguard.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+_basic = HTTPBasic(auto_error=False)
 
 
 def require_api_key(x_api_key: str | None = Header(default=None)) -> str:
@@ -34,4 +38,26 @@ def require_api_key(x_api_key: str | None = Header(default=None)) -> str:
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Missing or invalid API key",
         headers={"WWW-Authenticate": "API-Key"},
+    )
+
+
+def require_console_key(
+    credentials: Annotated[HTTPBasicCredentials | None, Depends(_basic)],
+    x_api_key: str | None = Header(default=None),
+) -> str:
+    """Same keys for the HTML console, which can open cases just like the API.
+
+    Browsers cannot send ``X-API-Key``, so the key is also accepted as the
+    password of an HTTP Basic prompt (any user name).
+    """
+    keys = get_settings().api_keys
+    if not keys:
+        return "anonymous"
+    supplied = (x_api_key or (credentials.password if credentials else "")).encode()
+    if any(hmac.compare_digest(supplied, k.encode()) for k in keys):
+        return "console"
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Missing or invalid API key",
+        headers={"WWW-Authenticate": "Basic"},
     )

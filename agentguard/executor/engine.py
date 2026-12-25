@@ -68,7 +68,7 @@ class ExecutionEngine:
 
         from agentguard.governor.sign import verify_signature
 
-        if decision.signature and not verify_signature(decision, self.signing_key):
+        if not verify_signature(decision, self.signing_key):
             logger.error("Signature verification failed for decision %s", decision.decision_id)
             return ExecutionResult(
                 decision_id=decision.decision_id,

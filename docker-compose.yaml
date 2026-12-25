@@ -1,19 +1,54 @@
+# Two processes with a trust boundary between them.
+#
+#   agents ──▶ gateway ──▶ governor ──▶ tools
+#             (edge)     (control)    (tools)
+#
+# Only `governor` has the signing key, the vault and a route to the tools
+# network. Attach agents to `edge` and the systems they act on to `tools`,
+# never both to the same network.
 services:
-  marshalix:
+  governor:
     build: .
-    ports:
-      - "8000:8000"
+    command: ["python", "-m", "agentguard.governor_service"]
     environment:
-      - AGENTGUARD_DRY_RUN=true
-      - AGENTGUARD_POLICIES_DIR=/app/policies
+      - AGENTGUARD_GOVERNOR_HOST=0.0.0.0
+      - AGENTGUARD_DRY_RUN=${AGENTGUARD_DRY_RUN:-true}
+      - AGENTGUARD_EVIDENCE_TTL_SECONDS=${AGENTGUARD_EVIDENCE_TTL_SECONDS:-900}
+      - AGENTGUARD_APPROVAL_SLA_SECONDS=${AGENTGUARD_APPROVAL_SLA_SECONDS:-86400}
       - AGENTGUARD_VAULT_PATH=/data/marshalix.db
-      # Set a real key before exposing the port:
-      # - AGENTGUARD_API_KEYS=replace-with-a-strong-key
-      - AGENTGUARD_SIGNING_KEY=change-me-in-production
+      - AGENTGUARD_SIGNING_KEY=${AGENTGUARD_SIGNING_KEY:?set it in .env}
+      - AGENTGUARD_GOVERNOR_AGENT_KEYS=gateway:${AGENTGUARD_GOVERNOR_API_KEY:?set it in .env}
+      - AGENTGUARD_GOVERNOR_EVIDENCE_KEYS=${AGENTGUARD_GOVERNOR_EVIDENCE_KEYS:?set it in .env}
+      - AGENTGUARD_GOVERNOR_REVIEWER_KEYS=${AGENTGUARD_GOVERNOR_REVIEWER_KEYS:?set it in .env}
+    # For connectors and reviewers on this host. Agents have no use for it.
+    ports:
+      - "127.0.0.1:8100:8100"
     volumes:
       - ./policies:/app/policies:ro
       - vault:/data
+    networks: [control, tools]
     restart: unless-stopped
+
+  gateway:
+    build: .
+    depends_on: [governor]
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - AGENTGUARD_GOVERNOR_URL=http://governor:8100
+      - AGENTGUARD_GOVERNOR_API_KEY=${AGENTGUARD_GOVERNOR_API_KEY:?set it in .env}
+      - AGENTGUARD_USE_LLM=${AGENTGUARD_USE_LLM:-false}
+      - AGENTGUARD_MODEL_BASE_URL=${AGENTGUARD_MODEL_BASE_URL:-http://localhost:11434/v1}
+      - AGENTGUARD_MODEL_NAME=${AGENTGUARD_MODEL_NAME:-qwen2.5:14b}
+      - AGENTGUARD_API_KEYS=${AGENTGUARD_API_KEYS:?set it in .env}
+    networks: [control, edge]
+    restart: unless-stopped
+
+networks:
+  edge:
+  control:
+    internal: true
+  tools:
 
 volumes:
   vault:
