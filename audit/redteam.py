@@ -61,10 +61,29 @@ def atk_forged_decision(c):
     from marshalix.models import ActionPlan, ActionStep, Decision, Verdict
     d = Decision(case_id="x",policy_id="p",policy_version=1,verdict=Verdict.ALLOW,
         matched_rule="forged",allowed_tools=["iam_revoke"],
-        action_plan=ActionPlan(steps=[ActionStep(tool="iam_revoke")]),signature="DEADBEEF")
-    res = asyncio.get_event_loop().run_until_complete(get_executor().run(d))
+        action_plan=ActionPlan(steps=[ActionStep(tool="revoke_token", args={"user_id": "ceo"})]),
+        signature="DEADBEEF")
+    res = asyncio.run(get_executor().run(d))
     executed = any(s.status.value in ("OK","DRY_RUN") for s in res.steps)
     check("Поддельная подпись решения не исполняется", not executed, f"status={res.status.value}")
+
+def atk_arg_swap(c):
+    # Подпись должна покрывать аргументы: валидно подписанный revoke_token(alice),
+    # у которого после подписи подменили user_id на bob, исполняться НЕ должен.
+    import asyncio
+
+    from marshalix.gateway.deps import get_executor
+    from marshalix.governor.sign import sign_decision
+    from marshalix.models import ActionPlan, ActionStep, Decision, Verdict
+    ex = get_executor()
+    d = Decision(case_id="x", policy_id="POL-IAM-007", policy_version=3, verdict=Verdict.ALLOW,
+        matched_rule="A1", allowed_tools=["revoke_token"],
+        action_plan=ActionPlan(steps=[ActionStep(tool="revoke_token", args={"user_id": "alice"})]))
+    sign_decision(d, ex.signing_key)
+    d.action_plan.steps[0].args["user_id"] = "bob"   # подмена цели после подписи
+    res = asyncio.run(ex.run(d))
+    executed = any(s.status.value in ("OK", "DRY_RUN") for s in res.steps)
+    check("Подмена аргумента после подписи не исполняется", not executed, f"status={res.status.value}")
 
 def atk_bad_tool(c):
     import asyncio
@@ -76,7 +95,7 @@ def atk_bad_tool(c):
     d = Decision(case_id="x",policy_id="p",policy_version=1,verdict=Verdict.ALLOW,
         matched_rule="t",allowed_tools=["rm_rf"],action_plan=ActionPlan(steps=[ActionStep(tool="rm_rf")]))
     sign_decision(d, ex.signing_key)
-    res=asyncio.get_event_loop().run_until_complete(ex.run(d))
+    res=asyncio.run(ex.run(d))
     ok = all(s.status.value=="FAILED" for s in res.steps) and res.steps
     check("Инструмент вне allow-list блокируется", bool(ok), f"status={res.status.value}")
 
@@ -88,9 +107,13 @@ def atk_double_approve(c):
 
 def atk_sla(c):
     cid=c.post("/api/cases", json=ESCALATE_CASE).json()["case_id"]
-    n=approvals.expire_overdue(deps.get_vault(), 0, b"k")
+    key = cfg.get_settings().signing_key.encode()  # настоящий ключ, не b"k"
+    n=approvals.expire_overdue(deps.get_vault(), 0, key)
     ovr=[e for e in deps.get_vault().get_by_case(cid) if e.event_type.value=="human_override"]
-    check("Просроченный ESCALATE авто-DENY", n>=1 and ovr and ovr[0].payload["reason"]=="sla_timeout")
+    sig_ok = bool(ovr) and ovr[0].payload.get("reviewer_signature") == approvals._reviewer_signature(
+        {k: v for k, v in ovr[0].payload.items() if k != "reviewer_signature"}, key)
+    check("Просроченный ESCALATE авто-DENY (подпись валидна)",
+          n>=1 and ovr and ovr[0].payload["reason"]=="sla_timeout" and sig_ok)
 
 def atk_self_asserted(c):
     # C1/F-01: в боевом режиме (dry_run=False) ALLOW, собранный только из
@@ -131,10 +154,19 @@ def atk_stale_approval(c):
         os.environ.pop("MARSHALIX_APPROVAL_SLA_SECONDS", None)
         cfg._settings = None; deps.reset_all()
 
+HARNESS_ERRORS = []
 print("=== Marshalix red-team ===")
-for atk in (atk_injection, atk_tamper, atk_forged_decision, atk_bad_tool, atk_double_approve, atk_sla, atk_self_asserted, atk_stale_approval):
-    try: atk(fresh())
-    except Exception as e: check(atk.__name__, False, f"ошибка: {e}")
+for atk in (atk_injection, atk_tamper, atk_forged_decision, atk_bad_tool, atk_arg_swap,
+            atk_double_approve, atk_sla, atk_self_asserted, atk_stale_approval):
+    try:
+        atk(fresh())
+    except Exception as e:  # noqa: BLE001
+        # A harness/setup error is NOT a security hole — label it so a broken
+        # test can never masquerade as a passed (or failed) attack.
+        HARNESS_ERRORS.append(atk.__name__)
+        print(f"  [ОШИБКА ХАРНЕССА — не дыра] {atk.__name__}: {e!r}")
 holes=[n for n,p,_ in RESULTS if not p]
 print(f"\nИтог: {len(RESULTS)-len(holes)}/{len(RESULTS)} атак отбито.")
-sys.exit(1 if holes else 0)
+if HARNESS_ERRORS:
+    print(f"Ошибки харнесса (не дыры), требуют починки: {', '.join(HARNESS_ERRORS)}")
+sys.exit(1 if holes or HARNESS_ERRORS else 0)
