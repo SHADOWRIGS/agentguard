@@ -128,6 +128,13 @@ def strictest(*decisions: Decision) -> Decision:
     return min(decisions, key=lambda d: _STRICTNESS.index(d.verdict))
 
 
+# Tiers that are explicitly recognized as low-risk (non-privileged). Anything
+# else — a different string, a wrong type (dict/list/int), a typo, or a missing
+# value — is treated as privileged, so a high-risk account cannot dodge a
+# privilege deny rule via type confusion (e.g. tier={"$ne":"privileged"}).
+_KNOWN_NON_PRIVILEGED_TIERS = {"standard", "basic", "free", "trial"}
+
+
 def _derive_signals(ctx: dict[str, Any]) -> None:
     """Compute deterministic, Governor-owned signals from structured facts.
     These are the only travel/risk signals a policy may base a decision on."""
@@ -141,6 +148,18 @@ def _derive_signals(ctx: dict[str, Any]) -> None:
         except (TypeError, ValueError):
             plausible = False
         ctx["derived_travel_plausible"] = plausible
+
+    # Fail-closed privilege signal (closes a type-confusion policy bypass): a
+    # privilege deny rule written as `tier == 'privileged'` is dodged by sending
+    # a non-string tier. The Governor decides "is this account privileged?"
+    # ITSELF: an account is non-privileged ONLY when its tier is a recognized
+    # low-risk scalar string; every other value is privileged. Policies compare
+    # against this derived signal instead of the raw, attacker-shaped tier.
+    if "account_profile" in ctx or "account_profile_tier" in ctx:
+        tier = ctx.get("account_profile_tier")
+        ctx["account_tier_privileged"] = not (
+            isinstance(tier, str) and tier.strip().lower() in _KNOWN_NON_PRIVILEGED_TIERS
+        )
 
 
 def _build_context(
