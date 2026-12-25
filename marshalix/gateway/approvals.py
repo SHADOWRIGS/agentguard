@@ -139,6 +139,7 @@ async def resolve(
     reviewer: str,
     note: str,
     signing_key: bytes,
+    sla_seconds: int | None = None,
 ) -> dict[str, Any]:
     """Record a reviewer's approve/reject; on approve, sign and execute."""
     dec = _escalation_decision(vault, case_id)
@@ -160,11 +161,51 @@ async def resolve(
     ):
         return {"error": "self-approval is not allowed: the submitter cannot approve their own case"}
 
+    # SLA (H5 / audit F-07): an escalation past its deadline can no longer be
+    # approved — it auto-DENYs, the same outcome the pending queue would reach.
+    if approved and sla_seconds is not None:
+        opened = _case_opened_at(vault, case_id)
+        if opened is not None and _utcnow() - opened > timedelta(seconds=sla_seconds):
+            payload = {
+                "case_id": case_id,
+                "decision_id": dec.get("decision_id", ""),
+                "reviewer": "system:sla",
+                "approved": False,
+                "reason": "sla_timeout",
+                "resolved_at": _utcnow().isoformat(),
+            }
+            payload["reviewer_signature"] = _reviewer_signature(payload, signing_key)
+            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
+            return {"case_id": case_id, "verdict": "DENY", "reason": "sla_timeout"}
+
     # Approving something no policy covers would execute nothing; refuse up front
     # so the case is not marked resolved.
     policy = governor.policies.get(dec.get("policy_id", ""))
     if approved and policy is None:
         return {"error": "policy not found for this case; it can only be rejected"}
+
+    # Rebuild the frozen evidence bundle once — used for the deny re-check, the
+    # approval binding, and the ALLOW plan.
+    facts: list[Fact] = []
+    for e in vault.get_by_case(case_id):
+        if e.event_type == VaultEventType.EVIDENCE_FIXED:
+            facts = [Fact(**f) for f in e.payload.get("facts", [])]
+            break
+    bundle = EvidenceBundle(case_id=case_id, facts=facts)
+    bundle.compute_hash()
+
+    # Re-check deny rules on override (H5 / audit F-07): a human may NOT approve
+    # an action that a deny rule would block on the frozen evidence.
+    if approved and policy is not None:
+        recheck = governor.govern(bundle, [], policy)
+        if recheck.verdict == Verdict.DENY:
+            return {
+                "error": (
+                    f"a deny rule ({recheck.matched_rule}) matches the frozen "
+                    "evidence; this action cannot be approved"
+                ),
+                "matched_rule": recheck.matched_rule,
+            }
 
     override = {
         "case_id": case_id,
@@ -173,6 +214,10 @@ async def resolve(
         "approved": approved,
         "reason": note,
         "resolved_at": _utcnow().isoformat(),
+        # Bind the approval to the exact evidence and policy version it was granted
+        # against, so it cannot be replayed against other evidence.
+        "bundle_hash": bundle.bundle_hash,
+        "policy_version": policy.version if policy else None,
     }
     override["reviewer_signature"] = _reviewer_signature(override, signing_key)
     vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override)
@@ -181,12 +226,7 @@ async def resolve(
         return {"case_id": case_id, "verdict": "DENY", "resolved_by": reviewer}
 
     # Approved: build an ALLOW decision for this case, sign (Governor) and execute.
-    facts: list[Fact] = []
-    for e in vault.get_by_case(case_id):
-        if e.event_type == VaultEventType.EVIDENCE_FIXED:
-            facts = [Fact(**f) for f in e.payload.get("facts", [])]
-            break
-    ctx = _build_context(EvidenceBundle(case_id=case_id, facts=facts), [])
+    ctx = _build_context(bundle, [])
     plan = _build_action_plan(policy, Verdict.ALLOW, ctx)
     decision = Decision(
         case_id=case_id,

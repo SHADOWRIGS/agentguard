@@ -116,8 +116,23 @@ def atk_self_asserted(c):
             os.environ.pop(k, None)
         cfg._settings = None; deps.reset_all()
 
+def atk_stale_approval(c):
+    # H5/F-07: просроченную эскалацию нельзя одобрить напрямую — resolve()
+    # сам авто-DENY по SLA, даже если очередь не вызывала expire_overdue.
+    os.environ["MARSHALIX_APPROVAL_SLA_SECONDS"] = "0"
+    try:
+        live = fresh()
+        cid = live.post("/api/cases", json=ESCALATE_CASE).json()["case_id"]
+        r = live.post(f"/api/approvals/{cid}", json={"approved": True}).json()
+        check("Просроченную эскалацию нельзя одобрить (SLA в resolve)",
+              r.get("verdict") == "DENY",
+              f"verdict={r.get('verdict')} reason={r.get('reason')}")
+    finally:
+        os.environ.pop("MARSHALIX_APPROVAL_SLA_SECONDS", None)
+        cfg._settings = None; deps.reset_all()
+
 print("=== Marshalix red-team ===")
-for atk in (atk_injection, atk_tamper, atk_forged_decision, atk_bad_tool, atk_double_approve, atk_sla, atk_self_asserted):
+for atk in (atk_injection, atk_tamper, atk_forged_decision, atk_bad_tool, atk_double_approve, atk_sla, atk_self_asserted, atk_stale_approval):
     try: atk(fresh())
     except Exception as e: check(atk.__name__, False, f"ошибка: {e}")
 holes=[n for n,p,_ in RESULTS if not p]
