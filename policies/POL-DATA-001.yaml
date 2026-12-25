@@ -1,0 +1,31 @@
+# Decision only: no export connector is wired, so an ALLOW is refused by the executor.
+policy: POL-DATA-001
+version: 1
+scope: action.export_data
+intents: [data.export]
+required_evidence:
+  - data_classification
+  - user_role
+  - export_request
+
+deny_if:
+  - id: D1
+    when: "data_classification_level == 'restricted' and not dpo_approval_raw"
+    description: "Restricted data needs DPO approval"
+  - id: D2
+    when: "export_request_row_count >= 100000 and user_role_level != 'admin'"
+    description: "Bulk export by a non-admin"
+
+allow_if:
+  - id: A1
+    when: "data_classification_level == 'public'"
+    description: "Public data"
+  - id: A2
+    when: "data_classification_level == 'internal' and user_role_level == 'manager'"
+    description: "Internal data requested by a manager"
+
+escalate_to: "role:data_protection_officer"
+
+args_from:
+  dataset_id: dataset_id_raw
+  format: format_raw

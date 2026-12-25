@@ -1,4 +1,4 @@
-"""Shared test fixtures for AgentGuard."""
+"""Shared test fixtures for Marshalix."""
 
 from __future__ import annotations
 
@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from agentguard.debate.orchestrator import DebateOrchestrator
-from agentguard.evidence.bundle import EvidenceCollector
-from agentguard.executor.engine import ExecutionEngine
-from agentguard.governor.dsl import load_policy, Policy
-from agentguard.governor.engine import GovernorEngine
-from agentguard.models import Case, EvidenceBundle, Fact, Role
-from agentguard.vault.store import VaultStore
+from marshalix.debate.orchestrator import DebateOrchestrator
+from marshalix.evidence.bundle import EvidenceCollector
+from marshalix.executor.engine import ExecutionEngine
+from marshalix.governor.dsl import load_policy, Policy
+from marshalix.governor.engine import GovernorEngine
+from marshalix.models import Case, EvidenceBundle, Fact, Role
+from marshalix.vault.store import VaultStore
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 POLICIES_DIR = Path(__file__).parent.parent / "policies"

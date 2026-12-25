@@ -5,17 +5,17 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from agentguard import config as cfg
-from agentguard.debate.orchestrator import DebateOrchestrator
-from agentguard.evidence.bundle import EvidenceCollector
-from agentguard.gateway import deps
-from agentguard.gateway.app import app
-from agentguard.models import Case, Role
+from marshalix import config as cfg
+from marshalix.debate.orchestrator import DebateOrchestrator
+from marshalix.evidence.bundle import EvidenceCollector
+from marshalix.gateway import deps
+from marshalix.gateway.app import app
+from marshalix.models import Case, Role
 
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setenv("AGENTGUARD_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
     yield TestClient(app)
@@ -30,8 +30,8 @@ def test_api_open_when_no_keys(client):
 
 
 def test_api_requires_key_when_configured(monkeypatch):
-    monkeypatch.setenv("AGENTGUARD_API_KEYS", "secret-key-1,secret-key-2")
-    monkeypatch.setenv("AGENTGUARD_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALIX_API_KEYS", "secret-key-1,secret-key-2")
+    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
     c = TestClient(app)
@@ -91,7 +91,7 @@ def test_double_resolution_rejected(client):
 
 
 def test_sla_timeout_auto_denies(client):
-    from agentguard.gateway import approvals
+    from marshalix.gateway import approvals
     case_id = client.post("/api/cases", json=_privileged_case_body()).json()["case_id"]
     vault = deps.get_vault()
     # SLA of 0 seconds -> the pending escalation is immediately overdue.

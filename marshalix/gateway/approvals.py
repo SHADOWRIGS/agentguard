@@ -1,0 +1,198 @@
+"""Human-approval queue for ESCALATE decisions.
+
+EU AI Act Article 14 requires meaningful human oversight. When the Governor
+returns ESCALATE, nothing executes until a named reviewer approves. The
+reviewer's decision is signed and written to the vault as a ``human_override``
+record, exactly like any other decision — so the audit trail shows who
+decided, when, and that the action carried two signatures (Governor + human).
+
+Overdue approvals resolve to DENY (fail-safe) once the SLA passes.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from marshalix.governor.engine import GovernorEngine, _build_action_plan, _build_context
+from marshalix.governor.sign import sign_decision
+from marshalix.models import Decision, EvidenceBundle, Fact, VaultEventType, Verdict, canonical_json
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _parse_ts(ts: str) -> datetime:
+    dt = datetime.fromisoformat(ts)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+def _escalation_decision(vault, case_id: str) -> dict[str, Any] | None:
+    """The DECISION payload for this case if it was an ESCALATE, else None."""
+    for entry in vault.get_by_case(case_id):
+        if entry.event_type == VaultEventType.DECISION and entry.payload.get(
+            "verdict"
+        ) == Verdict.ESCALATE.value:
+            return entry.payload
+    return None
+
+
+def _is_resolved(vault, case_id: str) -> bool:
+    return any(
+        e.event_type == VaultEventType.HUMAN_OVERRIDE for e in vault.get_by_case(case_id)
+    )
+
+
+def _case_opened_at(vault, case_id: str) -> datetime | None:
+    for entry in vault.get_by_case(case_id):
+        if entry.event_type == VaultEventType.DECISION and entry.payload.get(
+            "verdict"
+        ) == Verdict.ESCALATE.value:
+            return entry.timestamp if isinstance(entry.timestamp, datetime) else _parse_ts(
+                str(entry.timestamp)
+            )
+    return None
+
+
+def _reviewer_signature(payload: dict[str, Any], key: bytes) -> str:
+    return hmac.new(key, canonical_json(payload), hashlib.sha256).hexdigest()
+
+
+def _pending_case_ids(vault) -> list[str]:
+    seen: list[str] = []
+    for entry in vault.all_entries():
+        if (
+            entry.event_type == VaultEventType.DECISION
+            and entry.payload.get("verdict") == Verdict.ESCALATE.value
+            and entry.case_id not in seen
+        ):
+            seen.append(entry.case_id)
+    return [cid for cid in seen if not _is_resolved(vault, cid)]
+
+
+def expire_overdue(vault, sla_seconds: int, signing_key: bytes, now: datetime | None = None) -> int:
+    """Auto-DENY escalations whose SLA has passed. Returns how many expired."""
+    now = now or _utcnow()
+    expired = 0
+    for case_id in _pending_case_ids(vault):
+        opened = _case_opened_at(vault, case_id)
+        if opened is None:
+            continue
+        if now - opened > timedelta(seconds=sla_seconds):
+            dec = _escalation_decision(vault, case_id) or {}
+            payload = {
+                "case_id": case_id,
+                "decision_id": dec.get("decision_id", ""),
+                "reviewer": "system:sla",
+                "approved": False,
+                "reason": "sla_timeout",
+                "resolved_at": now.isoformat(),
+            }
+            payload["reviewer_signature"] = _reviewer_signature(payload, signing_key)
+            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
+            expired += 1
+    return expired
+
+
+def list_pending(
+    vault, sla_seconds: int, signing_key: bytes, now: datetime | None = None
+) -> list[dict[str, Any]]:
+    now = now or _utcnow()
+    expire_overdue(vault, sla_seconds, signing_key, now)
+    out: list[dict[str, Any]] = []
+    for case_id in _pending_case_ids(vault):
+        dec = _escalation_decision(vault, case_id) or {}
+        opened = _case_opened_at(vault, case_id)
+        intent = ""
+        for e in vault.get_by_case(case_id):
+            if e.event_type == VaultEventType.CASE_OPENED:
+                intent = e.payload.get("intent", "")
+                break
+        out.append({
+            "case_id": case_id,
+            "decision_id": dec.get("decision_id", ""),
+            "intent": intent,
+            "matched_rule": dec.get("matched_rule", ""),
+            "escalated_at": opened.isoformat() if opened else None,
+            "deadline": (opened + timedelta(seconds=sla_seconds)).isoformat() if opened else None,
+        })
+    return out
+
+
+async def resolve(
+    vault,
+    governor: GovernorEngine,
+    executor,
+    case_id: str,
+    approved: bool,
+    reviewer: str,
+    note: str,
+    signing_key: bytes,
+) -> dict[str, Any]:
+    """Record a reviewer's approve/reject; on approve, sign and execute."""
+    dec = _escalation_decision(vault, case_id)
+    if dec is None:
+        return {"error": "no pending escalation for this case"}
+    if _is_resolved(vault, case_id):
+        return {"error": "case already resolved"}
+
+    # Approving something no policy covers would execute nothing; refuse up front
+    # so the case is not marked resolved.
+    policy = governor.policies.get(dec.get("policy_id", ""))
+    if approved and policy is None:
+        return {"error": "policy not found for this case; it can only be rejected"}
+
+    override = {
+        "case_id": case_id,
+        "decision_id": dec.get("decision_id", ""),
+        "reviewer": reviewer,
+        "approved": approved,
+        "reason": note,
+        "resolved_at": _utcnow().isoformat(),
+    }
+    override["reviewer_signature"] = _reviewer_signature(override, signing_key)
+    vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override)
+
+    if not approved:
+        return {"case_id": case_id, "verdict": "DENY", "resolved_by": reviewer}
+
+    # Approved: build an ALLOW decision for this case, sign (Governor) and execute.
+    facts: list[Fact] = []
+    for e in vault.get_by_case(case_id):
+        if e.event_type == VaultEventType.EVIDENCE_FIXED:
+            facts = [Fact(**f) for f in e.payload.get("facts", [])]
+            break
+    ctx = _build_context(EvidenceBundle(case_id=case_id, facts=facts), [])
+    plan = _build_action_plan(policy, Verdict.ALLOW, ctx)
+    decision = Decision(
+        case_id=case_id,
+        policy_id=policy.policy_id,
+        policy_version=policy.version,
+        verdict=Verdict.ALLOW,
+        matched_rule="human_override",
+        allowed_tools=[s.tool for s in plan.steps],
+        action_plan=plan,
+    )
+    sign_decision(decision, executor.signing_key)
+    vault.append(VaultEventType.DECISION, case_id, {
+        "decision_id": decision.decision_id,
+        "verdict": decision.verdict.value,
+        "matched_rule": decision.matched_rule,
+        "policy_id": decision.policy_id,
+        "policy_version": decision.policy_version,
+        "allowed_tools": decision.allowed_tools,
+        "action_plan": decision.action_plan.model_dump(mode="json"),
+        "signature": decision.signature,
+        "approved_by": reviewer,
+    })
+    result = await executor.run(decision)
+    vault.append(VaultEventType.EXECUTION_RESULT, case_id, result.model_dump(mode="json"))
+    return {
+        "case_id": case_id,
+        "verdict": "ALLOW",
+        "resolved_by": reviewer,
+        "execution_status": result.status.value,
+    }

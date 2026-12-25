@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from agentguard.debate.orchestrator import DebateOrchestrator
-from agentguard.evidence.bundle import EvidenceCollector
-from agentguard.executor.engine import ExecutionEngine
-from agentguard.governor.dsl import load_policies_dir
-from agentguard.governor.engine import GovernorEngine
-from agentguard.governor.sign import sign_decision, verify_signature
-from agentguard.models import Case, ExecutionStatus, Verdict, VaultEventType
-from agentguard.vault.store import VaultStore
+from marshalix.debate.orchestrator import DebateOrchestrator
+from marshalix.evidence.bundle import EvidenceCollector
+from marshalix.executor.engine import ExecutionEngine
+from marshalix.governor.dsl import load_policies_dir
+from marshalix.governor.engine import GovernorEngine
+from marshalix.governor.sign import sign_decision, verify_signature
+from marshalix.models import Case, ExecutionStatus, Verdict, VaultEventType
+from marshalix.vault.store import VaultStore
 
 POLICIES_DIR = Path(__file__).resolve().parent.parent / "policies"
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"

@@ -23,3 +23,7 @@ allow_if:
     description: "Critical SIEM alert on non-privileged account — revoke"
 
 escalate_to: "role:soc_lead"
+
+args_from:
+  user_id: user_id_raw
+  token_id: token_id_raw

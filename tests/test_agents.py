@@ -1,7 +1,7 @@
 """Tests for the Agent Factory and all 7 agents."""
 import pytest
 
-from agentguard.agents import (
+from marshalix.agents import (
     AgentFactory,
     BuilderAgent,
     TesterAgent,
@@ -11,7 +11,7 @@ from agentguard.agents import (
     SupportAgent,
     OpsAgent,
 )
-from agentguard.agents.base import AgentRole, AgentResult
+from marshalix.agents.base import AgentRole, AgentResult
 
 
 # --- Factory tests ---
@@ -161,7 +161,7 @@ async def test_docs_readme():
     agent = DocsAgent()
     result = await agent.execute("Generate a README")
     assert result.output["type"] == "readme"
-    assert result.output["sections"]["title"] == "AgentGuard"
+    assert result.output["sections"]["title"] == "Marshalix"
 
 
 async def test_docs_api():
@@ -205,7 +205,7 @@ async def test_sales_competitive():
     agent = SalesAgent()
     result = await agent.execute("Competitive analysis")
     assert result.output["type"] == "competitive_analysis"
-    assert "AgentGuard" in result.output["comparison"]
+    assert "Marshalix" in result.output["comparison"]
 
 
 async def test_sales_landing():

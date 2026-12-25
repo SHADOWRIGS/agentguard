@@ -2,9 +2,8 @@
 
 **Runtime governance for AI agents. Prove every decision.**
 
-> Working name: **Marshalix** (from *provenance* — the proven chain of where a
-> decision came from and why). The Python package is still imported as
-> `agentguard`; the product name is being finalised.
+> Formerly **AgentGuard** (briefly *Provenant*). Everything that existed under those
+> names is merged into this repository: see [docs/MERGE_MAP.md](docs/MERGE_MAP.md).
 
 Guardrails tell you what a model *said*. Marshalix proves what an agent was
 *allowed to do*, and why. A deterministic Governor applies a versioned policy to
@@ -35,23 +34,41 @@ hidden in evidence cannot talk the system into acting.
 Beyond the demo engine, this branch adds the pieces a pilot actually needs:
 
 - **Durable audit vault** — SQLite, append-only, SHA-256 hash chain. Survives
-  restarts; tampering with any row fails `verify_chain`. (`AGENTGUARD_VAULT_PATH`)
-- **API-key auth** on every `/api` route. (`AGENTGUARD_API_KEYS`)
+  restarts; tampering with any row fails `verify_chain`. (`MARSHALIX_VAULT_PATH`)
+- **API-key auth** on every `/api` route; the web console asks for a login (any user
+  name, an API key as the password). (`MARSHALIX_API_KEYS`, empty = open, dev only)
+- **Five policies**: token revocation, account block, payment, data export, rate limit.
+  An unknown intent or a broken deny rule goes to a human, never to ALLOW.
+- **Signed plan names its target**: the exact user, token or account is in the signature.
 - **Human-approval queue** for `ESCALATE` — a named reviewer approves or rejects,
   the decision is signed and recorded as `human_override`, and approved actions
   then execute. Overdue approvals auto-DENY. (EU AI Act Art. 14 oversight)
 - **Live model wiring** — any OpenAI-compatible endpoint (Ollama/vLLM) via
-  `AGENTGUARD_USE_LLM`, with a deterministic offline fallback so a case is never
+  `MARSHALIX_USE_LLM`, with a deterministic offline fallback so a case is never
   lost if the model is unreachable.
 
 **Honest boundary:** the IAM/SIEM adapters are mocks. Live connectors to a
 specific customer's Okta/Splunk are wired during the pilot with their
-credentials — they can't be built without their systems. Everything else runs.
+credentials — they can't be built without their systems. Payment, data-export and
+rate-limit policies return a verdict, but have no connector at all, so the executor
+refuses to act on them. Evidence is taken from the request body: a pilot must feed it
+from the customer's systems, not from the governed agent.
+
+## Repository
+
+| Path | What it is |
+|---|---|
+| `marshalix/`, `policies/`, `tests/` | The product |
+| `components/guard/` | Guard: MCP proxy, sandbox, egress filter, Telegram approvals. Runs separately, not wired into the engine yet |
+| `agent_factory/` | Go-to-market agents |
+| `legacy/` | Two earlier engines, kept for reference |
+| `docs/archive/` | Source materials, unchanged |
+| `docs/CHATS.md` | Related chats across Claude, Gemini and DeepSeek |
 
 ## Run
 
 ```bash
-pip install -e ".[dev]" && pytest -q        # 109 tests
+pip install -e ".[dev]" && pytest -q        # 139 tests
 cp .env.example .env                         # then edit it
 docker compose up                            # http://localhost:8000
 ```

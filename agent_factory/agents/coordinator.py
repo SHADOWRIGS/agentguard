@@ -38,7 +38,7 @@ class CoordinatorAgent(BaseAgent):
             1: [
                 Task(
                     title="Build EU AI Act Readiness Pack",
-                    description="Compile governance templates, Annex IV mapping, DORA checklist from AgentGuard demo",
+                    description="Compile governance templates, Annex IV mapping, DORA checklist from Marshalix demo",
                     assigned_to=AgentRole.GENERATOR,
                     priority=TaskPriority.CRITICAL,
                 ),
@@ -58,7 +58,7 @@ class CoordinatorAgent(BaseAgent):
                 ),
                 Task(
                     title="Create landing page section for Pack",
-                    description="Add Pack section to agentguard landing page",
+                    description="Add Pack section to marshalix landing page",
                     assigned_to=AgentRole.GENERATOR,
                     priority=TaskPriority.HIGH,
                 ),

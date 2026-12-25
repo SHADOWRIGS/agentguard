@@ -1,5 +1,5 @@
 [project]
-name = "agentguard"
+name = "marshalix"
 version = "0.1.0"
 description = "Runtime governance layer for AI agents in regulated industries"
 requires-python = ">=3.12"

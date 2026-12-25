@@ -2,14 +2,12 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY pyproject.toml .
-RUN pip install --no-cache-dir .
-
 COPY . .
+RUN pip install --no-cache-dir .
 
 EXPOSE 8000
 
-ENV AGENTGUARD_DRY_RUN=true
-ENV AGENTGUARD_POLICIES_DIR=/app/policies
+ENV MARSHALIX_DRY_RUN=true
+ENV MARSHALIX_POLICIES_DIR=/app/policies
 
-CMD ["python", "-m", "agentguard"]
+CMD ["python", "-m", "marshalix"]

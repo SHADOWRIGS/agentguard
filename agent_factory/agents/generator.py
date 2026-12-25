@@ -1,4 +1,4 @@
-"""Generator Agent — builds digital products and deliverables from AgentGuard."""
+"""Generator Agent — builds digital products and deliverables from Marshalix."""
 
 from __future__ import annotations
 
@@ -61,15 +61,15 @@ class GeneratorAgent(BaseAgent):
             "dora_mapping": {
                 "requirements": [
                     {"article": "Art. 6 — ICT Risk Management",
-                     "agentguard_coverage": "Governor engine + policy DSL"},
+                     "marshalix_coverage": "Governor engine + policy DSL"},
                     {"article": "Art. 9 — Detection",
-                     "agentguard_coverage": "Evidence collectors (SIEM, IAM, GeoIP)"},
+                     "marshalix_coverage": "Evidence collectors (SIEM, IAM, GeoIP)"},
                     {"article": "Art. 11 — Response and Recovery",
-                     "agentguard_coverage": "Executor with dry-run + rollback"},
+                     "marshalix_coverage": "Executor with dry-run + rollback"},
                     {"article": "Art. 12 — Backup Policies",
-                     "agentguard_coverage": "Vault append-only audit log"},
+                     "marshalix_coverage": "Vault append-only audit log"},
                     {"article": "Art. 17 — ICT Risk Reporting",
-                     "agentguard_coverage": "Vault export with hash-chain verification"},
+                     "marshalix_coverage": "Vault export with hash-chain verification"},
                 ],
             },
             "risk_matrix": {
@@ -98,7 +98,7 @@ class GeneratorAgent(BaseAgent):
             "cta": "Get the Pack — EUR 79",
             "features": [
                 "Annex IV documentation templates pre-filled for AI agents",
-                "DORA requirements mapped to AgentGuard governance controls",
+                "DORA requirements mapped to Marshalix governance controls",
                 "Risk assessment matrix for autonomous agent actions",
                 "Sample audit evidence pack with hash-chain verification",
             ],

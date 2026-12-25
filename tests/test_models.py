@@ -1,6 +1,6 @@
 """Tests for core domain models."""
 
-from agentguard.models import (
+from marshalix.models import (
     ActionPlan,
     ActionStep,
     Case,

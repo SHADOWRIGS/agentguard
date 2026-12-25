@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from agentguard.governor.dsl import Policy, PolicyRule, load_policy, load_policies_dir
-from agentguard.governor.engine import GovernorEngine, safe_eval
-from agentguard.governor.sign import sign_decision, verify_signature
-from agentguard.models import (
+from marshalix.governor.dsl import Policy, PolicyRule, load_policy, load_policies_dir
+from marshalix.governor.engine import GovernorEngine, safe_eval
+from marshalix.governor.sign import sign_decision, verify_signature
+from marshalix.models import (
     Claim,
     DebateOutput,
     Decision,

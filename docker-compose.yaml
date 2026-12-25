@@ -4,12 +4,12 @@ services:
     ports:
       - "8000:8000"
     environment:
-      - AGENTGUARD_DRY_RUN=true
-      - AGENTGUARD_POLICIES_DIR=/app/policies
-      - AGENTGUARD_VAULT_PATH=/data/marshalix.db
+      - MARSHALIX_DRY_RUN=true
+      - MARSHALIX_POLICIES_DIR=/app/policies
+      - MARSHALIX_VAULT_PATH=/data/marshalix.db
       # Set a real key before exposing the port:
-      # - AGENTGUARD_API_KEYS=replace-with-a-strong-key
-      - AGENTGUARD_SIGNING_KEY=change-me-in-production
+      # - MARSHALIX_API_KEYS=replace-with-a-strong-key
+      - MARSHALIX_SIGNING_KEY=change-me-in-production
     volumes:
       - ./policies:/app/policies:ro
       - vault:/data

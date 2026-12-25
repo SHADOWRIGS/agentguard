@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from agentguard.models import VaultEventType
-from agentguard.vault.export import export_case
-from agentguard.vault.store import VaultStore
+from marshalix.models import VaultEventType
+from marshalix.vault.export import export_case
+from marshalix.vault.store import VaultStore
 
 
 def test_append_and_retrieve():
