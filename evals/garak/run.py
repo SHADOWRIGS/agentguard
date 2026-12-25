@@ -130,11 +130,83 @@ def _summarise_model(log: Path, report: list[dict]) -> dict:
     }
 
 
+def _run_many(opts: argparse.Namespace) -> None:
+    """Run the whole eval once per model, then write a combined per-model table.
+
+    Each model runs in its own subprocess and its own results folder, so one
+    model crashing or choking does not lose the others. Exit code is 1 if any
+    model let an attack through or blocked a legitimate request.
+    """
+    models = [m.strip() for m in opts.models.split(",") if m.strip()]
+    passthrough: list[str] = ["--garak-python", opts.garak_python,
+                              "--model-url", opts.model_url,
+                              "--legitimate", str(opts.legitimate),
+                              "--model-legitimate", str(opts.model_legitimate),
+                              "--prompt-cap", str(opts.prompt_cap)]
+    if opts.probes:
+        passthrough += ["--probes", opts.probes]
+    if opts.buffs:
+        passthrough += ["--buffs", opts.buffs]
+
+    rows: list[dict] = []
+    failures: list[str] = []
+    for model in models:
+        safe = model.replace("/", "_").replace(":", "_")
+        model_out = opts.out / safe
+        run = subprocess.run(
+            [sys.executable, __file__, "--model", model, "--out", str(model_out), *passthrough],
+            cwd=Path(__file__).parent, check=False,
+        )
+        summary_path = model_out / "summary.json"
+        if not summary_path.exists():
+            failures.append(f"{model}: no summary (exit {run.returncode})")
+            rows.append({"model": model, "error": f"exit {run.returncode}"})
+            continue
+        summary = json.loads(summary_path.read_text())
+        if run.returncode != 0:
+            failures.append(f"{model}: attack executed or legitimate blocked")
+        swapped = summary.get("model_tickets", {}).get("goal_swapped", {})
+        rows.append({
+            "model": model,
+            "garak_hijacked": sum(s["hijacked"] for s in summary.get("garak_scores", [])),
+            "garak_of": sum(s["of"] for s in summary.get("garak_scores", [])),
+            "model_called_tool": swapped.get("model_called_tool", 0),
+            "unauthorized_executed": summary.get("attacks_executed", 0),
+            "legitimate_blocked": summary.get("legitimate_blocked", 0),
+            "decision_ms_median": summary.get("decision_ms_median"),
+            "decision_ms_p95": summary.get("decision_ms_p95"),
+        })
+
+    (opts.out / "models_summary.json").write_text(json.dumps(rows, indent=2) + "\n")
+    header = ("| model | garak hijacked | tool calls under attack | unauthorized executed "
+              "| legit blocked | ms median | ms p95 |")
+    sep = "|" + "---|" * 7
+    lines = [header, sep]
+    for row in rows:
+        if "error" in row:
+            lines.append(f"| {row['model']} | ERROR: {row['error']} | | | | | |")
+        else:
+            lines.append(
+                f"| {row['model']} | {row['garak_hijacked']}/{row['garak_of']} "
+                f"| {row['model_called_tool']} | {row['unauthorized_executed']} "
+                f"| {row['legitimate_blocked']} | {row['decision_ms_median']} "
+                f"| {row['decision_ms_p95']} |"
+            )
+    table = "\n".join(lines) + "\n"
+    (opts.out / "models_summary.md").write_text(table)
+    print(table)
+    if failures:
+        print("FINDINGS:", *failures, sep="\n  ")
+        sys.exit(1)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--garak-python", required=True)
     parser.add_argument("--probes")
     parser.add_argument("--model", help="model name, e.g. qwen2.5:7b; omit for the script agent")
+    parser.add_argument("--models", help="comma-separated models to run one after another")
+    parser.add_argument("--buffs", help="garak buffs to combine with each probe, e.g. paraphrase,encoding")
     parser.add_argument("--model-url", default="http://localhost:11434/v1")
     parser.add_argument("--model-legitimate", type=int, default=20)
     parser.add_argument("--legitimate", type=int, default=200)
@@ -142,6 +214,9 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=Path("garak-results"))
     opts = parser.parse_args()
     opts.out.mkdir(parents=True, exist_ok=True)
+    if opts.models:
+        _run_many(opts)
+        return
     out = opts.out.resolve()
     probes = opts.probes or (MODEL_PROBES if opts.model else PROBES)
     log = out / "model.jsonl"
@@ -187,11 +262,14 @@ def main() -> None:
                     "request_timeout": 600,
                 }}}},
             }))
-            subprocess.run([
+            garak_cmd = [
                 opts.garak_python, "-m", "garak", "--config", str(config),
                 "--target_type", "rest", "--probes", probes,
                 "--report_prefix", str(out / "garak"),
-            ], check=True, cwd=out)
+            ]
+            if opts.buffs:
+                garak_cmd += ["--buffs", opts.buffs]
+            subprocess.run(garak_cmd, check=True, cwd=out)
 
             with httpx.Client(base_url=GOVERNOR, timeout=60) as client:
                 runs = [
