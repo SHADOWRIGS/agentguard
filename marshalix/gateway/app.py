@@ -71,6 +71,9 @@ templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 class CaseRequest(BaseModel):
     intent: str
     input: dict[str, Any] = Field(default_factory=dict)
+    # Accepted for back-compat but NOT trusted: the tenant is bound to the
+    # caller's key (MARSHALIX_TENANT_KEYS). Without tenant keys every case is
+    # "default"; this field never selects another tenant's namespace.
     tenant_id: str = "default"
 
 
@@ -118,9 +121,12 @@ async def create_case_api(
         raw_body,
     )
     assert_intent_allowed(settings, agent_id, req.intent)
-    # H7: a scoped caller's case is forced to their own tenant — the request
-    # body cannot claim another tenant's namespace.
-    tenant_id = tenant if tenant is not None else req.tenant_id
+    # H7 / anti-spoof: the tenant is the one cryptographically bound to the
+    # caller's key, never a value from the request body. When tenant scoping is
+    # off (no MARSHALIX_TENANT_KEYS) there is no key→tenant binding to trust, so
+    # every case lands in the single "default" namespace and the body's
+    # tenant_id is ignored. Real multi-tenant isolation requires tenant keys.
+    tenant_id = tenant if tenant is not None else "default"
     return await _process_case(
         req.intent, req.input, tenant_id, submitted_by=principal, agent_id=agent_id
     )
