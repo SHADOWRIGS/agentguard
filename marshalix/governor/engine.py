@@ -128,6 +128,21 @@ def strictest(*decisions: Decision) -> Decision:
     return min(decisions, key=lambda d: _STRICTNESS.index(d.verdict))
 
 
+def _derive_signals(ctx: dict[str, Any]) -> None:
+    """Compute deterministic, Governor-owned signals from structured facts.
+    These are the only travel/risk signals a policy may base a decision on."""
+    dist = ctx.get("geoip_distance_km")
+    if dist is None:
+        dist = ctx.get("geoip_max_distance_km")
+    countries = ctx.get("geoip_countries_10min")
+    if dist is not None:
+        try:
+            plausible = float(dist) < 500 and (countries is None or float(countries) <= 2)
+        except (TypeError, ValueError):
+            plausible = False
+        ctx["derived_travel_plausible"] = plausible
+
+
 def _build_context(
     bundle: EvidenceBundle,
     debate_outputs: list[DebateOutput],
@@ -151,6 +166,12 @@ def _build_context(
             for k, v in value.items():
                 ctx[f"{prefix}_{k}"] = v
         ctx[prefix] = value
+
+    # Deterministic signals the Governor derives ITSELF from structured facts
+    # (H4 / audit F-04). Policies base allow/deny on these; LLM-produced
+    # risk_flags stay advisory only (exposed below for visibility, never as the
+    # basis of a rule) so a manipulated model cannot flip a security decision.
+    _derive_signals(ctx)
 
     valid_evidence_ids = {f.id for f in bundle.facts}
 
