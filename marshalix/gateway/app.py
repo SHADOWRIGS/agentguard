@@ -16,6 +16,12 @@ from marshalix.config import get_settings
 from marshalix.debate.orchestrator import debate_degraded
 from marshalix.evidence.collector import bundle_is_trusted, redact_pii
 from marshalix.gateway import approvals
+from marshalix.gateway.agent_identity import (
+    AGENT_ID_HEADER,
+    AGENT_SIG_HEADER,
+    assert_intent_allowed,
+    verify_agent,
+)
 from marshalix.gateway.auth import (
     caller_tenant,
     require_api_key,
@@ -95,13 +101,29 @@ async def health() -> dict[str, str]:
 @app.post("/api/cases", response_model=CaseResponse)
 async def create_case_api(
     req: CaseRequest,
+    request: Request,
     principal: str = Depends(require_principal),
     tenant: str | None = Depends(caller_tenant),
 ) -> CaseResponse:
+    # Agent identity (pre-policy): authenticate the agent behind this case and
+    # check it is allowed this intent BEFORE any evidence/debate/policy runs. The
+    # signature is over the RAW request body, so intent/input cannot be altered
+    # in flight. No-op unless MARSHALIX_AGENT_KEYS is configured.
+    settings = get_settings()
+    raw_body = await request.body()
+    agent_id = verify_agent(
+        settings,
+        request.headers.get(AGENT_ID_HEADER),
+        request.headers.get(AGENT_SIG_HEADER),
+        raw_body,
+    )
+    assert_intent_allowed(settings, agent_id, req.intent)
     # H7: a scoped caller's case is forced to their own tenant — the request
     # body cannot claim another tenant's namespace.
     tenant_id = tenant if tenant is not None else req.tenant_id
-    return await _process_case(req.intent, req.input, tenant_id, submitted_by=principal)
+    return await _process_case(
+        req.intent, req.input, tenant_id, submitted_by=principal, agent_id=agent_id
+    )
 
 
 @app.get("/api/cases", dependencies=_AUTH)
@@ -398,6 +420,7 @@ async def _process_case(
     input_data: dict[str, Any],
     tenant_id: str,
     submitted_by: str = "anonymous",
+    agent_id: str | None = None,
 ) -> CaseResponse:
     settings = get_settings()
     # F-09: reject oversized / pathological input with a clean 422 before it
@@ -425,6 +448,10 @@ async def _process_case(
     # Record who submitted the case (authenticated identity) so an approver can
     # never approve their own submission (C3 / audit F-03 self-approval).
     case_opened["submitted_by"] = submitted_by
+    # Record the authenticated agent behind the case (least-privilege audit),
+    # when agent identity is enabled; None otherwise.
+    if agent_id is not None:
+        case_opened["agent_id"] = agent_id
     # H2 / audit #5: redact PII from the stored case input too — not only the
     # evidence bundle — so no raw email/phone/card reaches the vault.
     case_opened["input"], _ = redact_pii(case_opened.get("input", {}))
