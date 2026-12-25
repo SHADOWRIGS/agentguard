@@ -46,6 +46,12 @@ class Settings:
     # API; otherwise they return mock output (safe default for dev/pilot dry-run).
     okta_url: str = ""
     okta_token: str = ""
+    # Request input limits (F-09): reject oversized / pathological case input
+    # with a clean 4xx instead of letting it reach the pipeline and blow up.
+    max_intent_length: int = 200
+    max_input_bytes: int = 64 * 1024
+    max_input_depth: int = 12
+    max_input_items: int = 1000
 
 
 def _split_keys(raw: str) -> tuple[str, ...]:
@@ -75,6 +81,10 @@ def load_settings() -> Settings:
         model_temperature=float(os.environ.get("MARSHALIX_MODEL_TEMPERATURE", "0.1")),
         okta_url=os.environ.get("MARSHALIX_OKTA_URL", "").rstrip("/"),
         okta_token=os.environ.get("MARSHALIX_OKTA_TOKEN", ""),
+        max_intent_length=int(os.environ.get("MARSHALIX_MAX_INTENT_LENGTH", "200")),
+        max_input_bytes=int(os.environ.get("MARSHALIX_MAX_INPUT_BYTES", str(64 * 1024))),
+        max_input_depth=int(os.environ.get("MARSHALIX_MAX_INPUT_DEPTH", "12")),
+        max_input_items=int(os.environ.get("MARSHALIX_MAX_INPUT_ITEMS", "1000")),
     )
 
 
