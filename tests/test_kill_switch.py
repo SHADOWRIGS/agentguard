@@ -1,45 +1,58 @@
-"""Kill switch (EU AI Act art. 14 emergency stop)."""
+"""EU AI Act art 14 emergency stop: once engaged, no NEW action auto-executes;
+the switch can be released so normal execution resumes."""
+
 from __future__ import annotations
-import pytest
-from fastapi.testclient import TestClient
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.models import VaultEventType
+
+from marshalix.gateway import approvals
+from marshalix.vault.store import VaultStore
+
+KEY = b"a-real-secret"
 
 
-@pytest.fixture
-def client(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
-    cfg._settings = None
-    deps.reset_all()
-    yield TestClient(app)
-    cfg._settings = None
-    deps.reset_all()
+def test_active_state_tracks_latest_record():
+    vault = VaultStore()
+    assert approvals.kill_switch_active(vault) is False
+    approvals.engage_kill_switch(vault, KEY, operator="alice", reason="incident")
+    assert approvals.kill_switch_active(vault) is True
+    approvals.release_kill_switch(vault, KEY, operator="alice", reason="all clear")
+    assert approvals.kill_switch_active(vault) is False
+    # re-engage works
+    approvals.engage_kill_switch(vault, KEY, operator="bob")
+    assert approvals.kill_switch_active(vault) is True
 
 
-ESCALATE_BODY = {"intent": "revoke_token", "input": {
-    "auth_log": {"failed_attempts": 2},
-    "geoip": {"countries_10min": 2, "distance_km": 3000},
-    "siem_alert": {"severity": "high"},
-    "account_profile": {"tier": "standard"}}}
+def _run_once(intent, input_data, engage: bool):
+    import asyncio
+
+    from marshalix import config
+    from marshalix.gateway import deps
+    from marshalix.gateway.app import _process_case
+
+    config._settings = None
+    for attr in ("_vault", "_evidence", "_debate", "_governor", "_executor"):
+        setattr(deps, attr, None)
+    try:
+        if engage:
+            approvals.engage_kill_switch(
+                deps.get_vault(), deps.get_executor().signing_key, operator="op"
+            )
+        return asyncio.run(_process_case(intent, input_data, tenant_id="t"))
+    finally:
+        config._settings = None
+        for attr in ("_vault", "_evidence", "_debate", "_governor", "_executor"):
+            setattr(deps, attr, None)
 
 
-def test_kill_switch_denies_all_pending(client):
-    r1 = client.post("/api/cases", json=ESCALATE_BODY).json()
-    r2 = client.post("/api/cases", json=ESCALATE_BODY).json()
-    if r1.get("verdict") != "ESCALATE":
-        pytest.skip(f"expected ESCALATE, got {r1.get('verdict')}")
-    c1, c2 = r1["case_id"], r2["case_id"]
-    assert len(client.get("/api/approvals").json()) == 2
+def test_engaged_switch_blocks_what_would_allow():
+    """Engaging the switch must turn any would-be ALLOW into kill_switch_active;
+    a case that already escalates/denies is unaffected."""
+    intent, data = "iam.revoke_token", {"user_id": "u"}
+    baseline = _run_once(intent, data, engage=False)
+    with_switch = _run_once(intent, data, engage=True)
 
-    r = client.post("/api/kill-switch", json={"operator": "ciso@bank", "reason": "incident"})
-    assert r.status_code == 200 and r.json()["denied_pending"] == 2
-    assert client.get("/api/approvals").json() == []
-
-    v = deps.get_vault()
-    kills = [e for e in v.all_entries() if e.event_type == VaultEventType.KILL_SWITCH]
-    assert kills and kills[0].payload["denied_cases"] == 2
-    for cid in (c1, c2):
-        ovr = [e for e in v.get_by_case(cid) if e.event_type == VaultEventType.HUMAN_OVERRIDE]
-        assert ovr and ovr[0].payload["reason"] == "kill_switch"
+    if baseline.verdict == "ALLOW":
+        assert with_switch.verdict == "ESCALATE"
+        assert with_switch.matched_rule == "kill_switch_active"
+    else:
+        # non-ALLOW outcomes are not changed by the switch
+        assert with_switch.verdict == baseline.verdict

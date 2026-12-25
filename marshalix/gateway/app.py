@@ -225,6 +225,16 @@ async def kill_switch_api(req: KillSwitchRequest) -> dict[str, Any]:
     return approvals.engage_kill_switch(get_vault(), _signing_key(), req.operator, req.reason)
 
 
+@app.post("/api/kill-switch/release", dependencies=_AUTH)
+async def kill_switch_release_api(req: KillSwitchRequest) -> dict[str, Any]:
+    return approvals.release_kill_switch(get_vault(), _signing_key(), req.operator, req.reason)
+
+
+@app.get("/api/kill-switch", dependencies=_AUTH)
+async def kill_switch_status_api() -> dict[str, Any]:
+    return {"active": approvals.kill_switch_active(get_vault())}
+
+
 @app.get("/", response_class=HTMLResponse, dependencies=_CONSOLE)
 async def dashboard(request: Request) -> HTMLResponse:
     vault = get_vault()
@@ -446,6 +456,16 @@ async def _process_case(
         dry_run=executor.dry_run,
         allow_untrusted=settings.allow_untrusted_evidence,
     )
+
+    # Global emergency stop (EU AI Act art 14): while the kill-switch is engaged,
+    # no new action may auto-execute. Downgrade an ALLOW to ESCALATE so it waits
+    # for a human once the switch is released.
+    if decision.verdict == Verdict.ALLOW and approvals.kill_switch_active(vault):
+        logger.warning("case %s: ALLOW blocked — kill-switch engaged", case.case_id)
+        decision.verdict = Verdict.ESCALATE
+        decision.matched_rule = "kill_switch_active"
+        decision.allowed_tools = []
+        decision.action_plan = ActionPlan()
 
     from datetime import UTC, datetime, timedelta
 
