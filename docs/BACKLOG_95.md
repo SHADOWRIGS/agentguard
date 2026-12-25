@@ -24,7 +24,7 @@
 - [ ] **PostgreSQL** backend (конкурентная запись, репликация)
 - [ ] **PolicyAnalyzer**: reachability/shadowing + обязательный default:deny при загрузке политики
 - [ ] **export-dora CLI**: подписанный ZIP для аудитора
-- [ ] **Shadow mode**: политика логирует, что бы заблокировала, не ломая прод
+- [x] **Shadow-replay**: прогон новой политики на истории журнала до выката (audit/shadow_replay.py)
 
 ## Не код (бизнес)
 - [ ] Домен Marshalix (на тебе)
