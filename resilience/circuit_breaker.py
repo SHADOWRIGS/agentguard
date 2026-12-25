@@ -36,7 +36,7 @@ class LatencyCircuitBreaker:
         start = time.perf_counter()
         try:
             value = fn()
-        except Exception:
+        except Exception:  # noqa: BLE001 - breaker must catch any dependency failure
             elapsed = (time.perf_counter() - start) * 1000.0
             # Dependency outage. High-risk fails closed; low-risk also gets the
             # fallback but the caller may choose to proceed.
