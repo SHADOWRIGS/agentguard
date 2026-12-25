@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import sqlite3
+
+import pytest
+
 from marshalix.models import VaultEventType
 from marshalix.vault.export import export_case
 from marshalix.vault.store import VaultStore
@@ -29,13 +33,25 @@ def test_hash_chain():
     assert vault.verify_chain()
 
 
-def test_chain_integrity_broken():
-    """Editing any stored record must break verification from that point on."""
+def test_update_blocked_and_tamper_still_detected():
+    """A direct edit is rejected by the append-only trigger; and if an attacker
+    bypasses the trigger, verification still breaks from that point on."""
     vault = VaultStore()
     e1 = vault.append(VaultEventType.CASE_OPENED, "case-1", {"intent": "test"})
     vault.append(VaultEventType.DECISION, "case-1", {"verdict": "ALLOW"})
 
-    # Tamper directly in the backing store, as an attacker with DB access would.
+    # The append-only trigger blocks a direct edit outright.
+    with pytest.raises(sqlite3.Error):
+        vault._conn.execute(
+            "UPDATE vault SET payload=? WHERE entry_id=?",
+            ('{"intent":"HACKED"}', e1.entry_id),
+        )
+        vault._conn.commit()
+    vault._conn.rollback()
+    assert vault.verify_chain()  # nothing changed
+
+    # Attacker who drops the trigger and edits anyway: the hash chain catches it.
+    vault._conn.execute("DROP TRIGGER vault_no_update")
     vault._conn.execute(
         "UPDATE vault SET payload=? WHERE entry_id=?",
         ('{"intent":"HACKED"}', e1.entry_id),

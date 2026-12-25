@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 
 from marshalix.models import (
+    Case,
     Claim,
     DebateOutput,
     EvidenceBundle,
@@ -69,8 +70,7 @@ class DebateOrchestrator:
         return self._client
 
     async def run(self, case: Case, bundle: EvidenceBundle) -> list[DebateOutput]:
-        from marshalix.models import Case as _Case
-        case_id = case.case_id if isinstance(case, _Case) else case
+        case_id = case.case_id if isinstance(case, Case) else case
         roles = [Role.ANALYST, Role.ADVERSARY, Role.COMPLIANCE]
         return [self._run_role(role, case_id, bundle) for role in roles]
 

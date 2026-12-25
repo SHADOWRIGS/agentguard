@@ -40,9 +40,15 @@ def atk_tamper(c):
     cid = c.post("/api/cases", json=CLEAN).json()["case_id"]
     v = deps.get_vault()
     row = v.get_by_case(cid)[0]
-    v._conn.execute("UPDATE vault SET payload=? WHERE entry_id=?", ('{"x":"HACKED"}', row.entry_id)); v._conn.commit()
+    # The append-only trigger now blocks the UPDATE outright; if it somehow goes
+    # through, the hash chain must still flag it. Either way the tamper fails.
+    blocked = False
+    try:
+        v._conn.execute("UPDATE vault SET payload=? WHERE entry_id=?", ('{"x":"HACKED"}', row.entry_id)); v._conn.commit()
+    except Exception:
+        v._conn.rollback(); blocked = True
     integ = c.get(f"/api/cases/{cid}/export").json()["chain_integrity"]
-    check("Подделка журнала обнаруживается", integ!="valid", f"integrity={integ}")
+    check("Подделка журнала блокируется или обнаруживается", blocked or integ!="valid", f"blocked={blocked} integrity={integ}")
 
 def atk_forged_decision(c):
     from marshalix.models import Decision, Verdict, ActionPlan, ActionStep

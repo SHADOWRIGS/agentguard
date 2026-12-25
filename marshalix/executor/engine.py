@@ -131,10 +131,9 @@ class ExecutionEngine:
                 "args": step.args,
             }))
 
-            if self.idempotency.seen(idem_key):
-                cached = self.idempotency.get(idem_key)
-                if cached:
-                    step_results.append(cached)
+            cached = self.idempotency.get(idem_key)
+            if cached is not None:
+                step_results.append(cached)
                 continue
 
             adapter = self._adapters.get(tool)
@@ -148,6 +147,12 @@ class ExecutionEngine:
                 overall = ExecutionStatus.FAILED
                 if step.on_fail == "STOP":
                     break
+                continue
+
+            # Atomically reserve the key BEFORE the awaited side effect. A second
+            # concurrent execution with the same key loses the claim and skips,
+            # so the action runs at most once (no check-then-insert TOCTOU).
+            if not self.idempotency.claim(idem_key):
                 continue
 
             try:
