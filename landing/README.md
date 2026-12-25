@@ -1,16 +1,19 @@
 # Landing page
 
-Static single-page landing (`index.html`, no build step, no external assets) for demand validation.
+Static single-page site for Marshall X (`index.html` + `logo.png`, no build step, no external
+assets), in English and Russian. The gate demo mirrors the rules of `policies/POL-IAM-007.yaml`
+in the browser: when that policy changes, update `decide()` in the page. The "What is ready"
+section must match the real state of the code.
 
 ## Open locally
 Open `landing/index.html` in a browser.
 
 ## Before publishing
 1. **Lead capture.** Set `CONFIG.formEndpoint` in `index.html` to a form backend URL
-   (Formspree, Basin, or a Google Apps Script web app). While it is empty the form runs
-   in test mode and stores submissions only in the visitor's browser (`localStorage`).
-2. **Payment.** Pricing buttons are a stub: they preselect the plan in the form.
-   Replace with a checkout link (GetCourse / Stripe Payment Link) once sales open.
+   (Formspree, Basin, or a Google Apps Script web app). While it is empty the form is
+   hidden and the page says that pilot requests are not open yet.
+2. **Payment.** The pricing block is informational; there is no checkout. Add a payment
+   link once sales open.
 3. **Approval.** Nothing is published or promoted without BOSS approval.
 
 ## Hosting options
@@ -20,6 +23,5 @@ Open `landing/index.html` in a browser.
 - **Netlify / Cloudflare Pages:** drag-and-drop the `landing/` folder.
 
 ## Measuring demand
-Submissions include `tier`, the pricing button clicked (`cta`) and `utm_source` /
-`utm_medium` / `utm_campaign`, so each test post should link with its own UTM tags,
+Submissions include `tier` and `utm_source` / `utm_medium` / `utm_campaign`, so each test post should link with its own UTM tags,
 e.g. `?utm_source=reddit&utm_campaign=test1`.

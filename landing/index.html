@@ -1,279 +1,242 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Marshalix — runtime governance for AI agents in EU banks</title>
-<meta name="description" content="Marshalix puts a deterministic Governor between your AI agents and production systems, and keeps an audit record of every decision. Built for EU banks and fintechs preparing for the EU AI Act.">
+<title>Marshall X</title>
+<meta name="claude:search" content="Product website for Marshall X, a control layer between AI agents and the real systems they act on. Visitors try a policy gate that allows, refuses or escalates an agent's request, read what works today and what is in development, and see pilot pricing. Dark graphite page with a shield logo, in English and Russian.">
+<meta name="description" content="Marshall X sits between AI agents and real systems. A written policy decides, not a model, and every decision is recorded.">
+<link rel="icon" type="image/png" href="logo.png">
 <style>
-  :root {
-    --bg: #0a0f1a; --panel: #111827; --panel-2: #172033; --text: #eef2f8; --muted: #97a3b8;
-    --accent: #4da3ff; --accent-ink: #04111f; --line: #222d42; --warn: #ffc857;
-    --radius: 14px; --max: 1080px;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif; background: var(--bg); color: var(--text); }
-  a { color: var(--accent); }
-  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
-  header.top { position: sticky; top: 0; z-index: 10; background: rgba(10,15,26,.9); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-  header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
-  .logo { font-weight: 800; letter-spacing: .3px; }
-  .logo span { color: var(--accent); }
-  nav a { color: var(--muted); text-decoration: none; margin-left: 18px; font-size: 14px; }
-  nav a:hover { color: var(--text); }
-  .btn { display: inline-block; border: 0; cursor: pointer; font: inherit; font-weight: 700; text-decoration: none; padding: 13px 22px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); }
-  .btn:hover { filter: brightness(1.08); }
-  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
-  .btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--warn); outline-offset: 2px; }
-  section { padding: 72px 0; border-bottom: 1px solid var(--line); }
-  h1 { font-size: clamp(32px, 5vw, 54px); line-height: 1.08; margin: 0 0 18px; }
-  h2 { font-size: clamp(26px, 3.4vw, 36px); margin: 0 0 12px; }
-  h3 { margin: 0 0 8px; font-size: 19px; }
-  .lead { font-size: 19px; color: var(--muted); max-width: 740px; }
-  .badge { display: inline-block; font-size: 13px; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 4px 12px; margin-bottom: 18px; }
-  .hero { padding: 88px 0 72px; }
-  .hero .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
-  .quote { margin-top: 32px; font-size: 20px; font-weight: 700; color: var(--text); }
-  .quote span { color: var(--accent); }
-  .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 28px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
-  .card p { margin: 0; color: var(--muted); }
-  .flow { display: grid; gap: 12px; grid-template-columns: repeat(4, 1fr); margin-top: 28px; }
-  .flow .card { position: relative; }
-  .flow .step { color: var(--accent); font-weight: 800; font-size: 13px; text-transform: uppercase; letter-spacing: .6px; }
-  .note { margin-top: 28px; background: var(--panel-2); border-left: 4px solid var(--warn); border-radius: 10px; padding: 16px 20px; }
-  .plans { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 28px; }
-  .plan { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
-  .plan.featured { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-  .plan .price { font-size: 32px; font-weight: 800; margin: 8px 0 0; }
-  .plan .unit { color: var(--muted); font-size: 14px; }
-  .plan ul { padding-left: 20px; color: var(--muted); flex: 1; }
-  .plan .btn { text-align: center; }
-  .tag { font-size: 12px; font-weight: 700; color: var(--accent-ink); background: var(--accent); border-radius: 6px; padding: 2px 8px; align-self: flex-start; }
-  form.lead-form { display: grid; gap: 14px; max-width: 620px; margin-top: 24px; }
-  .row { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
-  label { font-size: 14px; color: var(--muted); display: grid; gap: 6px; }
-  input, select, textarea { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-  textarea { min-height: 96px; resize: vertical; }
-  .check { display: flex; gap: 10px; align-items: flex-start; }
-  .check input { margin-top: 4px; }
-  .form-msg { min-height: 24px; font-weight: 600; }
-  .form-msg.ok { color: #5fe0a0; }
-  .form-msg.err { color: #ff7b7b; }
-  details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; margin-top: 12px; }
-  summary { cursor: pointer; font-weight: 700; }
-  details p { color: var(--muted); margin: 10px 0 0; }
-  footer { padding: 36px 0; color: var(--muted); font-size: 14px; }
-  @media (max-width: 800px) { .flow { grid-template-columns: 1fr 1fr; } }
-  @media (max-width: 640px) { nav { display: none; } .flow, .row { grid-template-columns: 1fr; } section { padding: 56px 0; } }
+:root{color-scheme:dark;--bg:#0b0f14;--steel:#1e2a38;--tile:#2e2d36;--ink:#f1f5f8;--dim:#a9b6c3;--blue:#6aa9ee;--ok:#3ecb71;--amber:#f2b04c;--pale:#e6ebef;--dark:#0b0f14;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Inter,"Helvetica Neue",system-ui,"Segoe UI",Roboto,Arial,sans-serif;overflow-x:clip}
+[lang=en] .ru,[lang=ru] .en{display:none!important}
+a{color:inherit}h1,h2,h3,p{margin:0}
+h1{font-size:clamp(38px,5.4vw,60px);line-height:1.04;letter-spacing:-.025em;text-wrap:balance}
+h2{font-size:clamp(29px,3.6vw,42px);line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
+h3{font-size:22px;line-height:1.25}
+.band{padding:clamp(48px,6vw,88px) max(5vw,16px)}.in{max-width:1200px;margin:auto}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--steel);padding:0 max(5vw,16px)}
+header .in{display:flex;align-items:center;gap:24px;height:64px}
+.name{display:flex;align-items:center;gap:12px;font-weight:700;font-size:19px;text-decoration:none;margin-right:auto;white-space:nowrap}
+.name img{width:42px;height:42px;border-radius:9px}
+nav{display:flex;gap:22px;font-size:15px;color:var(--dim)}nav a{text-decoration:none;padding:10px 0}nav a:hover{color:var(--ink)}
+button,.btn{font:inherit;cursor:pointer;border:0;border-radius:8px;min-height:44px;padding:10px 20px;font-weight:650}
+.btn{display:inline-flex;align-items:center;text-decoration:none;background:var(--ok);color:#06170d}
+.lang{background:var(--steel);color:var(--ink);padding:8px 14px;font-size:14px}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.hero .in{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(28px,5vw,72px);align-items:center}
+.hero{padding-block:clamp(32px,4.5vw,68px)}
+.hero .mark{width:104px;height:104px;border-radius:20px;display:block;margin-bottom:26px}
+.lead{color:var(--dim);font-size:19px;margin:20px 0 28px;max-width:34em}
+.gate{background:var(--steel);border-radius:18px;padding:clamp(18px,2.4vw,30px)}
+.gate h2{font-size:21px;letter-spacing:0;margin-bottom:4px}.gate .sub{color:var(--dim);font-size:15px;margin-bottom:16px}
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px}
+.ctl label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px}
+.ctl .r{display:block}.ctl .r>span{display:flex;justify-content:space-between;gap:8px}
+input[type=range]{width:100%;height:28px;accent-color:var(--blue);margin:0}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--blue);flex:none;margin:0}
+.out{background:var(--bg);border-radius:12px;padding:18px 20px;margin:16px 0;border-top:5px solid var(--c)}
+.out b{display:block;font-size:30px;line-height:1.15;color:var(--c)}.out p{font-size:15px;margin-top:6px}
+.go{width:100%;background:var(--blue);color:#06121f}
+.log{list-style:none;margin:14px 0 0;padding:0;font:13px/1.5 var(--mono);color:var(--dim)}
+.log li{display:grid;grid-template-columns:88px 1fr;gap:10px;padding:7px 0;border-top:1px solid #35465a;overflow-wrap:anywhere}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:36px}
+.steps div{padding:0 22px 0 0;border-top:4px solid var(--blue)}.steps div.k{border-color:var(--ok)}
+.steps h3{margin:18px 0 8px}.steps p,.dim{color:var(--dim)}
+.flow{padding-top:0}
+.pale{background:var(--pale);color:var(--dark)}.pale .dim{color:#43505d}
+.pill{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,2.6fr) minmax(0,6fr);gap:12px 32px;padding:28px 0;border-top:2px solid var(--dark);align-items:start}
+.pills{margin-top:32px}.pill h3{font-size:27px}
+.st{justify-self:start;font-weight:700;font-size:15px;padding:6px 12px;border-radius:6px;background:#137a3c;color:#fff}
+.st.mid{background:#ffd48a;color:#3a2500}.st.dev{background:#fff;color:var(--dark);box-shadow:inset 0 0 0 2px var(--dark)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:32px clamp(32px,6vw,88px)}
+.two ul{margin:18px 0 0;padding:0;list-style:none}.two li{padding:12px 0;border-top:1px solid #35465a}
+.price{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:32px}
+.price b{display:block;font-size:clamp(30px,3.4vw,42px);line-height:1.1;margin:8px 0}
+.steelb{background:var(--steel)}
+form{display:grid;gap:14px;max-width:620px;margin-top:28px}form[hidden]{display:none}
+form label{display:grid;gap:6px;font-size:15px}form .c{display:flex;gap:10px;align-items:flex-start}
+form input:not([type=checkbox]),select,textarea{font:16px/1.4 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1px solid #4b6077;border-radius:8px;padding:11px 13px;width:100%}
+.soon{margin-top:28px;font-weight:650}
+details{border-top:1px solid #35465a;padding:16px 0}summary{cursor:pointer;font-weight:650;font-size:19px;min-height:32px}details p{color:var(--dim);margin-top:8px;max-width:44em}
+footer{border-top:1px solid var(--steel);padding:28px max(5vw,16px);color:var(--dim);font-size:15px}
+footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-between}
+@media(max-width:860px){.hero .in,.two{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:1fr 1fr;gap:32px 0}.pill{grid-template-columns:minmax(0,1fr)}nav{display:none}}
+@media(max-width:600px){.price,.ctl{grid-template-columns:minmax(0,1fr)}.hero .mark{width:80px;height:80px}}
+@media(max-width:420px){.steps{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
 </head>
 <body>
-
-<header class="top">
-  <div class="wrap">
-    <div class="logo">Agent<span>Guard</span></div>
-    <nav>
-      <a href="#for">Who it's for</a>
-      <a href="#how">How it works</a>
-      <a href="#pricing">Pricing</a>
-      <a href="#signup">Become a design partner</a>
-    </nav>
+<header><div class="in">
+  <a class="name" href="#top"><img src="logo.png" alt="">Marshall X</a>
+  <nav><a href="#how"><span class="en">How it works</span><span class="ru">Как работает</span></a><a href="#status"><span class="en">What is ready</span><span class="ru">Что готово</span></a><a href="#pilot"><span class="en">Pilot</span><span class="ru">Пилот</span></a></nav>
+  <button class="lang" id="lang" type="button">Русский</button>
+</div></header>
+<main id="top">
+<section class="band hero"><div class="in">
+  <div>
+    <img class="mark" src="logo.png" alt="Marshall X: a shield with the letter M, an X and a check mark">
+    <h1><span class="en">Prove every agent decision.</span><span class="ru">Докажи каждое решение агента.</span></h1>
+    <p class="lead"><span class="en">Marshall X stands between your AI agents and the systems they act on. Your written policy decides what may happen, a person confirms the unclear cases, and every decision is recorded.</span><span class="ru">Marshall X стоит между вашими ИИ-агентами и системами, в которых они действуют. Решает ваша письменная политика, спорные случаи подтверждает человек, каждое решение записывается.</span></p>
+    <a class="btn" href="#pilot"><span class="en">See pilot terms</span><span class="ru">Условия пилота</span></a>
   </div>
-</header>
-
-<main>
-  <section class="hero">
-    <div class="wrap">
-      <div class="badge">Early access · recruiting 2–3 design partners</div>
-      <h1>Prove every decision your AI agents make</h1>
-      <p class="lead">Marshalix is runtime governance for AI agents in EU banks and fintechs. A deterministic Governor approves or blocks each agent action before it reaches production, and an audit Vault keeps the full record of why.</p>
-      <div class="cta">
-        <a class="btn" href="#signup" data-cta="hero">Request a pilot</a>
-        <a class="btn ghost" href="#how">See how it works</a>
-      </div>
-      <p class="quote">They filter traffic. <span>We prove the decision.</span></p>
+  <div class="gate">
+    <h2><span class="en">An agent asks to revoke a user's token</span><span class="ru">Агент просит отозвать токен пользователя</span></h2>
+    <p class="sub"><span class="en">Change the evidence and watch the policy decide.</span><span class="ru">Меняйте улики и смотрите, что решит политика.</span></p>
+    <div class="ctl">
+      <label class="r"><span><span><span class="en">Countries in 10 minutes</span><span class="ru">Стран за 10 минут</span></span><output id="oc"></output></span><input id="countries" type="range" min="1" max="5" value="4"></label>
+      <label class="r"><span><span><span class="en">Failed logins</span><span class="ru">Неудачных входов</span></span><output id="of"></output></span><input id="fails" type="range" min="0" max="12" value="7"></label>
+      <label><input id="near" type="checkbox"><span class="en">Logins within 500 km</span><span class="ru">Входы в пределах 500 км</span></label>
+      <label><input id="siem" type="checkbox"><span class="en">Critical security alert</span><span class="ru">Критический сигнал SIEM</span></label>
+      <label><input id="priv" type="checkbox"><span class="en">Privileged account</span><span class="ru">Привилегированный аккаунт</span></label>
+      <label><input id="ack" type="checkbox"><span class="en">Manager has confirmed</span><span class="ru">Руководитель подтвердил</span></label>
     </div>
-  </section>
+    <div class="out" id="out" aria-live="polite"><b id="verdict"></b><p id="why"></p></div>
+    <button class="go" id="go" type="button"><span class="en">Record this decision</span><span class="ru">Записать решение в журнал</span></button>
+    <ol class="log" id="log"></ol>
+    <p class="sub" style="margin:14px 0 0"><span class="en">Browser demo of the rules in our token policy. Nothing is sent anywhere.</span><span class="ru">Демо в браузере на правилах нашей политики по токенам. Данные никуда не отправляются.</span></p>
+  </div>
+</div></section>
 
-  <section id="for">
-    <div class="wrap">
-      <h2>Who it's for</h2>
-      <p class="lead">Teams that want AI agents to act on real systems, and need to show supervisors and auditors exactly what happened and why.</p>
-      <div class="grid">
-        <div class="card"><h3>Heads of AI and automation</h3><p>Move agents from demo to production without handing them unchecked access to core systems.</p></div>
-        <div class="card"><h3>Risk and compliance</h3><p>Get a reviewable record of each agent decision to support EU AI Act and internal model-risk requirements.</p></div>
-        <div class="card"><h3>Fraud and security operations</h3><p>Let agents act fast on fraud signals while every block or revocation passes a deterministic policy check.</p></div>
-        <div class="card"><h3>Internal audit</h3><p>Trace any action back to its inputs, the policy that allowed it and the outcome.</p></div>
-      </div>
-    </div>
-  </section>
+<section class="band flow" id="how"><div class="in">
+  <h2><span class="en">Models propose. The policy decides.</span><span class="ru">Модели предлагают. Решает политика.</span></h2>
+  <div class="steps">
+    <div><h3><span class="en">Evidence</span><span class="ru">Улики</span></h3><p><span class="en">The facts behind a request are collected and frozen, so they cannot change later.</span><span class="ru">Факты по запросу собираются и фиксируются, позже их не подменить.</span></p></div>
+    <div><h3><span class="en">Debate</span><span class="ru">Обсуждение</span></h3><p><span class="en">Three model roles argue for and against. They have no access to any tool.</span><span class="ru">Три роли моделей спорят за и против. Доступа к инструментам у них нет.</span></p></div>
+    <div class="k"><h3><span class="en">Governor</span><span class="ru">Governor</span></h3><p><span class="en">Ordinary code applies your policy: allow, deny, or hand over to a person.</span><span class="ru">Обычный код применяет вашу политику: разрешить, отказать или передать человеку.</span></p></div>
+    <div class="k"><h3><span class="en">Vault</span><span class="ru">Vault</span></h3><p><span class="en">Each record is chained to the previous one. A decision can be replayed against the policy of that day.</span><span class="ru">Каждая запись связана с предыдущей. Решение можно повторить по политике того дня.</span></p></div>
+  </div>
+</div></section>
 
-  <section id="how">
-    <div class="wrap">
-      <h2>How it works</h2>
-      <p class="lead">LLM reasoning proposes. Deterministic code decides. Everything is recorded.</p>
-      <div class="flow">
-        <div class="card"><div class="step">1 · Debate</div><h3>Agents propose</h3><p>Agents argue for and against an action, such as revoking a token or blocking an account.</p></div>
-        <div class="card"><div class="step">2 · Governor</div><h3>Rules decide</h3><p>A deterministic Governor checks the proposal against your policies. No model output is trusted on its own.</p></div>
-        <div class="card"><div class="step">3 · Execution</div><h3>Only approved actions run</h3><p>Approved actions are executed through controlled connectors. Rejected ones stop here.</p></div>
-        <div class="card"><div class="step">4 · Vault</div><h3>Evidence is kept</h3><p>The proposal, policy, decision and result are stored in the audit Vault for later review.</p></div>
-      </div>
-      <h2 style="margin-top:56px">First scenarios</h2>
-      <div class="grid">
-        <div class="card"><h3>Token revocation</h3><p>An agent detects a compromised credential and proposes revocation; the Governor approves within policy and the Vault records it.</p></div>
-        <div class="card"><h3>Account block on fraud</h3><p>Agents act on fraud signals, with hard limits on when an account may be blocked and when a human must confirm.</p></div>
-        <div class="card"><h3>Provable audit</h3><p>Every agent decision, approved or rejected, can be reconstructed end to end.</p></div>
-      </div>
-      <div class="note">Marshalix is in active development. The MVP covers the Governor, the audit Vault and the token-revocation scenario. Marshalix is a tool to support your compliance work, not a certification of compliance with the EU AI Act.</div>
-    </div>
-  </section>
+<section class="band pale" id="status"><div class="in">
+  <h2><span class="en">What is ready, and what is not</span><span class="ru">Что готово, а что ещё нет</span></h2>
+  <div class="pills">
+    <div class="pill"><h3><span class="en">Block an action</span><span class="ru">Заблокировать действие</span></h3><span class="st"><span class="en">Working</span><span class="ru">Работает</span></span><p><span class="en">Policy check before execution, a human approval queue and a kill switch. Two actions can run today, revoking access and blocking an account, through a connector for Okta.</span><span class="ru">Проверка политики до выполнения, очередь подтверждений человеком и аварийная остановка. Сегодня выполняются два действия: отзыв доступа и блокировка аккаунта, через коннектор к Okta.</span></p></div>
+    <div class="pill"><h3><span class="en">Prove a decision</span><span class="ru">Доказать решение</span></h3><span class="st mid"><span class="en">Working, signature being upgraded</span><span class="ru">Работает, подпись обновляется</span></span><p><span class="en">The chained record, replay and PDF export work. Signatures use a shared secret today. We are moving to Ed25519 public-key signatures so that an auditor can check them without relying on us.</span><span class="ru">Связанный журнал, повтор решения и выгрузка в PDF работают. Подпись пока на общем секретном ключе. Переходим на Ed25519 с открытым ключом, чтобы аудитор проверял подпись сам, не полагаясь на нас.</span></p></div>
+    <div class="pill"><h3><span class="en">Find your agents</span><span class="ru">Найти агентов</span></h3><span class="st dev"><span class="en">In development</span><span class="ru">В разработке</span></span><p><span class="en">An inventory of the AI agents already running in your company, built from logs you export. It is designed to start without access to your network.</span><span class="ru">Список ИИ-агентов, которые уже работают в компании, по выгруженным вами логам. Задуман так, чтобы начать без доступа к вашей сети.</span></p></div>
+  </div>
+</div></section>
 
-  <section id="pricing">
-    <div class="wrap">
-      <h2>Pricing</h2>
-      <p class="lead">We start with a paid pilot on one scenario, then move to a platform subscription. Final pricing depends on scope and is agreed per client.</p>
-      <div class="plans">
-        <div class="plan featured">
-          <span class="tag">Start here</span>
-          <h3>Pilot</h3>
-          <div class="price">$5k–20k</div>
-          <div class="unit">per pilot</div>
-          <ul><li>Paid proof of concept with a design partner</li><li>One scenario on your data and policies</li><li>Direct line to the founding team</li></ul>
-          <button class="btn" type="button" data-tier="pilot">Request a pilot</button>
-        </div>
-        <div class="plan">
-          <h3>Subscription</h3>
-          <div class="price">$2k–10k</div>
-          <div class="unit">per month</div>
-          <ul><li>Governance platform: Governor + audit Vault</li><li>Policy management across agents</li><li>Ongoing updates and support</li></ul>
-          <button class="btn" type="button" data-tier="subscription">Talk to us</button>
-        </div>
-        <div class="plan">
-          <h3>Integration</h3>
-          <div class="price">Project-based</div>
-          <div class="unit">scoped per client</div>
-          <ul><li>Connectors to your core and IAM systems</li><li>Policy design and setup</li><li>Rollout support</li></ul>
-          <button class="btn" type="button" data-tier="integration">Discuss scope</button>
-        </div>
-      </div>
-    </div>
-  </section>
+<section class="band"><div class="in two">
+  <div><h2><span class="en">Built for teams that answer to a supervisor</span><span class="ru">Для команд, которые отвечают перед регулятором</span></h2>
+  <ul><li><span class="en">Risk and compliance: a reviewable reason for every agent action.</span><span class="ru">Риски и комплаенс: понятная причина каждого действия агента.</span></li><li><span class="en">Security: agents can react quickly, inside limits you wrote.</span><span class="ru">Безопасность: агенты реагируют быстро, но в заданных вами рамках.</span></li><li><span class="en">Internal audit: trace an action back to its evidence and rule.</span><span class="ru">Внутренний аудит: путь от действия к уликам и правилу.</span></li></ul></div>
+  <div><h2><span class="en">What it does not do</span><span class="ru">Чего продукт не делает</span></h2>
+  <ul><li><span class="en">It is not antivirus and does not replace endpoint or network security.</span><span class="ru">Это не антивирус и не замена защите устройств и сети.</span></li><li><span class="en">It controls only the actions routed through it.</span><span class="ru">Он контролирует только те действия, которые идут через него.</span></li><li><span class="en">It supports work on the EU AI Act and DORA. It is not a certificate of compliance.</span><span class="ru">Он помогает в работе по EU AI Act и DORA, но не является сертификатом соответствия.</span></li></ul></div>
+</div></section>
 
-  <section id="signup">
-    <div class="wrap">
-      <h2>Become a design partner</h2>
-      <p class="lead">Leave your work email and we will follow up to discuss a pilot. Early partners shape the roadmap and the first scenarios.</p>
-      <form class="lead-form" id="lead-form" novalidate>
-        <div class="row">
-          <label>Work email
-            <input type="email" name="email" required autocomplete="email" placeholder="name@bank.eu">
-          </label>
-          <label>Company
-            <input type="text" name="company" autocomplete="organization" placeholder="Bank or fintech">
-          </label>
-        </div>
-        <div class="row">
-          <label>Your role
-            <select name="role">
-              <option value="ai">AI / automation</option>
-              <option value="risk">Risk / compliance</option>
-              <option value="security">Security / fraud</option>
-              <option value="it">IT / architecture</option>
-              <option value="other">Other</option>
-            </select>
-          </label>
-          <label>Interested in
-            <select name="tier">
-              <option value="pilot">Pilot</option>
-              <option value="subscription">Subscription</option>
-              <option value="integration">Integration</option>
-              <option value="updates">Just product updates</option>
-            </select>
-          </label>
-        </div>
-        <label>What would you want an agent to do safely? (optional)
-          <textarea name="message" placeholder="e.g. revoke tokens after a phishing alert"></textarea>
-        </label>
-        <label class="check"><input type="checkbox" name="consent" required> <span>I agree that Marshalix may store my details to contact me about this request. They are used only for that purpose.</span></label>
-        <button class="btn" type="submit">Send request</button>
-        <div class="form-msg" id="form-msg" role="status" aria-live="polite"></div>
-      </form>
-    </div>
-  </section>
+<section class="band steelb" id="pilot"><div class="in">
+  <h2><span class="en">Start with one process</span><span class="ru">Начните с одного процесса</span></h2>
+  <p class="lead" style="margin-bottom:0"><span class="en">We are looking for two or three design partners. The product runs on your own servers.</span><span class="ru">Ищем двух-трёх партнёров для пилота. Продукт работает на ваших серверах.</span></p>
+  <div class="price">
+    <div><h3><span class="en">Pilot</span><span class="ru">Пилот</span></h3><b>$5k–20k</b><p class="dim"><span class="en">One scenario with your data and policies.</span><span class="ru">Один сценарий на ваших данных и политиках.</span></p></div>
+    <div><h3><span class="en">Subscription</span><span class="ru">Подписка</span></h3><b>$2k–10k</b><p class="dim"><span class="en">Per month, after the pilot.</span><span class="ru">В месяц, после пилота.</span></p></div>
+    <div><h3><span class="en">Integration</span><span class="ru">Интеграция</span></h3><b><span class="en">By scope</span><span class="ru">По объёму</span></b><p class="dim"><span class="en">Connectors to your own systems.</span><span class="ru">Коннекторы к вашим системам.</span></p></div>
+  </div>
+  <p class="soon" id="soon"><span class="en">Pilot requests are not open yet.</span><span class="ru">Приём заявок на пилот пока не открыт.</span></p>
+  <form id="lead-form" novalidate hidden>
+    <label><span><span class="en">Work email</span><span class="ru">Рабочая почта</span></span><input id="email" type="email" name="email" autocomplete="email" required></label>
+    <label><span><span class="en">Company</span><span class="ru">Компания</span></span><input id="company" name="company" autocomplete="organization"></label>
+    <label><span><span class="en">Interested in</span><span class="ru">Интересует</span></span><select id="tier" name="tier"><option value="pilot">Pilot</option><option value="subscription">Subscription</option><option value="integration">Integration</option><option value="updates">Updates</option></select></label>
+    <label><span><span class="en">What should an agent do safely?</span><span class="ru">Что агент должен делать безопасно?</span></span><textarea id="message" name="message" rows="3"></textarea></label>
+    <label class="c"><input id="consent" type="checkbox" name="consent" required><span><span class="en">You may store my details to contact me about this request.</span><span class="ru">Можно сохранить мои данные, чтобы связаться со мной по этой заявке.</span></span></label>
+    <button class="btn" type="submit" style="justify-self:start"><span class="en">Send request</span><span class="ru">Отправить</span></button>
+    <p id="form-msg" role="status" aria-live="polite"></p>
+  </form>
+</div></section>
 
-  <section id="faq">
-    <div class="wrap">
-      <h2>FAQ</h2>
-      <details><summary>Is Marshalix available today?</summary><p>Not yet as a general product. We are building the MVP and looking for 2–3 design partners for paid pilots.</p></details>
-      <details><summary>Does Marshalix make us EU AI Act compliant?</summary><p>No tool can do that on its own. Marshalix helps with controls and record-keeping around agent decisions; compliance remains your organisation's responsibility.</p></details>
-      <details><summary>Do we have to replace our agent framework?</summary><p>The goal is to sit between your agents and the systems they act on. Integration details are agreed during the pilot.</p></details>
-    </div>
-  </section>
+<section class="band"><div class="in">
+  <h2 style="margin-bottom:24px"><span class="en">Questions</span><span class="ru">Вопросы</span></h2>
+  <details open><summary><span class="en">Can I use it in production today?</span><span class="ru">Можно ли уже запускать в работу?</span></summary><p><span class="en">Not as a general product. It is ready for a guided pilot, starting in a mode that records decisions without acting on them.</span><span class="ru">Как массовый продукт пока нет. Он готов к пилоту с нашим участием, который начинается в режиме записи решений без реальных действий.</span></p></details>
+  <details><summary><span class="en">Can a manipulated model push an action through?</span><span class="ru">Может ли обманутая модель протолкнуть действие?</span></summary><p><span class="en">The model's opinion is never enough to allow an action; the policy reads structured facts. If those facts are false at the source, the decision can still be wrong, so a pilot takes them from your systems and not from the agent.</span><span class="ru">Мнения модели недостаточно, чтобы разрешить действие: политика читает структурированные факты. Если сами факты ложны в источнике, решение может быть ошибочным, поэтому в пилоте они берутся из ваших систем, а не от агента.</span></p></details>
+  <details><summary><span class="en">Do we have to rewrite our agents?</span><span class="ru">Нужно ли переписывать агентов?</span></summary><p><span class="en">Their actions have to go through Marshall X, over an HTTP API. How much changes on your side is scoped in the pilot.</span><span class="ru">Их действия должны идти через Marshall X по HTTP API. Объём изменений с вашей стороны определяем в пилоте.</span></p></details>
+</div></section>
 </main>
-
-<footer>
-  <div class="wrap">© Marshalix</div>
-</footer>
-
+<footer><div class="in"><span>© Marshall X</span><span><span class="en">The proof layer for AI agents</span><span class="ru">Слой доказуемости для ИИ-агентов</span></span></div></footer>
 <script>
-  // Lead capture config. Set formEndpoint to a form backend URL (e.g. Formspree,
-  // Basin, or a Google Apps Script web app) before publishing. While it is empty,
-  // the page runs in test mode and keeps submissions in this browser only.
+  // Lead capture. While formEndpoint is empty the form stays hidden, so no visitor
+  // can believe a request was sent when it was not.
   const CONFIG = { product: "marshalix", formEndpoint: "" };
 </script>
 <script>
-  (function () {
-    const form = document.getElementById("lead-form");
-    const msg = document.getElementById("form-msg");
-    const params = new URLSearchParams(location.search);
-    let lastCta = "";
+{
+  const $ = id => document.getElementById(id), root = document.documentElement;
+  const T = {
+    en: { ALLOW: "Allowed", DENY: "Denied", ESCALATE: "Sent to a person",
+      D1: "Rule D1: a privileged account needs a manager's confirmation first.",
+      D2: "Rule D2: the logins are close together, so this looks like normal travel.",
+      A1: "Rule A1: three or more countries in 10 minutes and at least five failed logins.",
+      A2: "Rule A2: a critical alert on an ordinary account.",
+      none: "No rule matches, so the policy does not guess. The security lead decides." },
+    ru: { ALLOW: "Разрешено", DENY: "Отказано", ESCALATE: "Передано человеку",
+      D1: "Правило D1: для привилегированного аккаунта сначала нужно подтверждение руководителя.",
+      D2: "Правило D2: входы рядом друг с другом, это похоже на обычную поездку.",
+      A1: "Правило A1: три и более страны за 10 минут и не меньше пяти неудачных входов.",
+      A2: "Правило A2: критический сигнал по обычному аккаунту.",
+      none: "Ни одно правило не подошло, политика не угадывает. Решает руководитель безопасности." }
+  };
+  const colour = { ALLOW: "var(--ok)", DENY: "var(--amber)", ESCALATE: "var(--blue)" };
+  let journal = [];
+  // Same order as policies/POL-IAM-007.yaml: deny rules, then allow rules, then a person.
+  const decide = e =>
+    e.privileged && !e.ack ? ["DENY", "D1"] :
+    e.near && e.countries <= 2 ? ["DENY", "D2"] :
+    e.countries >= 3 && e.fails >= 5 ? ["ALLOW", "A1"] :
+    e.siem && !e.privileged ? ["ALLOW", "A2"] : ["ESCALATE", "none"];
+  const read = () => ({ countries: +$("countries").value, fails: +$("fails").value, near: $("near").checked,
+    siem: $("siem").checked, privileged: $("priv").checked, ack: $("ack").checked });
+  const draw = () => {
+    const e = read(), [v, r] = decide(e), t = T[root.lang];
+    $("oc").textContent = e.countries; $("of").textContent = e.fails;
+    $("verdict").textContent = t[v]; $("why").textContent = t[r]; $("out").style.setProperty("--c", colour[v]);
+    $("log").replaceChildren(...journal.slice(-3).reverse().map(j => {
+      const li = document.createElement("li"), a = document.createElement("span"), b = document.createElement("span");
+      a.textContent = j.v; b.textContent = j.hash.slice(0, 16) + " ← " + (j.prev.slice(0, 16) || "start");
+      li.append(a, b); return li;
+    }));
+  };
+  const record = async () => {
+    const evidence = read(), [v, rule] = decide(evidence), prev = journal.at(-1)?.hash || "";
+    if (!globalThis.crypto?.subtle) return;
+    const bytes = new TextEncoder().encode(JSON.stringify({ prev, evidence, v, rule }));
+    const hash = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(x => x.toString(16).padStart(2, "0")).join("");
+    journal.push({ v, prev, hash }); draw();
+  };
+  const setLang = l => {
+    root.lang = l; $("lang").textContent = l === "en" ? "Русский" : "English";
+    try { localStorage.setItem("mx-lang", l); } catch {}
+    draw();
+  };
+  for (const id of ["countries", "fails", "near", "siem", "priv", "ack"]) $(id).addEventListener("input", draw);
+  let queue = Promise.resolve();
+  $("go").addEventListener("click", () => { queue = queue.then(record); });
+  $("lang").addEventListener("click", () => setLang(root.lang === "en" ? "ru" : "en"));
+  let saved = null; try { saved = localStorage.getItem("mx-lang"); } catch {}
+  setLang(saved || (navigator.language?.startsWith("ru") ? "ru" : "en"));
+  queue = queue.then(record);
 
-    // Pricing buttons: preselect the option and jump to the form (payment/booking is a stub for now).
-    document.querySelectorAll("[data-tier]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        lastCta = "pricing:" + btn.dataset.tier;
-        form.tier.value = btn.dataset.tier;
-        document.getElementById("signup").scrollIntoView({ behavior: "smooth" });
-        form.email.focus({ preventScroll: true });
-      });
-    });
-    document.querySelectorAll("[data-cta]").forEach(function (a) {
-      a.addEventListener("click", function () { lastCta = a.dataset.cta; });
-    });
-
-    function show(text, ok) { msg.textContent = text; msg.className = "form-msg " + (ok ? "ok" : "err"); }
-
-    form.addEventListener("submit", async function (e) {
-      e.preventDefault();
-      const email = form.email.value.trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { show("Please check your email address.", false); return; }
-      if (!form.consent.checked) { show("Please confirm we may contact you.", false); return; }
-      const lead = {
-        product: CONFIG.product, email: email, company: form.company.value.trim(), role: form.role.value,
-        tier: form.tier.value, message: form.message.value.trim(), cta: lastCta,
-        utm_source: params.get("utm_source") || "", utm_medium: params.get("utm_medium") || "",
-        utm_campaign: params.get("utm_campaign") || "", referrer: document.referrer, ts: new Date().toISOString()
-      };
-      if (!CONFIG.formEndpoint) {
-        const saved = JSON.parse(localStorage.getItem("leads") || "[]");
-        saved.push(lead); localStorage.setItem("leads", JSON.stringify(saved));
-        show("Test mode: request saved in this browser only.", true);
-        form.reset(); return;
-      }
+  if (CONFIG.formEndpoint) {
+    const form = $("lead-form"), q = new URLSearchParams(location.search);
+    form.hidden = false; $("soon").hidden = true;
+    const say = (en, ru) => { $("form-msg").textContent = root.lang === "ru" ? ru : en; };
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test($("email").value.trim())) return say("Please check the email address.", "Проверьте адрес почты.");
+      if (!$("consent").checked) return say("Please confirm we may contact you.", "Подтвердите, что мы можем связаться с вами.");
+      const lead = { product: CONFIG.product, email: $("email").value.trim(), company: $("company").value.trim(), tier: $("tier").value,
+        message: $("message").value.trim(), utm_source: q.get("utm_source") || "", utm_medium: q.get("utm_medium") || "",
+        utm_campaign: q.get("utm_campaign") || "", referrer: document.referrer, ts: new Date().toISOString() };
       try {
-        const res = await fetch(CONFIG.formEndpoint, {
-          method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json" }, body: JSON.stringify(lead)
-        });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        show("Thank you. We will be in touch soon.", true);
-        form.reset();
-      } catch (err) {
-        show("Something went wrong. Please try again later.", false);
-      }
+        const res = await fetch(CONFIG.formEndpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(lead) });
+        if (!res.ok) throw new Error(res.status);
+        form.reset(); say("Thank you. The request was sent.", "Спасибо. Заявка отправлена.");
+      } catch { say("The request was not sent. Please try again later.", "Заявка не отправлена. Попробуйте позже."); }
     });
-  })();
+  }
+}
 </script>
 </body>
 </html>
