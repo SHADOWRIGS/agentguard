@@ -1,0 +1,32 @@
+# Marshalix — сведённый бэклог «95%» (3 аудита: GPT, DeepSeek/второй, Qwen)
+
+Отмечено: [x] сделано, [~] частично, [ ] осталось. Дата: 25.12.2026.
+
+## Уже закрыто
+- [x] Ключ подписи fail-closed в проде (`assert_live_mode_secure`)
+- [x] Запрет самоодобрения (segregation of duties)
+- [x] TTL решения + подпись покрывает expires_at (replay)
+- [x] Якорь журнала sidecar (truncation/rollback) + append-only триггеры
+- [x] Перепроверка deny при ручном одобрении
+- [x] Недоверенный evidence не даёт авто-исполнения (downgrade на человека)
+- [x] Kill-switch (EU AI Act ст. 14)
+- [x] Реальный Okta-коннектор (revoke/suspend), PDF-отчёт, нагрузочный тест
+- [x] Red-team 9/9, 201 тест
+
+## P0/P1 — осталось (по убыванию ценности)
+- [ ] **Двойное одобрение** для high-risk intents (revoke_token, block_account, payment, modify_policy)
+- [ ] **Agent identity**: agent_id + подпись тела запроса; проверка ДО политики; per-agent allowed_intents
+- [ ] **Ed25519 вместо HMAC** для вердиктов, ключ из KMS/HSM (асимметрия: подделка подписи невозможна при утечке одного ключа)
+- [ ] **Внешний якорь через провайдер**: интерфейс AnchorProvider → S3 Object Lock / webhook (не только локальный sidecar)
+- [ ] **Nonce в evidence** (replay evidence между кейсами) — когда появятся подписанные коллекторы
+- [ ] **Circuit breaker Debate**: таймаут LLM → DENY (fail-closed), а не зависание
+- [ ] **Splunk-коннектор** (сейчас мок)
+- [ ] **PostgreSQL** backend (конкурентная запись, репликация)
+- [ ] **PolicyAnalyzer**: reachability/shadowing + обязательный default:deny при загрузке политики
+- [ ] **export-dora CLI**: подписанный ZIP для аудитора
+- [ ] **Shadow mode**: политика логирует, что бы заблокировала, не ломая прод
+
+## Не код (бизнес)
+- [ ] Домен Marshalix (на тебе)
+- [ ] 1–2 бесплатных пилота у финтеха → первый кейс → первый платёж
+- [ ] SOC 2 Type I (см. docs/SOC2_PLAN.md) — когда клиент попросит
