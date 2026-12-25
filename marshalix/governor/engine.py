@@ -308,6 +308,14 @@ class GovernorEngine:
             except (ValueError, SyntaxError, TypeError):
                 continue
 
+        # Nothing matched: fail through to the policy's configured default.
+        # "deny" fails fully closed; "escalate" (default) sends it to a human.
+        if policy.default == "deny":
+            return Decision(
+                **base,
+                verdict=Verdict.DENY,
+                matched_rule="default_deny",
+            )
         return Decision(
             **base,
             verdict=Verdict.ESCALATE,
