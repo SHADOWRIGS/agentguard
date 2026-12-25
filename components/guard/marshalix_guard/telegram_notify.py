@@ -1,4 +1,4 @@
-"""Подтверждения NEXORA Guard в Telegram.
+"""Подтверждения MARSHALIX Guard в Telegram.
 
 Когда Guard ставит действие на `confirm`, бот присылает человеку сообщение
 с объяснением и тремя кнопками: «Разрешить», «Запретить» и «Открыть страницу».
@@ -66,10 +66,10 @@ def make_caller(token: str, client: httpx.Client | None = None) -> Caller:
 
 
 class TelegramLinks:
-    """Кто из людей NEXORA в каком личном чате Telegram получает подтверждения.
+    """Кто из людей MARSHALIX в каком личном чате Telegram получает подтверждения.
 
     Хранится в JSON рядом с журналом (права 600). Статическая привязка для
-    владельца задаётся переменной NEXORA_TELEGRAM_LINKS="user_id:chat_id,…".
+    владельца задаётся переменной MARSHALIX_TELEGRAM_LINKS="user_id:chat_id,…".
     """
 
     def __init__(self, path: str | Path | None = None, static: dict[str, int] | None = None):
@@ -155,7 +155,7 @@ class TelegramLinks:
         tmp.replace(self.path)
 
 
-_DONE_RU = {"approved": "Разрешено ✓ Вернитесь в чат NEXORA и напишите «готово».",
+_DONE_RU = {"approved": "Разрешено ✓ Вернитесь в чат MARSHALIX и напишите «готово».",
             "denied": "Запрещено ✕ Агент это не выполнит.",
             "expired": "Время вышло. Если действие ещё нужно — попросите агента снова.",
             "used": "Уже выполнено."}
@@ -208,7 +208,7 @@ class TelegramNotifier:
             if approval_id in self._sent:
                 return "duplicate"
             self._sent[approval_id] = (chat, 0)
-        text = f"NEXORA · нужно ваше решение\n\n{explanation}\n\nЗапрос действует 5 минут."
+        text = f"MARSHALIX · нужно ваше решение\n\n{explanation}\n\nЗапрос действует 5 минут."
         try:
             msg = self.call("sendMessage", {"chat_id": chat, "text": text[:4096],
                                             "reply_markup": self._keyboard(approval_id)})
@@ -230,7 +230,7 @@ class TelegramNotifier:
     def _edit(self, chat: int, message_id: int, status: str) -> None:
         try:
             self.call("editMessageText", {"chat_id": chat, "message_id": message_id,
-                                          "text": "NEXORA · " + _DONE_RU.get(status, status),
+                                          "text": "MARSHALIX · " + _DONE_RU.get(status, status),
                                           "reply_markup": {"inline_keyboard": []}})
         except TelegramError:
             pass
@@ -255,15 +255,15 @@ class TelegramNotifier:
         if text.startswith("/start"):
             parts = text.split(maxsplit=1)
             user = self.links.redeem(parts[1], chat_id) if len(parts) == 2 else None
-            reply = ("Готово: запросы NEXORA на подтверждение будут приходить сюда. Отключить — /stop."
+            reply = ("Готово: запросы MARSHALIX на подтверждение будут приходить сюда. Отключить — /stop."
                      if user else
-                     "Это бот NEXORA. Чтобы получать сюда запросы на подтверждение, нажмите "
-                     "«Присылать в Telegram» на странице подтверждения NEXORA (ссылка действует 10 минут).")
+                     "Это бот MARSHALIX. Чтобы получать сюда запросы на подтверждение, нажмите "
+                     "«Присылать в Telegram» на странице подтверждения MARSHALIX (ссылка действует 10 минут).")
             self._say(chat_id, reply)
             return {"handled": "linked" if user else "start"}
         if text == "/stop":
             user = self.links.unlink_chat(chat_id)
-            self._say(chat_id, "Отключено. Подтверждения снова будут только в чате NEXORA." if user
+            self._say(chat_id, "Отключено. Подтверждения снова будут только в чате MARSHALIX." if user
                       else "Этот чат не был подключён.")
             return {"handled": "unlinked" if user else "stop"}
         return {"handled": "ignored"}
@@ -315,7 +315,7 @@ class TelegramNotifier:
 
     def set_webhook(self) -> dict[str, Any]:
         if not self.public_url.startswith("https://") or not self.webhook_secret:
-            raise TelegramError("нужны NEXORA_PUBLIC_URL (https) и NEXORA_TELEGRAM_WEBHOOK_SECRET")
+            raise TelegramError("нужны MARSHALIX_PUBLIC_URL (https) и MARSHALIX_TELEGRAM_WEBHOOK_SECRET")
         return self.call("setWebhook", {"url": f"{self.public_url}/telegram/webhook",
                                         "secret_token": self.webhook_secret,
                                         "allowed_updates": ["message", "callback_query"],
@@ -327,16 +327,16 @@ def from_env(data_dir: str | Path) -> TelegramNotifier | None:
     if not token:
         return None
     links = TelegramLinks(Path(data_dir) / "telegram_links.json",
-                          static=TelegramLinks.parse_static(os.environ.get("NEXORA_TELEGRAM_LINKS", "")))
+                          static=TelegramLinks.parse_static(os.environ.get("MARSHALIX_TELEGRAM_LINKS", "")))
     return TelegramNotifier(make_caller(token), links,
-                            public_url=os.environ.get("NEXORA_PUBLIC_URL", ""),
-                            webhook_secret=os.environ.get("NEXORA_TELEGRAM_WEBHOOK_SECRET", ""),
-                            bot_username=os.environ.get("NEXORA_TELEGRAM_BOT_USERNAME", ""))
+                            public_url=os.environ.get("MARSHALIX_PUBLIC_URL", ""),
+                            webhook_secret=os.environ.get("MARSHALIX_TELEGRAM_WEBHOOK_SECRET", ""),
+                            bot_username=os.environ.get("MARSHALIX_TELEGRAM_BOT_USERNAME", ""))
 
 
 def setup_webhook() -> int:
-    """`nexora-telegram-webhook` — один раз после того, как вписали токен бота."""
-    n = from_env(os.environ.get("NEXORA_GUARD_DATA", "data"))
+    """`marshalix-telegram-webhook` — один раз после того, как вписали токен бота."""
+    n = from_env(os.environ.get("MARSHALIX_GUARD_DATA", "data"))
     if n is None:
         print("TELEGRAM_BOT_TOKEN пуст — Telegram выключен.")
         return 1
