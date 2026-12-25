@@ -8,8 +8,8 @@ required_evidence:
 
 deny_if:
   - id: D1
-    when: "account_profile_tier == 'privileged' and not has_manager_ack"
-    description: "Privileged accounts require manager acknowledgement before revocation"
+    when: "account_tier_privileged and not has_manager_ack"
+    description: "Privileged accounts require manager acknowledgement before revocation. Uses the Governor-derived fail-closed privilege signal (an unrecognized/non-string tier counts as privileged) so type confusion cannot dodge this deny."
   - id: D2
     when: "derived_travel_plausible"
     description: "Governor-derived plausible travel (short hop, ≤2 countries/10min) — do not revoke. Deterministic; not based on the model's advisory flag."
@@ -19,8 +19,8 @@ allow_if:
     when: "geoip_countries_10min >= 3 and auth_log_failed_attempts >= 5"
     description: "Impossible travel with multiple failed attempts — revoke"
   - id: A2
-    when: "siem_alert_severity == 'critical' and account_profile_tier != 'privileged'"
-    description: "Critical SIEM alert on non-privileged account — revoke"
+    when: "siem_alert_severity == 'critical' and not account_tier_privileged"
+    description: "Critical SIEM alert on non-privileged account — revoke (privilege via fail-closed derived signal, so a type-confused tier cannot satisfy 'non-privileged')"
 
 escalate_to: "role:soc_lead"
 

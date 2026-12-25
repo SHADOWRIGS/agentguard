@@ -41,9 +41,37 @@ def _escalation_decision(vault, case_id: str) -> dict[str, Any] | None:
 
 
 def _is_resolved(vault, case_id: str) -> bool:
-    return any(
-        e.event_type == VaultEventType.HUMAN_OVERRIDE for e in vault.get_by_case(case_id)
-    )
+    """A case is resolved once it has a terminal override: a denial (reject / SLA
+    / kill-switch) or a FINAL approval. An intermediate ``first_approval`` record
+    (dual control, awaiting the second approver) does NOT resolve the case."""
+    for e in vault.get_by_case(case_id):
+        if e.event_type != VaultEventType.HUMAN_OVERRIDE:
+            continue
+        if e.payload.get("stage") == "first_approval":
+            continue
+        return True
+    return False
+
+
+def _case_intent(vault, case_id: str) -> str:
+    for entry in vault.get_by_case(case_id):
+        if entry.event_type == VaultEventType.CASE_OPENED:
+            return entry.payload.get("intent", "")
+    return ""
+
+
+def _prior_first_approvers(vault, case_id: str) -> list[str]:
+    """Distinct reviewers who have recorded a first (pending) approval, in order."""
+    out: list[str] = []
+    for e in vault.get_by_case(case_id):
+        if (
+            e.event_type == VaultEventType.HUMAN_OVERRIDE
+            and e.payload.get("stage") == "first_approval"
+        ):
+            r = e.payload.get("reviewer", "")
+            if r and r not in out:
+                out.append(r)
+    return out
 
 
 def _submitter(vault, case_id: str) -> str | None:
@@ -160,8 +188,13 @@ async def resolve(
     note: str,
     signing_key: bytes,
     sla_seconds: int | None = None,
+    dual_approval_intents: tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    """Record a reviewer's approve/reject; on approve, sign and execute."""
+    """Record a reviewer's approve/reject; on approve, sign and execute.
+
+    For an intent in ``dual_approval_intents`` two distinct approvers are
+    required (four-eyes): the first approval parks the case awaiting a second,
+    and only the second distinct approver signs and executes."""
     dec = _escalation_decision(vault, case_id)
     if dec is None:
         return {"error": "no pending escalation for this case"}
@@ -227,6 +260,43 @@ async def resolve(
                 "matched_rule": recheck.matched_rule,
             }
 
+    # Dual control (four-eyes): a high-risk intent needs two DISTINCT approvers.
+    # The first approval is parked (signed, but no execution); the second distinct
+    # approver proceeds to sign + execute below. A rejection at any stage still
+    # resolves immediately to DENY (handled by the normal path).
+    intent = _case_intent(vault, case_id)
+    prior_approvers = _prior_first_approvers(vault, case_id)
+    second_leg = False
+    if approved and intent in dual_approval_intents:
+        if reviewer and reviewer != "anonymous" and reviewer in prior_approvers:
+            return {
+                "error": "a different approver is required: dual control needs two "
+                "distinct approvers",
+            }
+        if not prior_approvers:
+            # First approval — park the case for a second approver. Signed and
+            # bound to the evidence, but nothing executes yet.
+            first = {
+                "case_id": case_id,
+                "decision_id": dec.get("decision_id", ""),
+                "reviewer": reviewer,
+                "approved": True,
+                "stage": "first_approval",
+                "reason": note,
+                "resolved_at": _utcnow().isoformat(),
+                "bundle_hash": bundle.bundle_hash,
+                "policy_version": policy.version if policy else None,
+            }
+            first["reviewer_signature"] = _reviewer_signature(first, signing_key)
+            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, first)
+            return {
+                "case_id": case_id,
+                "verdict": "PENDING_SECOND_APPROVAL",
+                "approvals": [reviewer],
+                "approvals_required": 2,
+            }
+        second_leg = True  # a distinct prior approver exists → this is leg two
+
     override = {
         "case_id": case_id,
         "decision_id": dec.get("decision_id", ""),
@@ -239,6 +309,10 @@ async def resolve(
         "bundle_hash": bundle.bundle_hash,
         "policy_version": policy.version if policy else None,
     }
+    if second_leg:
+        # Terminal (final) approval of a dual-control case: record both approvers.
+        override["stage"] = "final"
+        override["approvers"] = [*prior_approvers, reviewer]
     override["reviewer_signature"] = _reviewer_signature(override, signing_key)
     vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override)
 
@@ -275,12 +349,15 @@ async def resolve(
     })
     result = await executor.run(decision)
     vault.append(VaultEventType.EXECUTION_RESULT, case_id, result.model_dump(mode="json"))
-    return {
+    out = {
         "case_id": case_id,
         "verdict": "ALLOW",
         "resolved_by": reviewer,
         "execution_status": result.status.value,
     }
+    if second_leg:
+        out["approvers"] = [*prior_approvers, reviewer]
+    return out
 
 
 def engage_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "") -> dict[str, Any]:
