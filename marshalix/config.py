@@ -28,6 +28,13 @@ class Settings:
     approver_keys: tuple[str, ...] = ()
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
     approval_sla_seconds: int = 86400
+    # Dual control (four-eyes): intents that require TWO distinct human approvers
+    # before the action executes. The case submitter may be neither approver, and
+    # the two approvers must differ. The first approval parks the case awaiting a
+    # second; only the second distinct approver signs and executes. Empty = off
+    # (single approval), the current behaviour.
+    #   MARSHALIX_DUAL_APPROVAL_INTENTS="revoke_token,block_account,make_payment,modify_policy"
+    dual_approval_intents: tuple[str, ...] = ()
     # Freshness window for a signed decision: it is executable for this long
     # after signing (replay / stale-decision protection).
     decision_ttl_seconds: int = 300
@@ -134,6 +141,7 @@ def load_settings() -> Settings:
         api_keys=_split_keys(os.environ.get("MARSHALIX_API_KEYS", "")),
         approver_keys=_split_keys(os.environ.get("MARSHALIX_APPROVER_KEYS", "")),
         approval_sla_seconds=int(os.environ.get("MARSHALIX_APPROVAL_SLA_SECONDS", "86400")),
+        dual_approval_intents=_split_keys(os.environ.get("MARSHALIX_DUAL_APPROVAL_INTENTS", "")),
         decision_ttl_seconds=int(os.environ.get("MARSHALIX_DECISION_TTL_SECONDS", "300")),
         allow_untrusted_evidence=os.environ.get(
             "MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE", "false"

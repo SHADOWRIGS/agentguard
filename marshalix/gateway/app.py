@@ -229,6 +229,7 @@ async def resolve_approval_api(
         note=req.note,
         signing_key=_signing_key(),
         sla_seconds=get_settings().approval_sla_seconds,
+        dual_approval_intents=get_settings().dual_approval_intents,
     )
     if "error" in result:
         raise HTTPException(status_code=409, detail=result["error"])
