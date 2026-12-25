@@ -1,14 +1,14 @@
 """Agent Factory — orchestrates all 7 agents for building, testing, and selling AgentGuard."""
 from __future__ import annotations
 
-from agentguard.agents.base import BaseAgent, AgentResult, AgentRole
+from agentguard.agents.base import AgentResult, AgentRole, BaseAgent
 from agentguard.agents.builder import BuilderAgent
-from agentguard.agents.tester import TesterAgent
-from agentguard.agents.reviewer import ReviewerAgent
 from agentguard.agents.docs import DocsAgent
+from agentguard.agents.ops import OpsAgent
+from agentguard.agents.reviewer import ReviewerAgent
 from agentguard.agents.sales import SalesAgent
 from agentguard.agents.support import SupportAgent
-from agentguard.agents.ops import OpsAgent
+from agentguard.agents.tester import TesterAgent
 
 
 class AgentFactory:

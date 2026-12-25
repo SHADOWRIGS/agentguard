@@ -1,8 +1,7 @@
 """Tester Agent — generates and runs tests for AgentGuard components."""
 from __future__ import annotations
 
-from agentguard.agents.base import BaseAgent, AgentConfig, AgentResult, AgentRole
-
+from agentguard.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Tester Agent for AgentGuard. Your role is to ensure code quality through

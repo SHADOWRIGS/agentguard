@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from agentguard.executor.adapters.base import BaseAdapter
@@ -20,7 +20,7 @@ class IAMBlockAccountAdapter(BaseAdapter):
             "status": "blocked",
             "account_id": account_id,
             "reason": reason,
-            "blocked_at": datetime.now(timezone.utc).isoformat(),
+            "blocked_at": datetime.now(UTC).isoformat(),
         }
 
     async def simulate(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -31,5 +31,5 @@ class IAMBlockAccountAdapter(BaseAdapter):
             "dry_run": True,
             "account_id": account_id,
             "reason": reason,
-            "simulated_at": datetime.now(timezone.utc).isoformat(),
+            "simulated_at": datetime.now(UTC).isoformat(),
         }

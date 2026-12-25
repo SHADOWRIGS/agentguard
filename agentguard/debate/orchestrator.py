@@ -68,7 +68,7 @@ class DebateOrchestrator:
             self._client = ModelClient()
         return self._client
 
-    async def run(self, case: "Case", bundle: EvidenceBundle) -> list[DebateOutput]:
+    async def run(self, case: Case, bundle: EvidenceBundle) -> list[DebateOutput]:
         from agentguard.models import Case as _Case
         case_id = case.case_id if isinstance(case, _Case) else case
         roles = [Role.ANALYST, Role.ADVERSARY, Role.COMPLIANCE]

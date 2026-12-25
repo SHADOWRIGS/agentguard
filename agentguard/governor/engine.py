@@ -10,9 +10,8 @@ from agentguard.governor.dsl import Policy
 from agentguard.models import (
     ActionPlan,
     ActionStep,
-    Claim,
-    Decision,
     DebateOutput,
+    Decision,
     EvidenceBundle,
     Role,
     Verdict,

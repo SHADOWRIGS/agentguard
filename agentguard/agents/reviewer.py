@@ -1,8 +1,7 @@
 """Reviewer Agent — performs code review and security analysis."""
 from __future__ import annotations
 
-from agentguard.agents.base import BaseAgent, AgentConfig, AgentResult, AgentRole
-
+from agentguard.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Reviewer Agent for AgentGuard. Your role is to review code for correctness,

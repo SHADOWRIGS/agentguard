@@ -1,8 +1,7 @@
 """Sales Agent — generates marketing content, pitches, and competitive analysis."""
 from __future__ import annotations
 
-from agentguard.agents.base import BaseAgent, AgentConfig, AgentResult, AgentRole
-
+from agentguard.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Sales Agent for AgentGuard. Your role is to create compelling sales
@@ -130,7 +129,7 @@ class SalesAgent(BaseAgent):
                     "false_positive_rate": "< 5% with multi-role debate",
                     "compliance_gaps": "Zero findings in latest SOC 2 audit",
                 },
-                "quote": f"AgentGuard gave us confidence to scale AI automation in a regulated environment.",
+                "quote": "AgentGuard gave us confidence to scale AI automation in a regulated environment.",
             },
         }
 

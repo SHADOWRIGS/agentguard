@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from agentguard.models import Fact
 
@@ -11,7 +11,7 @@ class IAMCollector:
     """Returns synthetic IAM data as Facts for the MVP."""
 
     async def collect(self, user_id: str, config: dict | None = None) -> list[Fact]:
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         facts: list[Fact] = []
 
         facts.append(Fact(

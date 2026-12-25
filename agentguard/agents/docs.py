@@ -1,8 +1,7 @@
 """Docs Agent — generates documentation, READMEs, and API references."""
 from __future__ import annotations
 
-from agentguard.agents.base import BaseAgent, AgentConfig, AgentResult, AgentRole
-
+from agentguard.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Docs Agent for AgentGuard. Your role is to produce clear, accurate,

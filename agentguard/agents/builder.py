@@ -1,8 +1,7 @@
 """Builder Agent — generates code, features, and components for AgentGuard."""
 from __future__ import annotations
 
-from agentguard.agents.base import BaseAgent, AgentConfig, AgentResult, AgentRole
-
+from agentguard.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Builder Agent for AgentGuard — a runtime governance layer for AI agents

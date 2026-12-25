@@ -13,21 +13,21 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from agentguard.governor.engine import GovernorEngine, _build_action_plan
 from agentguard.governor.sign import sign_decision
-from agentguard.models import Decision, Verdict, VaultEventType, canonical_json
+from agentguard.models import Decision, VaultEventType, Verdict, canonical_json
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _parse_ts(ts: str) -> datetime:
     dt = datetime.fromisoformat(ts)
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def _escalation_decision(vault, case_id: str) -> dict[str, Any] | None:

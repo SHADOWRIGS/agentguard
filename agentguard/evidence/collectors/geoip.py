@@ -37,8 +37,7 @@ class GeoIPCollector:
         for i, a in enumerate(locations):
             for b in locations[i + 1:]:
                 d = _haversine_km(a["lat"], a["lon"], b["lat"], b["lon"])
-                if d > max_distance:
-                    max_distance = d
+                max_distance = max(max_distance, d)
 
         return [Fact(
             type="geoip",

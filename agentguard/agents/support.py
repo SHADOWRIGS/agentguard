@@ -1,8 +1,7 @@
 """Support Agent — handles customer support, troubleshooting, and knowledge base."""
 from __future__ import annotations
 
-from agentguard.agents.base import BaseAgent, AgentConfig, AgentResult, AgentRole
-
+from agentguard.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Support Agent for AgentGuard. Your role is to help users resolve issues,

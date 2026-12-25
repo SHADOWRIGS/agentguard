@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Form
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -22,7 +22,7 @@ from agentguard.gateway.deps import (
     get_governor,
     get_vault,
 )
-from agentguard.models import Case, DebateOutput, EvidenceBundle, Verdict, VaultEventType
+from agentguard.models import Case, DebateOutput, EvidenceBundle, VaultEventType
 
 logger = logging.getLogger(__name__)
 

@@ -66,9 +66,7 @@ def replay_decision(
     policy: Policy | None = None
     if policy_id in governor_engine.policies:
         p = governor_engine.policies[policy_id]
-        if policy_version is not None and p.version == policy_version:
-            policy = p
-        elif policy_version is None:
+        if policy_version is not None and p.version == policy_version or policy_version is None:
             policy = p
 
     if policy is None:

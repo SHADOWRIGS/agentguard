@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from agentguard.executor.adapters.base import BaseAdapter
@@ -20,7 +20,7 @@ class IAMRevokeTokenAdapter(BaseAdapter):
             "status": "revoked",
             "token_id": token_id,
             "user_id": user_id,
-            "revoked_at": datetime.now(timezone.utc).isoformat(),
+            "revoked_at": datetime.now(UTC).isoformat(),
         }
 
     async def simulate(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -31,5 +31,5 @@ class IAMRevokeTokenAdapter(BaseAdapter):
             "dry_run": True,
             "token_id": token_id,
             "user_id": user_id,
-            "simulated_at": datetime.now(timezone.utc).isoformat(),
+            "simulated_at": datetime.now(UTC).isoformat(),
         }
