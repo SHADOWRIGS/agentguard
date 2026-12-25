@@ -44,9 +44,14 @@ Beyond the demo engine, this branch adds the pieces a pilot actually needs:
   `MARSHALIX_USE_LLM`, with a deterministic offline fallback so a case is never
   lost if the model is unreachable.
 
-**Honest boundary:** the IAM/SIEM adapters are mocks. Live connectors to a
-specific customer's Okta/Splunk are wired during the pilot with their
-credentials — they can't be built without their systems. Payment, data-export and
+**Honest boundary:** there is one real IAM connector — Okta. It activates only
+when `MARSHALIX_OKTA_URL` + `MARSHALIX_OKTA_TOKEN` are set; without them the IAM
+adapters stay in mock mode so pilots can dry-run safely before touching a live
+directory. Note the live `revoke_token` action uses Okta's session API, which
+ends **all** of the user's active sessions, not a single token (Okta exposes no
+per-token revoke there) — the adapter reports this as `scope: all_user_sessions`.
+The SIEM adapters are still mocks; a customer's Splunk is wired during the pilot
+with their credentials. Payment, data-export and
 rate-limit policies return a verdict, but have no connector at all, so the executor
 refuses to act on them. Evidence is taken from the request body: a pilot must feed it
 from the customer's systems, not from the governed agent.

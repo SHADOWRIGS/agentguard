@@ -11,7 +11,9 @@ from marshalix.executor.adapters.base import BaseAdapter
 class IAMRevokeTokenAdapter(BaseAdapter):
     tool_name = "revoke_token"
     scope = "single_user"
-    max_blast_radius = "one token"
+    # Honest blast radius: the real Okta backend revokes ALL of the user's
+    # active sessions (Okta exposes no per-token revoke on the session API).
+    max_blast_radius = "all active sessions for one user"
 
     async def call(self, args: dict[str, Any]) -> dict[str, Any]:
         token_id = args.get("token_id", "unknown")
