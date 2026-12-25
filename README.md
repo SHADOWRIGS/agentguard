@@ -64,7 +64,7 @@ from the customer's systems, not from the governed agent.
 ## Run
 
 ```bash
-pip install -e ".[dev]" && pytest -q        # 139 tests
+pip install -e ".[dev]" && pytest -q        # 150 tests
 cp .env.example .env                         # then edit it
 docker compose up                            # http://localhost:8000
 ```
