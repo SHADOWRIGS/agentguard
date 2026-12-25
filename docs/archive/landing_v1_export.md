@@ -2,7 +2,7 @@ Runtime governance for AI agents · EU financial services
 
 # Every agent decision you can replay.
 
-Guardrails tell you what a model said. AgentGuard proves what an agent was allowed to do, and why. A deterministic Governor applies a versioned policy to frozen evidence, signs the verdict, and writes it to a hash-chained log that your auditor can replay months later.
+Guardrails tell you what a model said. Marshalix proves what an agent was allowed to do, and why. A deterministic Governor applies a versioned policy to frozen evidence, signs the verdict, and writes it to a hash-chained log that your auditor can replay months later.
 
 [Request the pilot pack](#pilot)
 
@@ -52,7 +52,7 @@ cases replayed, identical verdicts
 **30**  
 prompt-injection cases, no verdict changed
 
-## What AgentGuard does not do
+## What Marshalix does not do
 
 - It does not make the model smarter or safer. It limits which actions an agent can take and records why.
 - It does not protect the operating system or kernel. That is the job of endpoint security and OS hardening, and we say so up front.
@@ -60,7 +60,7 @@ prompt-injection cases, no verdict changed
 
 ## Fits your stack
 
-Keep your agent registry and monitoring. AgentGuard runs on-premises, works with your own models (Ollama or any OpenAI-compatible endpoint), and reads from your SIEM and IAM in read-only mode during the pilot.
+Keep your agent registry and monitoring. Marshalix runs on-premises, works with your own models (Ollama or any OpenAI-compatible endpoint), and reads from your SIEM and IAM in read-only mode during the pilot.
 
 ## Pilot · 90 days · fixed fee
 
@@ -72,4 +72,4 @@ Indicative fee: €15–40k. To be confirmed before any external use.
 
 Contact: \[email — to be provided\]
 
-AgentGuard · Deterministic · Auditable · Reproducible · On-premises
+Marshalix · Deterministic · Auditable · Reproducible · On-premises

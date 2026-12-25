@@ -2,9 +2,6 @@
 
 **Runtime governance for AI agents. Prove every decision.**
 
-> Formerly **AgentGuard** (briefly *Provenant*). Everything that existed under those
-> names is merged into this repository: see [docs/MERGE_MAP.md](docs/MERGE_MAP.md).
-
 Guardrails tell you what a model *said*. Marshalix proves what an agent was
 *allowed to do*, and why. A deterministic Governor applies a versioned policy to
 frozen evidence, signs the verdict, and writes it to a hash-chained vault that an
@@ -61,8 +58,7 @@ from the customer's systems, not from the governed agent.
 | `marshalix/`, `policies/`, `tests/` | The product |
 | `components/guard/` | Guard: MCP proxy, sandbox, egress filter, Telegram approvals. Runs separately, not wired into the engine yet |
 | `agent_factory/` | Go-to-market agents |
-| `legacy/` | Two earlier engines, kept for reference |
-| `docs/archive/` | Source materials, unchanged |
+| `docs/archive/` | Source materials (history) |
 | `docs/CHATS.md` | Related chats across Claude, Gemini and DeepSeek |
 
 ## Run

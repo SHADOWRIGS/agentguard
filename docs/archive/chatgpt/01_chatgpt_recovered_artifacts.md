@@ -1,18 +1,18 @@
-Ок — восстанавливаю полностью AgentGuard ровно по твоему запросу:
+Ок — восстанавливаю полностью Marshalix ровно по твоему запросу:
 ✅ карта платформы (схема) • ✅ sequence diagram • ✅ MVP архитектура + псевдокод • ✅ debate engine • ✅ README для инвестора/регулятора — в отдельных артефактах.
 Артефакты (скачать)
-ZIP со всем сразу: sandbox:/mnt/data/agentguard_artifacts_bundle.zip
-Карта платформы: sandbox:/mnt/data/agentguard_architecture_map.md
-Sequence diagrams: sandbox:/mnt/data/agentguard_sequence_diagrams.md
-MVP + псевдокод: sandbox:/mnt/data/agentguard_mvp_pseudocode.md
-README investor/regulator: sandbox:/mnt/data/agentguard_investor_regulator_readme.md
+ZIP со всем сразу: sandbox:/mnt/data/marshalix_artifacts_bundle.zip
+Карта платформы: sandbox:/mnt/data/marshalix_architecture_map.md
+Sequence diagrams: sandbox:/mnt/data/marshalix_sequence_diagrams.md
+MVP + псевдокод: sandbox:/mnt/data/marshalix_mvp_pseudocode.md
+README investor/regulator: sandbox:/mnt/data/marshalix_investor_regulator_readme.md
 А теперь вставляю содержимое всех 4 артефактов прямо сюда, чтобы ты мог открыть/скопировать даже если скачивание глючит.
-1) agentguard_architecture_map.md
-# AgentGuard — Полная карта платформы (Architecture Map)
+1) marshalix_architecture_map.md
+# Marshalix — Полная карта платформы (Architecture Map)
 _Версия: 2025-12-19_
 
 ## 1) Идея в 1 абзаце
-**AgentGuard** — это платформа безопасного запуска AI-агентов и LLM-систем, где **несколько моделей спорят (Debate)**, затем **Governor** принимает **детерминированное** решение по **утверждённым политикам**, а **Execution Layer** выполняет действие **автономно** с принципом **audit-by-design** (полный трассируемый след: что было решено, почему и чем подтверждено).
+**Marshalix** — это платформа безопасного запуска AI-агентов и LLM-систем, где **несколько моделей спорят (Debate)**, затем **Governor** принимает **детерминированное** решение по **утверждённым политикам**, а **Execution Layer** выполняет действие **автономно** с принципом **audit-by-design** (полный трассируемый след: что было решено, почему и чем подтверждено).
 
 ---
 
@@ -23,7 +23,7 @@ _Версия: 2025-12-19_
 - **Системы клиента**: SIEM, SOAR, IAM, ticketing, облако, базы данных, CI/CD, финсистемы и т.д.
 - **Регулятор / Аудитор**: запрашивает доказательства контролей, цепочку решений, отчёты.
 
-### Ядро AgentGuard
+### Ядро Marshalix
 1. **API Gateway + AuthN/AuthZ**
    - mTLS/OAuth, ключи, RBAC/ABAC, ограничения по тенанту.
 2. **Request Normalizer**
@@ -54,9 +54,9 @@ _Версия: 2025-12-19_
 ---
 
 ## 3) Доверительные границы (Trust Boundaries)
-- **Boundary A: Client ↔ AgentGuard**: входной канал, аутентификация, лимиты.
-- **Boundary B: AgentGuard ↔ Model Providers**: прокси, редактирование промптов, PII redaction, модельные ключи в KMS.
-- **Boundary C: AgentGuard ↔ Tools/Integrations**: минимальные права, временные токены, принцип least privilege.
+- **Boundary A: Client ↔ Marshalix**: входной канал, аутентификация, лимиты.
+- **Boundary B: Marshalix ↔ Model Providers**: прокси, редактирование промптов, PII redaction, модельные ключи в KMS.
+- **Boundary C: Marshalix ↔ Tools/Integrations**: минимальные права, временные токены, принцип least privilege.
 - **Boundary D: Audit Vault**: WORM/immutability и криптографические якоря.
 
 ---
@@ -118,7 +118,7 @@ flowchart LR
     U[User/Service] -->|Request| GW[API Gateway]
   end
 
-  subgraph AgentGuard
+  subgraph Marshalix
     GW --> AU[AuthZ/RBAC-ABAC]
     AU --> NR[Request Normalizer]
     NR --> EC[Context & Evidence Collector]
@@ -171,10 +171,10 @@ WORM-логирование + экспорт отчёта по кейсу.
 
 ---
 
-# 2) agentguard_sequence_diagrams.md
+# 2) marshalix_sequence_diagrams.md
 
 ```markdown
-# AgentGuard — Sequence Diagrams (Mermaid)
+# Marshalix — Sequence Diagrams (Mermaid)
 _Версия: 2025-12-19_
 
 ## 1) Основной сценарий: запрос → дебат → governor → действие → аудит
@@ -254,10 +254,10 @@ sequenceDiagram
 
 ---
 
-# 3) agentguard_mvp_pseudocode.md
+# 3) marshalix_mvp_pseudocode.md
 
 ```markdown
-# AgentGuard — MVP Архитектура + Псевдокод (Governor + Debate + Execution)
+# Marshalix — MVP Архитектура + Псевдокод (Governor + Debate + Execution)
 _Версия: 2025-12-19_
 
 ## 1) MVP-цель
@@ -410,14 +410,14 @@ Audit: WORM + hash chain + подписи Decision Record.
 
 ---
 
-# 4) agentguard_investor_regulator_readme.md
+# 4) marshalix_investor_regulator_readme.md
 
 ```markdown
-# AgentGuard — README для инвестора и регулятора
+# Marshalix — README для инвестора и регулятора
 _Версия: 2025-12-19_
 
 ## 0) Что это
-**AgentGuard** — “runtime governance” платформа для AI-агентов: **модели спорят**, **Governor решает детерминированно по политикам**, **платформа исполняет автономно** и оставляет **доказуемый аудит** (audit-by-design).
+**Marshalix** — “runtime governance” платформа для AI-агентов: **модели спорят**, **Governor решает детерминированно по политикам**, **платформа исполняет автономно** и оставляет **доказуемый аудит** (audit-by-design).
 
 ---
 
@@ -431,7 +431,7 @@ _Версия: 2025-12-19_
 ---
 
 ## 2) Решение
-AgentGuard внедряет **обязательный слой управления** между “умом” (LLM) и “руками” (tools):
+Marshalix внедряет **обязательный слой управления** между “умом” (LLM) и “руками” (tools):
 1) Debate (несколько моделей/ролей) → 2) Governor (policy-based, deterministic) → 3) Execute (sandboxed tools) → 4) WORM audit.
 
 ---
@@ -496,4 +496,4 @@ AgentGuard внедряет **обязательный слой управлен
 ## 10) Контакт и next step
 Если нужно, сформируем “pilot pack” под вашу инфраструктуру: политики, интеграции, и 3 демонстрационных use-cases.
 Если хочешь, я следующим сообщением сделаю ещё один артефакт:
-✅ MASTER.md — один файл, где эти 4 документа собраны в единый “канон”, плюс оглавление и единая терминология (чтобы это стало “конституцией AgentGuard”).
+✅ MASTER.md — один файл, где эти 4 документа собраны в единый “канон”, плюс оглавление и единая терминология (чтобы это стало “конституцией Marshalix”).

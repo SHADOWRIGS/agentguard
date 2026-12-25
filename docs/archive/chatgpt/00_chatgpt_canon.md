@@ -11,11 +11,11 @@
 
 ---
 
-AGENTGUARD — MASTER ARTIFACT (CANON)
+MARSHALIX — MASTER ARTIFACT (CANON)
 
 1. Назначение
 
-AgentGuard — платформа runtime-governance для AI-агентов.
+Marshalix — платформа runtime-governance для AI-агентов.
 Она принудительно разделяет:
 
 - мышление (LLM)
@@ -102,7 +102,7 @@ Evidence:
 
 ---
 
-6. Governor (сердце AgentGuard)
+6. Governor (сердце Marshalix)
 
 Governor:
 
@@ -210,7 +210,7 @@ LLM не может обойти политику.
 
 11. Главное позиционирование
 
-> AgentGuard не делает AI умнее.
+> Marshalix не делает AI умнее.
 Он делает AI допустимым в реальном мире.
 
 

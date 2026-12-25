@@ -209,7 +209,7 @@ main{{max-width:520px;margin:0 auto;padding:28px 18px}}.top{{color:#9aa0aa;font-
 .st{{color:#9aa0aa;font-size:15px}}.row{{display:flex;gap:12px;margin-top:18px}}form{{flex:1}}
 button{{width:100%;padding:16px;border:0;border-radius:12px;font-size:18px;font-weight:600}}
 .y{{background:#2fbf71;color:#06140c}}.n{{background:#262b36;color:#f2f3f5}}[hidden]{{display:none}}.tg{{color:#7cc4ff}}</style>
-<main><div class=top>NEXORA · Защищено AgentGuard</div><h2>Нужно ваше решение</h2>
+<main><div class=top>NEXORA · Защищено Marshalix</div><h2>Нужно ваше решение</h2>
 <div class=card>{text}</div><div class=st>Статус: {status}</div>
 <div class=row {pending}><form method=post action="/confirm/{id}/approve"><button class=y>Разрешить</button></form>
 <form method=post action="/confirm/{id}/deny"><button class=n>Запретить</button></form></div>

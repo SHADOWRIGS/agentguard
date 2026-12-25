@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nexora-guard"
 version = "0.1.0"
-description = "NEXORA Guard — лёгкий слой AgentGuard: подтверждение действий агентов и аудит"
+description = "NEXORA Guard — лёгкий слой Marshalix: подтверждение действий агентов и аудит"
 requires-python = ">=3.11"
 dependencies = ["fastapi>=0.110", "uvicorn>=0.29", "pyyaml>=6", "httpx>=0.27"]
 
