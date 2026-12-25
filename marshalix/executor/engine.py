@@ -90,6 +90,26 @@ class ExecutionEngine:
                 )],
             )
 
+        # Freshness: a signed decision past its expiry must not execute (replay /
+        # stale-decision protection). expires_at is bound into the signature.
+        if decision.expires_at is not None:
+            from datetime import UTC, datetime
+            now = datetime.now(UTC)
+            exp = decision.expires_at
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=UTC)
+            if now > exp:
+                logger.error("Decision %s expired at %s", decision.decision_id, exp.isoformat())
+                return ExecutionResult(
+                    decision_id=decision.decision_id,
+                    status=ExecutionStatus.FAILED,
+                    steps=[StepResult(
+                        tool="__expiry_check__",
+                        status=ExecutionStatus.FAILED,
+                        output={"error": "decision_expired"},
+                    )],
+                )
+
         step_results: list[StepResult] = []
         overall = ExecutionStatus.DRY_RUN if self.dry_run else ExecutionStatus.OK
 

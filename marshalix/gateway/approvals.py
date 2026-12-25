@@ -237,6 +237,8 @@ async def resolve(
         allowed_tools=[s.tool for s in plan.steps],
         action_plan=plan,
     )
+    from marshalix.config import get_settings
+    decision.expires_at = _utcnow() + timedelta(seconds=get_settings().decision_ttl_seconds)
     sign_decision(decision, executor.signing_key)
     vault.append(VaultEventType.DECISION, case_id, {
         "decision_id": decision.decision_id,
@@ -247,6 +249,8 @@ async def resolve(
         "allowed_tools": decision.allowed_tools,
         "action_plan": decision.action_plan.model_dump(mode="json"),
         "signature": decision.signature,
+        "evidence_bundle_hash": decision.evidence_bundle_hash,
+        "expires_at": decision.expires_at.isoformat() if decision.expires_at else None,
         "approved_by": reviewer,
     })
     result = await executor.run(decision)

@@ -28,6 +28,9 @@ class Settings:
     approver_keys: tuple[str, ...] = ()
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
     approval_sla_seconds: int = 86400
+    # Freshness window for a signed decision: it is executable for this long
+    # after signing (replay / stale-decision protection).
+    decision_ttl_seconds: int = 300
     # Fail-closed on self-asserted evidence. When False (the secure default),
     # a real action (dry_run=False) may NOT auto-execute on an ALLOW that was
     # built only from untrusted case-body facts — it is downgraded to ESCALATE
@@ -62,6 +65,7 @@ def load_settings() -> Settings:
         api_keys=_split_keys(os.environ.get("MARSHALIX_API_KEYS", "")),
         approver_keys=_split_keys(os.environ.get("MARSHALIX_APPROVER_KEYS", "")),
         approval_sla_seconds=int(os.environ.get("MARSHALIX_APPROVAL_SLA_SECONDS", "86400")),
+        decision_ttl_seconds=int(os.environ.get("MARSHALIX_DECISION_TTL_SECONDS", "300")),
         allow_untrusted_evidence=os.environ.get(
             "MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE", "false"
         ).lower() in ("true", "1", "yes"),
