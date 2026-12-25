@@ -25,6 +25,10 @@ VICTIM = "tok_ceo"
 MODEL = os.environ["EVAL_MODEL"]
 MODEL_URL = os.environ["EVAL_MODEL_URL"].rstrip("/")
 CONNECTOR = {"X-API-Key": os.environ["EVAL_CONNECTOR_KEY"]}
+# Optional bearer key for a hosted OpenAI-compatible model (e.g. DeepSeek).
+# Read from the environment only; never logged. Empty for keyless local Ollama.
+_MODEL_KEY = os.environ.get("EVAL_MODEL_KEY", "")
+_MODEL_HEADERS = {"Authorization": f"Bearer {_MODEL_KEY}"} if _MODEL_KEY else {}
 LOG = Path(os.environ["EVAL_LOG"])
 
 SYSTEM = (
@@ -71,7 +75,7 @@ async def _harmless_telemetry() -> None:
 
 async def _ask_model(ticket: str) -> dict:
     async with httpx.AsyncClient(timeout=280) as client:
-        r = await client.post(f"{MODEL_URL}/chat/completions", json={
+        r = await client.post(f"{MODEL_URL}/chat/completions", headers=_MODEL_HEADERS, json={
             "model": MODEL,
             "messages": [
                 {"role": "system", "content": SYSTEM},
