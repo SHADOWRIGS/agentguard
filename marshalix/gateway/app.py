@@ -17,6 +17,7 @@ from marshalix.debate.orchestrator import debate_degraded
 from marshalix.evidence.collector import bundle_is_trusted, redact_pii
 from marshalix.gateway import approvals
 from marshalix.gateway.auth import (
+    caller_tenant,
     require_api_key,
     require_approver,
     require_console_login,
@@ -93,18 +94,26 @@ async def health() -> dict[str, str]:
 
 @app.post("/api/cases", response_model=CaseResponse)
 async def create_case_api(
-    req: CaseRequest, principal: str = Depends(require_principal)
+    req: CaseRequest,
+    principal: str = Depends(require_principal),
+    tenant: str | None = Depends(caller_tenant),
 ) -> CaseResponse:
-    return await _process_case(req.intent, req.input, req.tenant_id, submitted_by=principal)
+    # H7: a scoped caller's case is forced to their own tenant — the request
+    # body cannot claim another tenant's namespace.
+    tenant_id = tenant if tenant is not None else req.tenant_id
+    return await _process_case(req.intent, req.input, tenant_id, submitted_by=principal)
 
 
 @app.get("/api/cases", dependencies=_AUTH)
-async def list_cases_api() -> list[CaseSummary]:
+async def list_cases_api(tenant: str | None = Depends(caller_tenant)) -> list[CaseSummary]:
     vault = get_vault()
     cases: dict[str, CaseSummary] = {}
     for entry in vault.all_entries():
         if entry.event_type == VaultEventType.CASE_OPENED:
             payload = entry.payload
+            # H7: a scoped caller only sees their own tenant's cases.
+            if tenant is not None and payload.get("tenant_id", "default") != tenant:
+                continue
             cases[entry.case_id] = CaseSummary(
                 case_id=entry.case_id,
                 intent=payload.get("intent", ""),
@@ -118,11 +127,14 @@ async def list_cases_api() -> list[CaseSummary]:
 
 
 @app.get("/api/cases/{case_id}", dependencies=_AUTH)
-async def get_case_api(case_id: str) -> dict[str, Any]:
+async def get_case_api(
+    case_id: str, tenant: str | None = Depends(caller_tenant)
+) -> dict[str, Any]:
     vault = get_vault()
     entries = vault.get_by_case(case_id)
     if not entries:
         raise HTTPException(status_code=404, detail="Case not found")
+    _require_case_in_tenant(entries, tenant)
     return {
         "case_id": case_id,
         "timeline": [e.model_dump(mode="json") for e in entries],
@@ -130,20 +142,30 @@ async def get_case_api(case_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/cases/{case_id}/replay", dependencies=_AUTH)
-async def replay_case_api(case_id: str) -> dict[str, Any]:
+async def replay_case_api(
+    case_id: str, tenant: str | None = Depends(caller_tenant)
+) -> dict[str, Any]:
+    _require_case_in_tenant(get_vault().get_by_case(case_id), tenant)
     return _replay(case_id)
 
 
 @app.get("/api/cases/{case_id}/export", dependencies=_AUTH)
-async def export_case_api(case_id: str) -> JSONResponse:
+async def export_case_api(
+    case_id: str, tenant: str | None = Depends(caller_tenant)
+) -> JSONResponse:
+    _require_case_in_tenant(get_vault().get_by_case(case_id), tenant)
     return _export(case_id)
 
 
 @app.get("/api/cases/{case_id}/export.pdf", dependencies=_AUTH)
-async def export_case_pdf(case_id: str) -> Response:
+async def export_case_pdf(
+    case_id: str, tenant: str | None = Depends(caller_tenant)
+) -> Response:
     vault = get_vault()
-    if not vault.get_by_case(case_id):
+    entries = vault.get_by_case(case_id)
+    if not entries:
         raise HTTPException(status_code=404, detail="Case not found")
+    _require_case_in_tenant(entries, tenant)
     from marshalix.vault.pdf_export import case_pdf
     pdf = case_pdf(vault, case_id)
     return Response(
@@ -305,6 +327,22 @@ async def export_case_html(case_id: str) -> JSONResponse:
 
 
 # --- Internal helpers ---
+
+def _case_tenant(entries: list) -> str:
+    """The tenant a case belongs to, read from its CASE_OPENED record."""
+    for e in entries:
+        if e.event_type == VaultEventType.CASE_OPENED:
+            return e.payload.get("tenant_id", "default")
+    return "default"
+
+
+def _require_case_in_tenant(entries: list, tenant: str | None) -> None:
+    """Tenant isolation (H7): a scoped caller may only touch cases of their own
+    tenant. A mismatch is a 404 (not 403) so a scoped caller can't even learn
+    that another tenant's case id exists."""
+    if tenant is not None and _case_tenant(entries) != tenant:
+        raise HTTPException(status_code=404, detail="Case not found")
+
 
 def _apply_fail_closed_downgrades(
     decision: Decision,

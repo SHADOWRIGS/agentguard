@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 # The built-in signing key. Safe for dry-run/dev only; live mode refuses it.
 DEFAULT_SIGNING_KEY = "marshalix-dev-key"
@@ -52,10 +52,30 @@ class Settings:
     max_input_bytes: int = 64 * 1024
     max_input_depth: int = 12
     max_input_items: int = 1000
+    # Tenant isolation (H7). Maps an API key to the tenant it may see. When set,
+    # a caller only lists/reads cases of their own tenant, and a submitted case
+    # is forced to that tenant (the request body can't claim another). Empty =
+    # single-tenant / dev: no scoping (current behaviour).
+    tenant_keys: dict[str, str] = field(default_factory=dict)
 
 
 def _split_keys(raw: str) -> tuple[str, ...]:
     return tuple(k.strip() for k in raw.split(",") if k.strip())
+
+
+def _parse_tenant_keys(raw: str) -> dict[str, str]:
+    """Parse "key1:tenantA,key2:tenantB" into {key: tenant}. Entries without a
+    colon are ignored."""
+    mapping: dict[str, str] = {}
+    for pair in raw.split(","):
+        pair = pair.strip()
+        if ":" not in pair:
+            continue
+        key, tenant = pair.split(":", 1)
+        key, tenant = key.strip(), tenant.strip()
+        if key and tenant:
+            mapping[key] = tenant
+    return mapping
 
 
 def load_settings() -> Settings:
@@ -85,6 +105,7 @@ def load_settings() -> Settings:
         max_input_bytes=int(os.environ.get("MARSHALIX_MAX_INPUT_BYTES", str(64 * 1024))),
         max_input_depth=int(os.environ.get("MARSHALIX_MAX_INPUT_DEPTH", "12")),
         max_input_items=int(os.environ.get("MARSHALIX_MAX_INPUT_ITEMS", "1000")),
+        tenant_keys=_parse_tenant_keys(os.environ.get("MARSHALIX_TENANT_KEYS", "")),
     )
 
 
