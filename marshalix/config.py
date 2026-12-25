@@ -18,6 +18,11 @@ class Settings:
     vault_path: str = ":memory:"
     # API keys accepted on /api (comma-separated). Empty = auth disabled (dev only).
     api_keys: tuple[str, ...] = ()
+    # Keys allowed to APPROVE escalations (comma-separated). When set, only these
+    # keys may resolve an approval — separating "submit a case" from "approve an
+    # action" (EU AI Act art 14, segregation of duties). Empty = any valid API
+    # key may approve (single-operator dev/pilot).
+    approver_keys: tuple[str, ...] = ()
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
     approval_sla_seconds: int = 86400
     # Fail-closed on self-asserted evidence. When False (the secure default),
@@ -52,6 +57,7 @@ def load_settings() -> Settings:
         ),
         vault_path=os.environ.get("MARSHALIX_VAULT_PATH", ":memory:"),
         api_keys=_split_keys(os.environ.get("MARSHALIX_API_KEYS", "")),
+        approver_keys=_split_keys(os.environ.get("MARSHALIX_APPROVER_KEYS", "")),
         approval_sla_seconds=int(os.environ.get("MARSHALIX_APPROVAL_SLA_SECONDS", "86400")),
         allow_untrusted_evidence=os.environ.get(
             "MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE", "false"

@@ -8,6 +8,7 @@ startup warning is logged and production deployments must set keys.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import logging
 
@@ -17,6 +18,77 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from marshalix.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+_basic_identity = HTTPBasic(auto_error=False)
+
+
+def _identity(x_api_key: str | None, credentials: HTTPBasicCredentials | None) -> str:
+    """A stable, non-secret label for the authenticated principal. Used for the
+    audit trail (who submitted / who approved) instead of a caller-supplied name.
+    The raw key is never stored — only a short digest."""
+    if credentials and credentials.username:
+        return credentials.username
+    if x_api_key:
+        return "key:" + hashlib.sha256(x_api_key.encode()).hexdigest()[:8]
+    return "anonymous"
+
+
+def _present_key(x_api_key: str | None, credentials: HTTPBasicCredentials | None) -> str | None:
+    if x_api_key:
+        return x_api_key
+    if credentials and credentials.password:
+        return credentials.password
+    return None
+
+
+def require_principal(
+    x_api_key: str | None = Header(default=None),
+    credentials: HTTPBasicCredentials | None = Depends(_basic_identity),
+) -> str:
+    """Authenticate (like require_api_key) and return the principal's identity
+    label — never a name taken from the request body."""
+    settings = get_settings()
+    ident = _identity(x_api_key, credentials)
+    if not settings.api_keys:
+        return ident  # dev mode: open, everyone is "anonymous"
+    presented = _present_key(x_api_key, credentials)
+    if presented and any(hmac.compare_digest(presented, k) for k in settings.api_keys):
+        return ident
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Missing or invalid API key",
+        headers={"WWW-Authenticate": "API-Key"},
+    )
+
+
+def require_approver(
+    x_api_key: str | None = Header(default=None),
+    credentials: HTTPBasicCredentials | None = Depends(_basic_identity),
+) -> str:
+    """Authorize an approver and return their identity label. When
+    MARSHALIX_APPROVER_KEYS is set, the presented key must be one of them
+    (segregation of duties); otherwise any valid API key may approve."""
+    settings = get_settings()
+    ident = _identity(x_api_key, credentials)
+    presented = _present_key(x_api_key, credentials)
+    if settings.approver_keys:
+        if presented and any(hmac.compare_digest(presented, k) for k in settings.approver_keys):
+            return ident
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="An approver key is required to resolve approvals",
+            headers={"WWW-Authenticate": "API-Key"},
+        )
+    # No dedicated approver keys: fall back to ordinary API-key auth.
+    if not settings.api_keys:
+        return ident
+    if presented and any(hmac.compare_digest(presented, k) for k in settings.api_keys):
+        return ident
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Missing or invalid API key",
+        headers={"WWW-Authenticate": "API-Key"},
+    )
 
 
 def require_api_key(x_api_key: str | None = Header(default=None)) -> str:
