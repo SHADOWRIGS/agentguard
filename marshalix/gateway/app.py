@@ -239,18 +239,29 @@ async def resolve_approval_api(
 # --- Console (HTML) Endpoints ---
 
 class KillSwitchRequest(BaseModel):
-    operator: str
+    # `operator` is a human-readable note only; the operator of record is the
+    # AUTHENTICATED approver identity, never a name taken from the request body.
+    operator: str = ""
     reason: str = ""
 
 
-@app.post("/api/kill-switch", dependencies=_AUTH)
-async def kill_switch_api(req: KillSwitchRequest) -> dict[str, Any]:
-    return approvals.engage_kill_switch(get_vault(), _signing_key(), req.operator, req.reason)
+@app.post("/api/kill-switch")
+async def kill_switch_api(
+    req: KillSwitchRequest, operator: str = Depends(require_approver)
+) -> dict[str, Any]:
+    # Role gate (Strix finding): engaging the emergency stop is an operator
+    # action, not something any API-key holder may trigger — it can deny every
+    # pending escalation (availability impact). Require an approver key.
+    return approvals.engage_kill_switch(get_vault(), _signing_key(), operator, req.reason)
 
 
-@app.post("/api/kill-switch/release", dependencies=_AUTH)
-async def kill_switch_release_api(req: KillSwitchRequest) -> dict[str, Any]:
-    return approvals.release_kill_switch(get_vault(), _signing_key(), req.operator, req.reason)
+@app.post("/api/kill-switch/release")
+async def kill_switch_release_api(
+    req: KillSwitchRequest, operator: str = Depends(require_approver)
+) -> dict[str, Any]:
+    # Releasing the stop is equally privileged: a low-privilege key must not be
+    # able to undo an operator's emergency stop.
+    return approvals.release_kill_switch(get_vault(), _signing_key(), operator, req.reason)
 
 
 @app.get("/api/kill-switch", dependencies=_AUTH)
