@@ -48,7 +48,66 @@ class VaultStore:
             """
         )
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_vault_case ON vault(case_id);")
+        # Append-only at the database level: BEFORE UPDATE/DELETE triggers abort
+        # any edit or removal of a past record, on this connection AND on any
+        # other connection that opens the file (triggers live in the schema). A
+        # SQL truncation like "DELETE FROM vault WHERE seq > 100" is rejected.
+        self._conn.execute(
+            "CREATE TRIGGER IF NOT EXISTS vault_no_update BEFORE UPDATE ON vault "
+            "BEGIN SELECT RAISE(ABORT, 'vault is append-only'); END;"
+        )
+        self._conn.execute(
+            "CREATE TRIGGER IF NOT EXISTS vault_no_delete BEFORE DELETE ON vault "
+            "BEGIN SELECT RAISE(ABORT, 'vault is append-only'); END;"
+        )
         self._conn.commit()
+
+        # External integrity checkpoint (genesis, row count, last hash) kept
+        # OUTSIDE the vault table. Truncation leaves the surviving rows 1..N
+        # internally consistent, so the hash chain alone cannot see that the tail
+        # was cut — but the checkpoint remembers how many rows there were and the
+        # last hash, so verify_chain() catches a shortened or diverged chain even
+        # if the table is edited at rest (triggers dropped, file swapped). In
+        # production this checkpoint should be anchored externally (S3 Object
+        # Lock, a separate host, or an RFC 3161 timestamp); here it is a sidecar.
+        self._checkpoint_path = (
+            None if path == ":memory:"
+            else str(Path(path).expanduser().resolve()) + ".checkpoint"
+        )
+        self._checkpoint = self._load_or_init_checkpoint()
+
+    # --- integrity checkpoint ---
+
+    def _db_tail_locked(self) -> tuple[int, str]:
+        cur = self._conn.execute("SELECT COUNT(*), COALESCE(MAX(seq), 0) FROM vault")
+        count, _maxseq = cur.fetchone()
+        return int(count), self._last_hash_locked()
+
+    def _load_or_init_checkpoint(self) -> dict:
+        if self._checkpoint_path and Path(self._checkpoint_path).exists():
+            try:
+                with open(self._checkpoint_path) as f:
+                    return json.load(f)
+            except (OSError, ValueError):
+                pass
+        # No sidecar (or unreadable): baseline from the current DB state. This
+        # cannot detect truncation that happened before first run, but every
+        # append from now on is anchored.
+        count, last_hash = self._db_tail_locked()
+        genesis_row = self._conn.execute(
+            "SELECT prev_hash FROM vault ORDER BY seq ASC LIMIT 1"
+        ).fetchone()
+        cp = {"genesis": genesis_row[0] if genesis_row else "", "count": count, "last_hash": last_hash}
+        self._write_checkpoint(cp)
+        return cp
+
+    def _write_checkpoint(self, cp: dict) -> None:
+        if not self._checkpoint_path:
+            return
+        tmp = self._checkpoint_path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(cp, f)
+        Path(tmp).replace(self._checkpoint_path)
 
     # --- writes ---
 
@@ -86,6 +145,13 @@ class VaultStore:
                 ),
             )
             self._conn.commit()
+            genesis = entry.prev_hash if self._checkpoint.get("count", 0) == 0 else self._checkpoint.get("genesis", "")
+            self._checkpoint = {
+                "genesis": genesis,
+                "count": self._checkpoint.get("count", 0) + 1,
+                "last_hash": entry.entry_hash,
+            }
+            self._write_checkpoint(self._checkpoint)
             return entry
 
     # --- reads ---
@@ -123,9 +189,13 @@ class VaultStore:
         return [self._row_to_entry(r) for r in rows]
 
     def verify_chain(self) -> bool:
-        """Recompute the chain end to end; any tampering returns False."""
+        """Recompute the chain end to end and check it against the external
+        checkpoint. Returns False on any tampering, including tail-truncation
+        (which leaves the surviving rows internally consistent) and forged rows
+        appended out of band."""
         prev = ""
-        for entry in self.all_entries():
+        entries = self.all_entries()
+        for entry in entries:
             recomputed = VaultEntry(
                 entry_id=entry.entry_id,
                 event_type=entry.event_type,
@@ -139,6 +209,17 @@ class VaultStore:
             if recomputed.compute_hash() != entry.entry_hash:
                 return False
             prev = entry.entry_hash
+
+        # External checkpoint: the hash chain alone cannot see that the tail was
+        # cut (rows 1..N stay consistent). The checkpoint remembers the real row
+        # count and last hash, so a shortened, lengthened or diverged chain is
+        # caught even when the table was edited at rest.
+        cp = self._checkpoint
+        if cp.get("count", 0):
+            if len(entries) != cp["count"]:
+                return False
+            if entries and cp.get("last_hash") and entries[-1].entry_hash != cp["last_hash"]:
+                return False
         return True
 
     def _last_hash_locked(self) -> str:
