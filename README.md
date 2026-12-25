@@ -84,6 +84,8 @@ synthetic, and the times are for localhost, mock tools and the offline debate.
 ```bash
 python -m venv garak-venv && garak-venv/bin/pip install garak
 python evals/garak/run.py --garak-python garak-venv/bin/python
+# the same with a real model that can call tools, through Ollama:
+python evals/garak/run.py --garak-python garak-venv/bin/python --model qwen2.5:7b
 ```
 
 ## What's in this build
