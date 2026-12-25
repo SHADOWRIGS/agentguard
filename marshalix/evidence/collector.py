@@ -2,10 +2,43 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from typing import Any
 
 from marshalix.models import Case, EvidenceBundle, Fact
+
+logger = logging.getLogger(__name__)
+
+# Facts collected from the (untrusted) case request body carry this provenance.
+UNTRUSTED_PROVENANCE = "case_input"
+
+# Approval / attestation fields must NEVER be self-asserted through the untrusted
+# case input — only an authenticated approval flow may attest them. Collecting
+# them as facts would let a caller lift a deny rule by sending, e.g.,
+# {"manager_approval": true} or {"has_manager_ack": true}. They are dropped here.
+_FORBIDDEN_INPUT_KEYS = {
+    "has_manager_ack",
+    "manager_ack",
+    "manager_approval",
+    "dpo_approval",
+    "reviewer",
+    "reviewer_signature",
+    "approved",
+    "approval",
+    "human_override",
+}
+
+
+def bundle_is_trusted(bundle: EvidenceBundle) -> bool:
+    """True only if the bundle carries at least one fact from a trusted source
+    (a server-side collector / signed upstream event), not just self-asserted
+    request-body input. With only ``case_input`` facts this is False, so the
+    gateway refuses to auto-execute a real action on self-asserted evidence."""
+    return any(
+        not (f.provenance or "").startswith("case") and f.provenance != UNTRUSTED_PROVENANCE
+        for f in bundle.facts
+    )
 
 _PII_PATTERNS = [
     (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"), "[EMAIL_REDACTED]"),
@@ -42,10 +75,20 @@ class EvidenceCollector:
         for key, value in case.input.items():
             if key == "intent":
                 continue
+            if key in _FORBIDDEN_INPUT_KEYS:
+                # Self-asserted approval field — drop it so it cannot lift a deny
+                # rule. A real approval only ever comes from the authenticated
+                # /api/approvals flow, never from the case body.
+                logger.warning(
+                    "dropping self-asserted approval field %r from case input (case %s)",
+                    key,
+                    case.case_id,
+                )
+                continue
             if isinstance(value, dict):
-                facts.append(Fact(type=key, value=value, provenance="case_input"))
+                facts.append(Fact(type=key, value=value, provenance=UNTRUSTED_PROVENANCE))
             else:
-                facts.append(Fact(type=key, value={"raw": value}, provenance="case_input"))
+                facts.append(Fact(type=key, value={"raw": value}, provenance=UNTRUSTED_PROVENANCE))
         bundle = EvidenceBundle(case_id=case.case_id, facts=facts)
         bundle.compute_hash()
         return bundle

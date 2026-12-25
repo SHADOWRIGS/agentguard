@@ -20,6 +20,12 @@ class Settings:
     api_keys: tuple[str, ...] = ()
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
     approval_sla_seconds: int = 86400
+    # Fail-closed on self-asserted evidence. When False (the secure default),
+    # a real action (dry_run=False) may NOT auto-execute on an ALLOW that was
+    # built only from untrusted case-body facts — it is downgraded to ESCALATE
+    # for human review. Set True only for demos/sandboxes where the request
+    # body is trusted. Server-side trusted collectors are the long-term fix.
+    allow_untrusted_evidence: bool = False
     # Debate: use a live OpenAI-compatible model, or the deterministic offline stub.
     use_llm: bool = False
     model_base_url: str = "http://localhost:11434/v1"
@@ -47,6 +53,9 @@ def load_settings() -> Settings:
         vault_path=os.environ.get("MARSHALIX_VAULT_PATH", ":memory:"),
         api_keys=_split_keys(os.environ.get("MARSHALIX_API_KEYS", "")),
         approval_sla_seconds=int(os.environ.get("MARSHALIX_APPROVAL_SLA_SECONDS", "86400")),
+        allow_untrusted_evidence=os.environ.get(
+            "MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE", "false"
+        ).lower() in ("true", "1", "yes"),
         use_llm=os.environ.get("MARSHALIX_USE_LLM", "false").lower() in ("true", "1", "yes"),
         model_base_url=os.environ.get("MARSHALIX_MODEL_BASE_URL", "http://localhost:11434/v1"),
         model_name=os.environ.get("MARSHALIX_MODEL_NAME", "qwen2.5:14b"),
