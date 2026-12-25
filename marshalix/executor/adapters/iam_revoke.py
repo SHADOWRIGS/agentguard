@@ -16,11 +16,19 @@ class IAMRevokeTokenAdapter(BaseAdapter):
     async def call(self, args: dict[str, Any]) -> dict[str, Any]:
         token_id = args.get("token_id", "unknown")
         user_id = args.get("user_id", "unknown")
+        from marshalix.executor.adapters.okta import OktaClient
+        okta = OktaClient()
+        if okta.configured:
+            res = await okta.revoke_sessions(user_id)
+            res["token_id"] = token_id
+            res["revoked_at"] = datetime.now(UTC).isoformat()
+            return res
         return {
             "status": "revoked",
             "token_id": token_id,
             "user_id": user_id,
             "revoked_at": datetime.now(UTC).isoformat(),
+            "backend": "mock",
         }
 
     async def simulate(self, args: dict[str, Any]) -> dict[str, Any]:

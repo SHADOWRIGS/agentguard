@@ -25,6 +25,10 @@ class Settings:
     model_base_url: str = "http://localhost:11434/v1"
     model_name: str = "qwen2.5:14b"
     model_temperature: float = 0.1
+    # Okta connector. When okta_url is set, the IAM adapters call the real Okta
+    # API; otherwise they return mock output (safe default for dev/pilot dry-run).
+    okta_url: str = ""
+    okta_token: str = ""
 
 
 def _split_keys(raw: str) -> tuple[str, ...]:
@@ -47,6 +51,8 @@ def load_settings() -> Settings:
         model_base_url=os.environ.get("MARSHALIX_MODEL_BASE_URL", "http://localhost:11434/v1"),
         model_name=os.environ.get("MARSHALIX_MODEL_NAME", "qwen2.5:14b"),
         model_temperature=float(os.environ.get("MARSHALIX_MODEL_TEMPERATURE", "0.1")),
+        okta_url=os.environ.get("MARSHALIX_OKTA_URL", "").rstrip("/"),
+        okta_token=os.environ.get("MARSHALIX_OKTA_TOKEN", ""),
     )
 
 

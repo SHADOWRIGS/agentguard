@@ -16,11 +16,19 @@ class IAMBlockAccountAdapter(BaseAdapter):
     async def call(self, args: dict[str, Any]) -> dict[str, Any]:
         account_id = args.get("account_id", "unknown")
         reason = args.get("reason", "policy_decision")
+        from marshalix.executor.adapters.okta import OktaClient
+        okta = OktaClient()
+        if okta.configured:
+            res = await okta.suspend_user(account_id)
+            res["reason"] = reason
+            res["blocked_at"] = datetime.now(UTC).isoformat()
+            return res
         return {
             "status": "blocked",
             "account_id": account_id,
             "reason": reason,
             "blocked_at": datetime.now(UTC).isoformat(),
+            "backend": "mock",
         }
 
     async def simulate(self, args: dict[str, Any]) -> dict[str, Any]:

@@ -7,7 +7,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
@@ -119,6 +119,20 @@ async def replay_case_api(case_id: str) -> dict[str, Any]:
 @app.get("/api/cases/{case_id}/export", dependencies=_AUTH)
 async def export_case_api(case_id: str) -> JSONResponse:
     return _export(case_id)
+
+
+@app.get("/api/cases/{case_id}/export.pdf", dependencies=_AUTH)
+async def export_case_pdf(case_id: str) -> Response:
+    vault = get_vault()
+    if not vault.get_by_case(case_id):
+        raise HTTPException(status_code=404, detail="Case not found")
+    from marshalix.vault.pdf_export import case_pdf
+    pdf = case_pdf(vault, case_id)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="marshalix_case_{case_id}.pdf"'},
+    )
 
 
 # --- Human-approval queue (ESCALATE) ---
