@@ -62,6 +62,7 @@ from the customer's systems, not from the governed agent.
 |---|---|
 | `marshalix/`, `policies/`, `tests/` | The product |
 | `components/guard/` | Guard: MCP proxy, sandbox, egress filter, Telegram approvals. Runs separately, not wired into the engine yet |
+| `marshalix/discovery/` | Read-only inventory of AI agents from exported logs and code. First version, see `docs/DISCOVERY.md` |
 | `agent_factory/` | Go-to-market agents |
 | `docs/archive/` | Source materials (history) |
 | `docs/CHATS.md` | Related chats across Claude, Gemini and DeepSeek |
