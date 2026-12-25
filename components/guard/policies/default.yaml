@@ -1,0 +1,44 @@
+# Политика NEXORA Guard по умолчанию — для простого режима.
+# allow = выполнить сразу, confirm = спросить человека, deny = запретить.
+actions:
+  read: allow        # посмотреть, найти, прочитать
+  write: allow       # создать/изменить в рабочей папке (вне её — confirm, см. ниже)
+  send: confirm      # отправить сообщение, письмо
+  publish: confirm   # опубликовать от имени человека
+  delete: confirm    # удалить
+  pay: deny          # деньги — никогда без отдельной настройки
+  execute: deny      # запуск команд — только в песочнице
+  unknown: confirm   # непонятное действие — лучше спросить
+
+# Инструменты, которые не прошли проверку каталога, всегда спрашивают (кроме чтения).
+unverified_servers: confirm
+
+# Запись разрешена без вопросов только внутри этих папок.
+sandbox_roots:
+  - /workspace
+
+# «Только своя папка»: для этих серверов любой путь вне папки человека — запрет (deny),
+# и для чтения тоже. {user} — id человека, его передаёт прокси. Это второй слой: сам сервер
+# в песочнице тоже видит только /workspace/<id> (там же — отдельный uid на человека).
+# Должно совпадать с --user-dir песочницы в infra/docker-compose.yml (проверяет infra/tests).
+user_scoped_servers:
+  filesystem: /workspace/{user}
+
+# Ссылки на эти домены не считаются «утечкой наружу».
+trusted_domains:
+  - nexora.app
+  - api.telegram.org
+  - graph.instagram.com
+  - open.tiktokapis.com
+
+# С какого числа получателей отправка считается массовой.
+bulk_recipients_threshold: 5
+
+# Больше N действий (кроме чтения) за окно — признак зацикленного агента.
+rate_limit:
+  window_seconds: 60
+  max_sensitive_actions: 10
+
+# Режим «профи»: человек сам разрешает инструменты без подтверждения.
+# Смягчить можно только confirm → allow, и не для pay / execute / delete.
+user_overrides: {}

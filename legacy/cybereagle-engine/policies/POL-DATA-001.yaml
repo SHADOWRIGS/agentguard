@@ -1,0 +1,31 @@
+policy: POL-DATA-001
+version: 1
+scope: data.export
+required_evidence:
+  - data_classification
+  - user_role
+  - export_request
+
+deny_if:
+  - id: D1
+    when: 'data_classification.level == "restricted" and not evidence.has("dpo_approval")'
+  - id: D2
+    when: 'export_request.row_count >= 100000 and user_role.level != "admin"'
+
+allow_if:
+  - id: A1
+    when: 'data_classification.level == "public"'
+  - id: A2
+    when: 'data_classification.level == "internal" and user_role.level == "manager"'
+
+escalate_to: role:data_protection_officer
+
+action_template:
+  tools:
+    - export_data
+  steps:
+    - tool: export_data
+      args_from:
+        dataset_id: input.dataset_id
+        format: input.format
+        reason: "Export approved per {matched_rule}"

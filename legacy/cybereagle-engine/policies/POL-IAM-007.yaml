@@ -1,0 +1,31 @@
+policy: POL-IAM-007
+version: 3
+scope: iam.revoke_token
+required_evidence:
+  - auth_log
+  - geoip
+  - account_profile
+
+deny_if:
+  - id: D1
+    when: 'account.tier == "privileged" and not evidence.has("manager_ack")'
+  - id: D2
+    when: 'claims.adversary.risk_flags contains "false_positive_travel" and geoip.distance_km < 500'
+
+allow_if:
+  - id: A1
+    when: 'geoip.countries_10min >= 3 and auth_log.failed_attempts >= 5'
+  - id: A2
+    when: 'siem.alert_severity == "critical" and account.tier != "privileged"'
+
+escalate_to: role:soc_lead
+
+action_template:
+  tools:
+    - revoke_token
+  steps:
+    - tool: revoke_token
+      args_from:
+        user_id: input.user_id
+        token_id: input.token_id
+        reason: "Automated revocation per {matched_rule}"

@@ -1,0 +1,29 @@
+policy: POL-PAY-001
+version: 1
+scope: payment.authorize
+required_evidence:
+  - transaction_log
+  - account_profile
+  - fraud_score
+
+deny_if:
+  - id: D1
+    when: 'transaction_log.amount > 10000 and not evidence.has("manager_approval")'
+  - id: D2
+    when: 'fraud_score.risk_level == "critical"'
+
+allow_if:
+  - id: A1
+    when: 'fraud_score.risk_level == "low" and transaction_log.amount <= 5000'
+
+escalate_to: role:fraud_analyst
+
+action_template:
+  tools:
+    - authorize_payment
+  steps:
+    - tool: authorize_payment
+      args_from:
+        transaction_id: input.transaction_id
+        amount: input.amount
+        reason: "Authorized per {matched_rule}"

@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AgentGuard — Deterministic Governance for AI Agents</title>
+  <meta name="description" content="AgentGuard is a deterministic governance layer for AI agents in banking, fintech, and healthcare. Every decision governed, proven, and auditable.">
+  <meta name="keywords" content="AI governance, AI safety, deterministic policy engine, banking AI, fintech compliance, EU AI Act, audit trail, LLM governance">
+  <meta property="og:title" content="AgentGuard — Deterministic Governance for AI Agents">
+  <meta property="og:description" content="The governance layer between AI agents and real-world actions. LLM proposes, code decides, vault proves.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://shadowrigs.github.io/CYberEagle/agentguard/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AgentGuard — Deterministic Governance for AI Agents">
+  <meta name="twitter:description" content="Every AI decision. Governed. Proven. Auditable.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #09090B;
+      --bg-elevated: #111114;
+      --bg-card: #18181B;
+      --border: #27272A;
+      --border-subtle: #1E1E21;
+      --fg: #FAFAFA;
+      --fg-secondary: #A1A1AA;
+      --fg-muted: #71717A;
+      --accent: #3B82F6;
+      --accent-hover: #2563EB;
+      --accent-soft: rgba(59,130,246,0.10);
+      --green: #22C55E;
+      --green-soft: rgba(34,197,94,0.10);
+      --amber: #F59E0B;
+      --purple: #A855F7;
+      --cyan: #06B6D4;
+      --red: #EF4444;
+      --gradient-text: linear-gradient(135deg, #FAFAFA 0%, #A1A1AA 100%);
+      --gradient-accent: linear-gradient(135deg, #3B82F6 0%, #8B5CF6 100%);
+      --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+      --max-w: 1120px;
+      --radius: 12px;
+      --radius-sm: 8px;
+      color-scheme: dark;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root:not([data-theme="dark"]) {
+        --bg: #FFFFFF;
+        --bg-elevated: #F9FAFB;
+        --bg-card: #F3F4F6;
+        --border: #E5E7EB;
+        --border-subtle: #F3F4F6;
+        --fg: #111827;
+        --fg-secondary: #4B5563;
+        --fg-muted: #9CA3AF;
+        --accent: #2563EB;
+        --accent-hover: #1D4ED8;
+        --accent-soft: rgba(37,99,235,0.08);
+        --green-soft: rgba(22,163,74,0.06);
+        --gradient-text: linear-gradient(135deg, #111827 0%, #4B5563 100%);
+        color-scheme: light;
+      }
+    }
+    :root[data-theme="light"] {
+      --bg: #FFFFFF;
+      --bg-elevated: #F9FAFB;
+      --bg-card: #F3F4F6;
+      --border: #E5E7EB;
+      --border-subtle: #F3F4F6;
+      --fg: #111827;
+      --fg-secondary: #4B5563;
+      --fg-muted: #9CA3AF;
+      --accent: #2563EB;
+      --accent-hover: #1D4ED8;
+      --accent-soft: rgba(37,99,235,0.08);
+      --green-soft: rgba(22,163,74,0.06);
+      --gradient-text: linear-gradient(135deg, #111827 0%, #4B5563 100%);
+      color-scheme: light;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--accent); text-decoration: none; transition: color 0.15s; }
+    a:hover { color: var(--accent-hover); }
+
+    .container {
+      width: 100%;
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* ---- NAV ---- */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: color-mix(in srgb, var(--bg) 85%, transparent);
+      backdrop-filter: blur(16px) saturate(1.4);
+      -webkit-backdrop-filter: blur(16px) saturate(1.4);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 56px;
+    }
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      color: var(--fg);
+    }
+    .nav-logo svg { flex-shrink: 0; }
+    .nav-links { display: flex; align-items: center; gap: 24px; }
+    .nav-links a {
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: var(--fg-muted);
+      transition: color 0.15s;
+    }
+    .nav-links a:hover { color: var(--fg); }
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 16px;
+      background: var(--fg);
+      color: var(--bg);
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      transition: opacity 0.15s;
+    }
+    .nav-cta:hover { color: var(--bg); opacity: 0.85; }
+
+    @media (max-width: 640px) {
+      .nav-links a:not(.nav-cta) { display: none; }
+    }
+
+    /* ---- HERO ---- */
+    .hero {
+      padding: 100px 0 80px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -40%;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 800px;
+      height: 800px;
+      background: radial-gradient(circle, rgba(59,130,246,0.08) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--accent-soft);
+      border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+      border-radius: 100px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      color: var(--accent);
+      margin-bottom: 28px;
+    }
+    .hero h1 {
+      font-size: clamp(2.25rem, 5.5vw, 3.75rem);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.025em;
+      background: var(--gradient-text);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      max-width: 720px;
+      margin: 0 auto 20px;
+    }
+    .hero p {
+      font-size: 1.125rem;
+      color: var(--fg-secondary);
+      max-width: 560px;
+      margin: 0 auto 36px;
+      line-height: 1.7;
+    }
+    .hero-actions {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: var(--radius-sm);
+      font-size: 0.95rem;
+      font-weight: 600;
+      transition: all 0.15s;
+      border: none;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); color: #fff; }
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--fg-secondary);
+    }
+    .btn-outline:hover { border-color: var(--fg-muted); color: var(--fg); }
+
+    /* ---- SECTIONS ---- */
+    section {
+      padding: 80px 0;
+    }
+    .section-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: 12px;
+    }
+    .section-title {
+      font-size: clamp(1.5rem, 3.5vw, 2.25rem);
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin-bottom: 16px;
+    }
+    .section-desc {
+      font-size: 1.05rem;
+      color: var(--fg-secondary);
+      max-width: 600px;
+      line-height: 1.7;
+    }
+
+    /* ---- PROBLEM ---- */
+    .problem { border-top: 1px solid var(--border-subtle); }
+    .problem-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px;
+      align-items: center;
+      margin-top: 48px;
+    }
+    .problem-list { list-style: none; display: flex; flex-direction: column; gap: 20px; }
+    .problem-list li {
+      display: flex;
+      gap: 14px;
+      font-size: 0.95rem;
+      color: var(--fg-secondary);
+      line-height: 1.6;
+    }
+    .problem-icon {
+      flex-shrink: 0;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1rem;
+      margin-top: 2px;
+    }
+    .icon-red { background: rgba(239,68,68,0.10); color: var(--red); }
+    .icon-amber { background: rgba(245,158,11,0.10); color: var(--amber); }
+    .icon-green { background: var(--green-soft); color: var(--green); }
+
+    .solution-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 32px;
+    }
+    .solution-box h3 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+    .solution-flow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-top: 20px;
+    }
+    .flow-step {
+      padding: 6px 12px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+    .flow-step.highlight {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .flow-arrow {
+      color: var(--fg-muted);
+      font-size: 0.85rem;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 768px) {
+      .problem-grid { grid-template-columns: 1fr; gap: 32px; }
+    }
+
+    /* ---- ARCHITECTURE ---- */
+    .arch { border-top: 1px solid var(--border-subtle); }
+    .arch-pipeline {
+      margin-top: 48px;
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+    }
+    .arch-stage {
+      flex: 1;
+      min-width: 150px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 24px 18px;
+      text-align: center;
+      position: relative;
+    }
+    .arch-stage:not(:last-child)::after {
+      content: '→';
+      position: absolute;
+      right: -14px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 1.1rem;
+      color: var(--fg-muted);
+      z-index: 1;
+    }
+    .arch-stage-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      font-size: 1.1rem;
+    }
+    .arch-stage h4 {
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .arch-stage p {
+      font-size: 0.78rem;
+      color: var(--fg-muted);
+      line-height: 1.5;
+    }
+
+    @media (max-width: 768px) {
+      .arch-pipeline { flex-direction: column; gap: 8px; }
+      .arch-stage:not(:last-child)::after {
+        content: '↓';
+        right: 50%;
+        top: auto;
+        bottom: -16px;
+        transform: translateX(50%);
+      }
+      .arch-stage { min-width: auto; }
+    }
+
+    /* ---- FEATURES ---- */
+    .features { border-top: 1px solid var(--border-subtle); }
+    .features-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 48px;
+    }
+    .feature-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 24px;
+      transition: border-color 0.2s;
+    }
+    .feature-card:hover { border-color: var(--fg-muted); }
+    .feature-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 16px;
+      font-size: 1rem;
+    }
+    .feature-card h3 {
+      font-size: 0.95rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .feature-card p {
+      font-size: 0.85rem;
+      color: var(--fg-muted);
+      line-height: 1.6;
+    }
+
+    @media (max-width: 768px) {
+      .features-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ---- POLICY DSL ---- */
+    .dsl { border-top: 1px solid var(--border-subtle); }
+    .dsl-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 48px;
+      align-items: start;
+      margin-top: 48px;
+    }
+    .code-block {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .code-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 16px;
+      background: var(--bg-elevated);
+      border-bottom: 1px solid var(--border);
+      font-size: 0.75rem;
+      font-family: var(--font-mono);
+      color: var(--fg-muted);
+    }
+    .code-dot { width: 10px; height: 10px; border-radius: 50%; }
+    .code-body {
+      padding: 20px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.8;
+      overflow-x: auto;
+      color: var(--fg-secondary);
+    }
+    .code-body .kw { color: var(--purple); }
+    .code-body .str { color: var(--green); }
+    .code-body .num { color: var(--amber); }
+    .code-body .cm { color: var(--fg-muted); }
+    .code-body .fn { color: var(--cyan); }
+
+    .dsl-features { list-style: none; display: flex; flex-direction: column; gap: 16px; margin-top: 8px; }
+    .dsl-features li {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 0.9rem;
+      color: var(--fg-secondary);
+    }
+    .dsl-check {
+      flex-shrink: 0;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: var(--green-soft);
+      color: var(--green);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    @media (max-width: 768px) {
+      .dsl-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ---- USE CASES ---- */
+    .usecases { border-top: 1px solid var(--border-subtle); }
+    .usecases-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-top: 48px;
+    }
+    .usecase {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 20px;
+      transition: border-color 0.2s;
+    }
+    .usecase:hover { border-color: var(--fg-muted); }
+    .usecase-label {
+      font-size: 0.7rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--fg-muted);
+      margin-bottom: 10px;
+      font-family: var(--font-mono);
+    }
+    .usecase h3 { font-size: 0.95rem; font-weight: 600; margin-bottom: 8px; }
+    .usecase p { font-size: 0.82rem; color: var(--fg-muted); line-height: 1.55; }
+
+    @media (max-width: 900px) { .usecases-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 540px) { .usecases-grid { grid-template-columns: 1fr; } }
+
+    /* ---- CTA ---- */
+    .cta-section {
+      padding: 100px 0;
+      text-align: center;
+      border-top: 1px solid var(--border-subtle);
+    }
+    .cta-section h2 {
+      font-size: clamp(1.5rem, 3.5vw, 2.25rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 16px;
+    }
+    .cta-section p {
+      font-size: 1.05rem;
+      color: var(--fg-secondary);
+      max-width: 500px;
+      margin: 0 auto 32px;
+    }
+
+    /* ---- FOOTER ---- */
+    footer {
+      border-top: 1px solid var(--border-subtle);
+      padding: 32px 0;
+    }
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .footer-left {
+      font-size: 0.82rem;
+      color: var(--fg-muted);
+    }
+    .footer-links {
+      display: flex;
+      gap: 20px;
+    }
+    .footer-links a {
+      font-size: 0.82rem;
+      color: var(--fg-muted);
+    }
+    .footer-links a:hover { color: var(--fg); }
+
+    /* ---- ANIMATIONS ---- */
+    .fade-in {
+      opacity: 0;
+      transform: translateY(20px);
+      transition: opacity 0.5s ease, transform 0.5s ease;
+    }
+    .fade-in.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav>
+  <div class="container nav-inner">
+    <a href="#" class="nav-logo">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+        <rect width="24" height="24" rx="6" fill="var(--accent)"/>
+        <path d="M7 12.5L10.5 16L17 8" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      AgentGuard
+    </a>
+    <div class="nav-links">
+      <a href="#architecture">Architecture</a>
+      <a href="#features">Features</a>
+      <a href="#policy">Policy DSL</a>
+      <a href="https://github.com/SHADOWRIGS/CYberEagle/tree/main/agentguard" class="nav-cta">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <div class="container">
+    <div class="hero-badge">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="3" fill="var(--green)"/><circle cx="7" cy="7" r="6" stroke="var(--green)" stroke-width="1.5" opacity="0.4"/></svg>
+      Open Source &middot; MIT Licensed
+    </div>
+    <h1>Every AI Decision. Governed. Proven. Auditable.</h1>
+    <p>AgentGuard sits between AI agents and real-world actions in regulated environments&mdash;ensuring every decision is policy-verified, cryptographically signed, and replay-provable for auditors.</p>
+    <div class="hero-actions">
+      <a href="https://github.com/SHADOWRIGS/CYberEagle/tree/main/agentguard" class="btn btn-primary">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+        View Documentation
+      </a>
+      <a href="https://github.com/SHADOWRIGS/CYberEagle" class="btn btn-outline">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- Problem -->
+<section class="problem" id="problem">
+  <div class="container">
+    <div class="section-label">The Problem</div>
+    <h2 class="section-title">AI agents act. Regulators ask for proof.</h2>
+    <p class="section-desc">Banks and fintechs are deploying AI agents that revoke tokens, authorize payments, and export data. But every action needs an auditable decision trail that a regulator can reproduce.</p>
+
+    <div class="problem-grid fade-in">
+      <ul class="problem-list">
+        <li>
+          <div class="problem-icon icon-red">&#10007;</div>
+          <div>
+            <strong style="color:var(--fg)">Block AI entirely</strong><br>
+            Lose the competitive advantage. Manual processes can't scale to thousands of real-time decisions.
+          </div>
+        </li>
+        <li>
+          <div class="problem-icon icon-amber">&#8776;</div>
+          <div>
+            <strong style="color:var(--fg)">Add another LLM layer</strong><br>
+            Stacking an unpredictable model on top of another doesn't satisfy auditors. You can't replay a "maybe."
+          </div>
+        </li>
+        <li>
+          <div class="problem-icon icon-green">&#10003;</div>
+          <div>
+            <strong style="color:var(--fg)">AgentGuard: LLM proposes, code decides</strong><br>
+            Deterministic policy engine. Same inputs always produce the same verdict. Every decision is signed and replay-provable.
+          </div>
+        </li>
+      </ul>
+
+      <div class="solution-box">
+        <h3>The Architecture in One Line</h3>
+        <p style="color:var(--fg-secondary); font-size:0.9rem; margin-bottom: 16px;">Three layers, strict separation. The LLM never touches the decision.</p>
+        <div class="solution-flow">
+          <span class="flow-step">LLM Debate</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-step highlight">Governor</span>
+          <span class="flow-arrow">→</span>
+          <span class="flow-step">Execution</span>
+        </div>
+        <p style="color:var(--fg-muted); font-size:0.78rem; margin-top:14px; text-align:center;">Proposes &nbsp;&nbsp;&nbsp;&nbsp; Decides &nbsp;&nbsp;&nbsp;&nbsp; Executes</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Architecture -->
+<section class="arch" id="architecture">
+  <div class="container">
+    <div class="section-label">Architecture</div>
+    <h2 class="section-title">Six stages. Full audit trail.</h2>
+    <p class="section-desc">Every case flows through the same deterministic pipeline. Every stage writes to the Evidence Vault before proceeding.</p>
+
+    <div class="arch-pipeline fade-in">
+      <div class="arch-stage">
+        <div class="arch-stage-icon" style="background:var(--accent-soft);color:var(--accent)">&#9993;</div>
+        <h4>Request</h4>
+        <p>Agent submits an intent with contextual data</p>
+      </div>
+      <div class="arch-stage">
+        <div class="arch-stage-icon" style="background:rgba(6,182,212,0.10);color:var(--cyan)">&#128269;</div>
+        <h4>Evidence</h4>
+        <p>SIEM, IAM, GeoIP collectors freeze facts with PII redaction</p>
+      </div>
+      <div class="arch-stage">
+        <div class="arch-stage-icon" style="background:rgba(168,85,247,0.10);color:var(--purple)">&#9878;</div>
+        <h4>Debate</h4>
+        <p>Three LLM roles argue in parallel against the same evidence snapshot</p>
+      </div>
+      <div class="arch-stage">
+        <div class="arch-stage-icon" style="background:var(--green-soft);color:var(--green)">&#9989;</div>
+        <h4>Governor</h4>
+        <p>Deterministic YAML rules. No LLM. Signs verdict with Ed25519</p>
+      </div>
+      <div class="arch-stage">
+        <div class="arch-stage-icon" style="background:rgba(245,158,11,0.10);color:var(--amber)">&#9881;</div>
+        <h4>Execution</h4>
+        <p>Allow-listed adapters. Idempotent. Dry-run by default</p>
+      </div>
+      <div class="arch-stage">
+        <div class="arch-stage-icon" style="background:rgba(239,68,68,0.10);color:var(--red)">&#128274;</div>
+        <h4>Vault</h4>
+        <p>Append-only hash chain. Tamper-evident. Replay-provable</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Features -->
+<section class="features" id="features">
+  <div class="container">
+    <div class="section-label">Features</div>
+    <h2 class="section-title">Built for regulated environments</h2>
+    <p class="section-desc">Every feature exists to satisfy a compliance requirement or harden the decision pipeline.</p>
+
+    <div class="features-grid fade-in">
+      <div class="feature-card">
+        <div class="feature-icon" style="background:var(--green-soft);color:var(--green)">&#9878;</div>
+        <h3>Deterministic Governor</h3>
+        <p>YAML policy DSL with a safe recursive-descent evaluator. No eval(), no LLM, no randomness in the decision path.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:var(--accent-soft);color:var(--accent)">&#128273;</div>
+        <h3>Ed25519 Signed Decisions</h3>
+        <p>Every verdict is cryptographically signed. Execution layer verifies the signature before acting.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(168,85,247,0.10);color:var(--purple)">&#8635;</div>
+        <h3>Replay-Provable Audit</h3>
+        <p>Feed the same inputs to the Governor and get the same verdict. Proof by construction, not by assertion.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(245,158,11,0.10);color:var(--amber)">&#128172;</div>
+        <h3>Multi-Role LLM Debate</h3>
+        <p>Analyst, Adversary, and Compliance roles argue in parallel. They never see each other's output. Sanitized against prompt injection.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(6,182,212,0.10);color:var(--cyan)">&#128275;</div>
+        <h3>PII Redaction</h3>
+        <p>Emails, phones, and credit cards are detected via regex and replaced with SHA-256 hashes before evidence enters the debate.</p>
+      </div>
+      <div class="feature-card">
+        <div class="feature-icon" style="background:rgba(239,68,68,0.10);color:var(--red)">&#9654;</div>
+        <h3>Dry-Run by Default</h3>
+        <p>Every execution is simulated until you explicitly opt in. Safe pilot deployments in production without risk.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Policy DSL -->
+<section class="dsl" id="policy">
+  <div class="container">
+    <div class="section-label">Policy DSL</div>
+    <h2 class="section-title">Governance as code</h2>
+    <p class="section-desc">Version-controlled YAML policies. Each rule is a deterministic expression evaluated by a safe recursive-descent parser.</p>
+
+    <div class="dsl-grid fade-in">
+      <div class="code-block">
+        <div class="code-header">
+          <span class="code-dot" style="background:#EF4444"></span>
+          <span class="code-dot" style="background:#F59E0B"></span>
+          <span class="code-dot" style="background:#22C55E"></span>
+          POL-IAM-007.yaml
+        </div>
+        <div class="code-body"><pre><span class="kw">policy:</span> <span class="str">POL-IAM-007</span>
+<span class="kw">version:</span> <span class="num">3</span>
+<span class="kw">scope:</span> <span class="str">iam.revoke_token</span>
+<span class="kw">required_evidence:</span>
+  - <span class="str">auth_log</span>
+  - <span class="str">geoip</span>
+  - <span class="str">account_profile</span>
+
+<span class="kw">deny_if:</span>
+  - <span class="kw">id:</span> <span class="str">D1</span>
+    <span class="kw">when:</span> <span class="str">'account.tier == "privileged"
+          and not evidence.<span class="fn">has</span>("manager_ack")'</span>
+
+<span class="kw">allow_if:</span>
+  - <span class="kw">id:</span> <span class="str">A1</span>
+    <span class="kw">when:</span> <span class="str">'geoip.countries_10min >= <span class="num">3</span>
+          and auth_log.failed_attempts >= <span class="num">5</span>'</span>
+
+<span class="kw">escalate_to:</span> <span class="str">role:soc_lead</span></pre>
+        </div>
+      </div>
+
+      <div>
+        <h3 style="font-size:1.1rem; margin-bottom:20px;">Safe by design</h3>
+        <ul class="dsl-features">
+          <li>
+            <span class="dsl-check">&#10003;</span>
+            <div><strong style="color:var(--fg)">No eval() anywhere.</strong> A recursive-descent parser tokenizes and evaluates expressions. No code execution, no injection surface.</div>
+          </li>
+          <li>
+            <span class="dsl-check">&#10003;</span>
+            <div><strong style="color:var(--fg)">Versioned policies.</strong> Every policy has an ID and version. The Governor records which version it evaluated against.</div>
+          </li>
+          <li>
+            <span class="dsl-check">&#10003;</span>
+            <div><strong style="color:var(--fg)">Deny beats allow.</strong> deny_if rules are always evaluated first. A deny can never be overridden by an allow.</div>
+          </li>
+          <li>
+            <span class="dsl-check">&#10003;</span>
+            <div><strong style="color:var(--fg)">Required evidence.</strong> Missing evidence types automatically produce REQUIRE_MORE_EVIDENCE &mdash; no silent fallthrough.</div>
+          </li>
+          <li>
+            <span class="dsl-check">&#10003;</span>
+            <div><strong style="color:var(--fg)">Four verdicts.</strong> ALLOW, DENY, ESCALATE, REQUIRE_MORE_EVIDENCE. No ambiguity in the output.</div>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Use Cases -->
+<section class="usecases" id="usecases">
+  <div class="container">
+    <div class="section-label">Use Cases</div>
+    <h2 class="section-title">Policies ship with the product</h2>
+    <p class="section-desc">AgentGuard ships with five policy templates covering common regulated actions. Write your own in minutes.</p>
+
+    <div class="usecases-grid fade-in">
+      <div class="usecase">
+        <div class="usecase-label">POL-IAM-007</div>
+        <h3>Token Revocation</h3>
+        <p>Revoke compromised tokens based on GeoIP anomalies, failed login attempts, and account tier. Require manager approval for privileged accounts.</p>
+      </div>
+      <div class="usecase">
+        <div class="usecase-label">POL-PAY-001</div>
+        <h3>Payment Authorization</h3>
+        <p>Authorize or block payments based on fraud scores, transaction amounts, and manager approvals. Critical fraud triggers instant deny.</p>
+      </div>
+      <div class="usecase">
+        <div class="usecase-label">POL-DATA-001</div>
+        <h3>Data Export Approval</h3>
+        <p>Control data exports by classification level. Restricted data requires DPO sign-off. Large exports need admin privileges.</p>
+      </div>
+      <div class="usecase">
+        <div class="usecase-label">POL-API-001</div>
+        <h3>API Rate Limit Override</h3>
+        <p>Manage rate limit escalations by account tier and SLA triggers. Free tier is always denied. Enterprise gets automatic relief.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CTA -->
+<section class="cta-section">
+  <div class="container">
+    <h2>Start governing your AI agents today</h2>
+    <p>AgentGuard is open source, MIT licensed, and ready to deploy. 60 tests. Dry-run by default. Zero risk to start.</p>
+    <div class="hero-actions">
+      <a href="https://github.com/SHADOWRIGS/CYberEagle/tree/main/agentguard" class="btn btn-primary">
+        Get Started
+      </a>
+      <a href="https://github.com/SHADOWRIGS/CYberEagle" class="btn btn-outline">
+        Star on GitHub
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer>
+  <div class="container footer-inner">
+    <div class="footer-left">
+      &copy; 2026 ShadowRigs &middot; MIT License
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/SHADOWRIGS/CYberEagle">GitHub</a>
+      <a href="https://github.com/SHADOWRIGS/CYberEagle/tree/main/agentguard">Documentation</a>
+      <a href="https://github.com/SHADOWRIGS/CYberEagle/issues">Issues</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible');
+      }
+    });
+  }, { threshold: 0.15 });
+
+  document.querySelectorAll('.fade-in').forEach(el => observer.observe(el));
+</script>
+
+</body>
+</html>

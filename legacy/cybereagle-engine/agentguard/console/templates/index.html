@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Cases</h2>
+{% if cases %}
+<table>
+    <thead>
+        <tr>
+            <th>Case ID</th>
+            <th>Verdict</th>
+            <th>Events</th>
+            <th>Created</th>
+            <th>Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for c in cases %}
+        <tr>
+            <td><a href="/cases/{{ c.case_id }}">{{ c.case_id }}</a></td>
+            <td><span class="verdict verdict-{{ c.verdict }}">{{ c.verdict or '—' }}</span></td>
+            <td>{{ c.events }}</td>
+            <td>{{ c.created_at[:19] }}</td>
+            <td>
+                <a href="/cases/{{ c.case_id }}" class="btn btn-outline">View</a>
+                <a href="/cases/{{ c.case_id }}/replay" class="btn btn-outline">Replay</a>
+                <a href="/cases/{{ c.case_id }}/export?format=json" class="btn btn-outline">Export</a>
+            </td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p style="color: var(--text-dim);">No cases yet. Send a POST to /cases to create one.</p>
+{% endif %}
+{% endblock %}

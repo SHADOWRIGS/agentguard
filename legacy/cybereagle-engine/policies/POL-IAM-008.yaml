@@ -1,0 +1,29 @@
+policy: POL-IAM-008
+version: 1
+scope: iam.block_account
+required_evidence:
+  - auth_log
+  - geoip
+  - account_profile
+
+deny_if:
+  - id: D1
+    when: 'account.tier == "privileged"'
+
+allow_if:
+  - id: A1
+    when: 'auth_log.failed_attempts >= 10 and geoip.countries_10min >= 2'
+  - id: A2
+    when: 'siem.alert_severity == "critical"'
+
+escalate_to: role:soc_lead
+
+action_template:
+  tools:
+    - block_account
+  steps:
+    - tool: block_account
+      args_from:
+        user_id: input.user_id
+        duration_hours: 24
+        reason: "Automated block per {matched_rule}"
