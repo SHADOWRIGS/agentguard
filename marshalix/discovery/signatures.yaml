@@ -87,3 +87,13 @@ broad_scope_pattern: '(write|manage|full_?access|fullcontrol|\.send\b|\.all$)'
 aws_bedrock_events:
   api: [InvokeModel, InvokeModelWithResponseStream, InvokeModelWithBidirectionalStream, StartAsyncInvoke, Converse, ConverseStream, RetrieveAndGenerate]
   agent_runtime: [InvokeAgent, InvokeInlineAgent, InvokeFlow, InvokeAgentRuntime]
+
+# Endpoint exports (EDR, osquery). Program names without folder and ".exe", lower case.
+endpoint:
+  # Programs that run a script named on the command line; "python3.12" counts as "python".
+  interpreters: [python, python3, pythonw, py, node, nodejs, deno, bun, uv, uvx, ts-node, tsx]
+  browsers: [chrome, msedge, firefox, safari, brave, opera, chromium, iexplore, arc]
+  # Accounts that many unrelated programs share: joining findings on them would merge agents.
+  shared_accounts: [root, system, "nt authority\\system", local service, network service,
+                    "nt authority\\local service", "nt authority\\network service", nobody,
+                    www-data, administrator, daemon, admin, ubuntu, ec2-user]
