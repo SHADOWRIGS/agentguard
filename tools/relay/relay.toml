@@ -1,0 +1,53 @@
+# Эстафета моделей Marshalix. Ключи здесь НЕ хранятся: только имена переменных окружения.
+
+# Порядок передачи: кто начинает и кто следующий.
+order = ["grok", "deepseek", "gemini"]
+
+[thresholds]
+brief = 0.90      # на 90% бюджета текущая модель пишет бриф в HANDOFF.md
+handover = 0.95   # на 95% работа передаётся следующей модели
+
+[handoff]
+# Как часто обновлять HANDOFF.md, кроме порога 90%:
+#   "milestone" — только когда модель отмечает законченный кусок работы (по умолчанию);
+#   "every_n"   — ещё и каждые every_n шагов с записью файлов.
+mode = "milestone"
+every_n = 5
+# Строк в разделе «Сделано», которые хранятся в HANDOFF.md (старые уходят в историю git).
+keep_done = 40
+
+[limits]
+max_steps = 60            # предел шагов за один запуск, чтобы не тратить без конца
+max_file_bytes = 200000   # файл больше — шаг отклоняется
+max_read_bytes = 60000    # сколько знаков одного файла отдаётся модели на чтение
+history_messages = 16     # сколько последних сообщений держать в разговоре с моделью
+
+[safety]
+# Сюда модели писать не могут. Префиксы путей от корня репозитория.
+protected = [
+  ".git/", ".github/", ".env", "HANDOFF.md", "AGENTS.md", "CLAUDE.md", "GEMINI.md",
+  "tools/relay/", "demos/", "docker-compose.yaml", "Dockerfile",
+]
+
+# Бюджет каждой модели — в токенах (prompt + completion), задаёт пользователь.
+# Можно переопределить флагом: --budget grok=3000000
+[models.grok]
+env = "XAI_API_KEY"
+url = "https://api.x.ai/v1/chat/completions"
+model = "grok-4"
+budget_tokens = 2000000
+json_mode = true
+
+[models.deepseek]
+env = "DEEPSEEK_API_KEY"
+url = "https://api.deepseek.com/chat/completions"
+model = "deepseek-chat"
+budget_tokens = 2000000
+json_mode = true
+
+[models.gemini]
+env = "GEMINI_API_KEY"
+url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+model = "gemini-2.5-pro"
+budget_tokens = 2000000
+json_mode = false
