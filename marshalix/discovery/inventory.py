@@ -17,6 +17,7 @@ from statistics import mean, pstdev
 import yaml
 from pydantic import BaseModel, Field
 
+from marshalix.discovery.agents import identity_key, join_findings
 from marshalix.discovery.code_scan import scan_code
 from marshalix.discovery.models import (
     Category,
@@ -24,8 +25,10 @@ from marshalix.discovery.models import (
     Inventory,
     RegistryStatus,
     SourceCoverage,
+    Trait,
 )
 from marshalix.discovery.proxy_logs import read_events
+from marshalix.discovery.saas_audit import scan_saas_audit
 from marshalix.discovery.signatures import Signatures, default_signatures
 
 LIKELY = 0.7
@@ -102,8 +105,9 @@ def _classify(identity: str, client: str, g: _Group) -> Finding:
         category = Category.LIKELY_AGENT if score >= LIKELY else Category.POSSIBLE_AGENT
     return Finding(
         source="proxy_log", identity=identity, category=category, confidence=score,
-        reasons=reasons, providers=sorted(g.providers), client_class=client,
-        events=g.events, first_seen=g.first, last_seen=g.last,
+        reasons=reasons, traits=[Trait.AGENT_RUNTIME] if "agent_runtime" in g.kinds else [],
+        providers=sorted(g.providers), client_class=client, events=g.events,
+        first_seen=g.first, last_seen=g.last,
     )
 
 
@@ -155,11 +159,11 @@ def _reconcile(inv: Inventory, registry: list[RegisteredAgent]) -> None:
     known: dict[str, RegisteredAgent] = {}
     for agent in registry:
         for identity in agent.identities:
-            if known.setdefault(identity, agent) is not agent:
+            if known.setdefault(identity_key(identity), agent) is not agent:
                 raise ValueError(f"registry: identity {identity!r} belongs to two agents")
     seen: set[str] = set()
     for f in inv.findings:
-        agent = known.get(f.identity)
+        agent = known.get(identity_key(f.identity))
         if agent:
             seen.add(agent.name)
             f.registry_status = RegistryStatus.REGISTERED
@@ -175,9 +179,14 @@ def build_inventory(
     registry: list[RegisteredAgent] | None = None,
     pseudonym_key: bytes | None = None,
     signatures: Signatures | None = None,
+    saas_audits: list[Path] | None = None,
 ) -> Inventory:
     sigs = signatures or default_signatures()
     findings, coverage = _scan_logs(proxy_logs or [], sigs)
+    for path in saas_audits or []:
+        found, cov = scan_saas_audit(path, sigs)
+        findings += found
+        coverage.append(cov)
     for root in code_dirs or []:
         found, cov = scan_code(root, sigs)
         findings += found
@@ -189,8 +198,9 @@ def build_inventory(
         # After matching, so the registry still works on real identities.
         inv.pseudonymized = True
         for f in inv.findings:
-            if f.source == "proxy_log":
-                digest = hmac.new(pseudonym_key, f.identity.encode(), hashlib.sha256).hexdigest()
+            if f.source != "code" and f.client_class != "saas_app":
+                digest = hmac.new(pseudonym_key, identity_key(f.identity).encode(), hashlib.sha256).hexdigest()
                 f.identity = "id-" + digest[:12]
     inv.findings.sort(key=lambda f: (-f.confidence, f.source, f.identity, f.client_class))
+    inv.agents = join_findings(inv.findings)
     return inv

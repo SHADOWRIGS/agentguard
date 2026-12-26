@@ -15,20 +15,22 @@ from marshalix.discovery.report import to_markdown
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="marshalix.discovery", description="Inventory AI agents from exported files.")
     p.add_argument("--proxy-log", type=Path, action="append", default=[], help="JSONL, CSV or Squid log; repeatable")
+    p.add_argument("--saas-audit", type=Path, action="append", default=[],
+                   help="Entra ID, Okta or CloudTrail JSON export, or a folder of them; repeatable")
     p.add_argument("--code", type=Path, action="append", default=[], help="exported source folder; repeatable")
     p.add_argument("--registry", type=Path, help="YAML list of agents you already know")
     p.add_argument("--pseudonymize", action="store_true",
                    help="replace accounts and IPs; set MARSHALIX_DISCOVERY_KEY to compare runs")
     p.add_argument("--json", type=Path, help="also write the full inventory here")
     args = p.parse_args(argv)
-    if not args.proxy_log and not args.code:
-        p.error("give at least one --proxy-log or --code")
+    if not (args.proxy_log or args.saas_audit or args.code):
+        p.error("give at least one --proxy-log, --saas-audit or --code")
     key = None
     if args.pseudonymize:
         key = os.environ.get("MARSHALIX_DISCOVERY_KEY", "").encode() or secrets.token_bytes(32)
     try:
         registry = load_registry(args.registry) if args.registry else None
-        inv = build_inventory(args.proxy_log, args.code, registry, key)
+        inv = build_inventory(args.proxy_log, args.code, registry, key, saas_audits=args.saas_audit)
         if args.json:
             args.json.write_text(inv.model_dump_json(indent=2), encoding="utf-8")
     except (OSError, ValueError) as exc:

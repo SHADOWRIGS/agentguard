@@ -12,7 +12,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from marshalix.discovery.models import Category, Finding, SourceCoverage
+from marshalix.discovery.models import Category, Finding, SourceCoverage, Trait
 from marshalix.discovery.signatures import Signatures, normalize_package
 
 MAX_FILE = 1024 * 1024
@@ -106,6 +106,7 @@ class _Project:
             category=Category.LIKELY_AGENT if frameworks or self.configs else Category.POSSIBLE_AGENT,
             confidence=0.8 if frameworks else 0.7 if self.configs else 0.4,
             reasons=reasons,
+            traits=[Trait.AGENT_FRAMEWORK] if frameworks else [],
         )
 
 

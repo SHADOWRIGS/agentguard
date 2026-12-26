@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from collections import Counter
 
-from marshalix.discovery.models import Category, Inventory, RegistryStatus
+from marshalix.discovery.agents import identity_key
+from marshalix.discovery.models import Category, Inventory, Priority, RegistryStatus
 from marshalix.models import (
     EvidenceBundle,
     Fact,
@@ -17,8 +18,9 @@ from marshalix.vault.store import VaultStore
 
 BLIND_SPOTS = (
     "Agents whose traffic does not pass the exported logs, and code that was not exported, are invisible here.",
+    "An agent with different names in different exports is shown twice until the registry lists both names.",
     "Encrypted traffic shows the destination, not what the agent did.",
-    "The score orders findings for review. It is not a probability, and every finding needs a person to confirm it.",
+    "Score and priority order the review. They are not probabilities, and every agent needs a person to confirm it.",
 )
 
 
@@ -27,12 +29,16 @@ def inventory_hash(inv: Inventory) -> str:
 
 
 def summary(inv: Inventory) -> dict[str, int]:
-    kinds = Counter(f.category for f in inv.findings)
-    unregistered = sum(
-        f.registry_status == RegistryStatus.UNREGISTERED and f.category != Category.HUMAN_CHAT
-        for f in inv.findings
-    )
-    return {**{c.value: kinds[c] for c in Category}, "unregistered": unregistered}
+    """Counts agents and people, not findings: one agent seen in three exports is one agent."""
+    kinds = Counter(a.category for a in inv.agents)
+    people = {identity_key(f.identity) for f in inv.findings if f.category == Category.HUMAN_CHAT}
+    return {
+        "likely_agent": kinds[Category.LIKELY_AGENT],
+        "possible_agent": kinds[Category.POSSIBLE_AGENT],
+        "human_chat": len(people),
+        "unregistered": sum(a.registry_status == RegistryStatus.UNREGISTERED for a in inv.agents),
+        "high_priority": sum(a.priority == Priority.HIGH for a in inv.agents),
+    }
 
 
 def _cell(value: object) -> str:
@@ -49,15 +55,17 @@ def to_markdown(inv: Inventory) -> str:
         (f"Likely agents: {s['likely_agent']}. Possible agents: {s['possible_agent']}. "
          f"People using chat sites: {s['human_chat']}."),
     ]
-    if any(f.registry_status != RegistryStatus.NO_REGISTRY for f in inv.findings):
+    if any(a.registry_status != RegistryStatus.NO_REGISTRY for a in inv.agents):
         lines.append(f"Not in the registry: {s['unregistered']}.")
-    lines += ["", "| Identity | Category | Score | Registry | Owner | Events | Why |", "|---|---|---|---|---|---|---|"]
-    for f in inv.findings:
-        if f.category == Category.HUMAN_CHAT:
-            continue  # counted above: a report about agents should not list employees by name
-        why = "; ".join(f.reasons) + (f" ({', '.join(f.providers)})" if f.providers else "")
-        cells = (f.identity, f.category.value, f"{f.confidence:.2f}", f.registered_name or f.registry_status.value,
-                 f.owner or "unknown", f.events or "", why)
+    lines += ["", "| Agent | Priority | Category | Score | Registry | Owner | Seen in | Why |", "|---|---|---|---|---|---|---|---|"]
+    for a in inv.agents:
+        # People are counted above only: a report about agents should not list employees by name.
+        others = [i for i in a.identities if i != a.name]
+        name = a.name + (f" ({', '.join(others)})" if others else "")
+        priority = a.priority.value + (f": {'; '.join(a.priority_reasons)}" if a.priority_reasons else "")
+        why = "; ".join(a.reasons) + (f" ({', '.join(a.providers)})" if a.providers else "")
+        cells = (name, priority, a.category.value, f"{a.confidence:.2f}", a.registry_status.value,
+                 a.owner or "unknown", ", ".join(a.sources), why)
         lines.append("| " + " | ".join(_cell(c) for c in cells) + " |")
     if inv.registered_not_seen:
         lines += ["", "Registered but not seen: " + ", ".join(map(_cell, inv.registered_not_seen)) + "."]

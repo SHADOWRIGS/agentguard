@@ -40,6 +40,10 @@ class Signatures:
             eco: {normalize_package(n): kind for kind, names in kinds.items() for n in names}
             for eco, kinds in data["packages"].items()
         }
+        self._saas_apps = [(_words(names), provider) for provider, names in data["saas_ai_apps"].items()]
+        self._saas_platforms = _words(data["saas_agent_platforms"])
+        self._broad_scope = re.compile(data["broad_scope_pattern"], re.IGNORECASE)
+        self._aws_events = {name: kind for kind, names in data["aws_bedrock_events"].items() for name in names}
         self._import_aliases = data.get("import_aliases", {})
 
     def target(self, host: str, port: int | None, path: str) -> Target | None:
@@ -61,6 +65,20 @@ class Signatures:
     def package_kind(self, ecosystem: str, name: str) -> str | None:
         return self._packages[ecosystem].get(normalize_package(name))
 
+    def saas_provider(self, app: str) -> str:
+        """AI vendor behind an app's display name, or an empty string."""
+        return next((provider for rx, provider in self._saas_apps if rx.search(app)), "")
+
+    def is_agent_platform(self, app: str) -> bool:
+        return bool(self._saas_platforms.search(app))
+
+    def is_broad_scope(self, scope: str) -> bool:
+        return bool(self._broad_scope.search(scope))
+
+    def aws_event(self, source: str, name: str) -> str | None:
+        """``api`` or ``agent_runtime`` for calls that use Bedrock; None for managing it."""
+        return self._aws_events.get(name) if source.startswith("bedrock") else None
+
     def imported_package(self, ecosystem: str, module: str) -> str:
         """Package behind an import: ``llama_index.core`` -> ``llama-index``, ``openai/helpers`` -> ``openai``."""
         if ecosystem == "node":
@@ -68,6 +86,10 @@ class Signatures:
         aliases = self._import_aliases.get(ecosystem, {})
         parts = module.split(".")
         return aliases.get(".".join(parts[:2])) or aliases.get(parts[0]) or normalize_package(parts[0])
+
+
+def _words(names: list[str]) -> re.Pattern[str]:
+    return re.compile(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b", re.IGNORECASE)
 
 
 def normalize_package(name: str) -> str:
