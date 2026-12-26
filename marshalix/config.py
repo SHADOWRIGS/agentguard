@@ -8,11 +8,22 @@ from dataclasses import dataclass, field
 # The built-in signing key. Safe for dry-run/dev only; live mode refuses it.
 DEFAULT_SIGNING_KEY = "marshalix-dev-key"
 
+# Built-in Ed25519 private seed (32-byte hex). Safe for dry-run/dev only; live
+# mode refuses it exactly like DEFAULT_SIGNING_KEY. Generate a real one with:
+#   python -c "import os;print(os.urandom(32).hex())"  (store in env / KMS)
+DEFAULT_ED25519_SEED = "00" * 32
+
 
 @dataclass
 class Settings:
     dry_run: bool = True
     signing_key: str = DEFAULT_SIGNING_KEY
+    # Decision-signing algorithm: "ed25519" (asymmetric, production) or "hmac"
+    # (symmetric, legacy / dev). hmac keeps the historical default behaviour.
+    signing_algo: str = "hmac"
+    # Ed25519 private seed (32-byte hex). SERVER-ONLY — never exported. The
+    # public half is published on each decision / export for offline audit.
+    ed25519_private_key: str = DEFAULT_ED25519_SEED
     policies_dir: str = "policies"
     log_level: str = "INFO"
     role_conflict_threshold: float = 0.5
@@ -132,6 +143,10 @@ def load_settings() -> Settings:
     return Settings(
         dry_run=os.environ.get("MARSHALIX_DRY_RUN", "true").lower() in ("true", "1", "yes"),
         signing_key=os.environ.get("MARSHALIX_SIGNING_KEY", "marshalix-dev-key"),
+        signing_algo=os.environ.get("MARSHALIX_SIGNING_ALGO", "hmac").lower(),
+        ed25519_private_key=os.environ.get(
+            "MARSHALIX_ED25519_PRIVATE_KEY", DEFAULT_ED25519_SEED
+        ),
         policies_dir=os.environ.get("MARSHALIX_POLICIES_DIR", "policies"),
         log_level=os.environ.get("MARSHALIX_LOG_LEVEL", "INFO"),
         role_conflict_threshold=float(
@@ -178,9 +193,30 @@ def assert_live_mode_secure(settings: Settings) -> None:
     if settings.dry_run:
         return
     problems: list[str] = []
+    if settings.signing_algo == "ed25519":
+        if settings.ed25519_private_key == DEFAULT_ED25519_SEED:
+            problems.append(
+                "MARSHALIX_ED25519_PRIVATE_KEY is the built-in dev seed — set a "
+                "real 32-byte hex private seed (python -c \"import os;"
+                "print(os.urandom(32).hex())\")"
+            )
+        else:
+            try:
+                if len(bytes.fromhex(settings.ed25519_private_key)) != 32:
+                    raise ValueError
+            except ValueError:
+                problems.append(
+                    "MARSHALIX_ED25519_PRIVATE_KEY must be 32 bytes of hex"
+                )
+    # The symmetric signing key is ALWAYS in use — regardless of the decision
+    # signing algorithm it signs human-approval reviewer signatures and
+    # kill-switch records (approvals._reviewer_signature). So the built-in dev
+    # key must be rejected in live mode even when signing_algo == "ed25519";
+    # otherwise those HMACs are forgeable with a publicly-known key.
     if settings.signing_key == DEFAULT_SIGNING_KEY:
         problems.append(
-            "MARSHALIX_SIGNING_KEY is the built-in dev key — set a real secret"
+            "MARSHALIX_SIGNING_KEY is the built-in dev key — set a real secret "
+            "(it signs human-approval and kill-switch records even under ed25519)"
         )
     if not settings.api_keys:
         problems.append(

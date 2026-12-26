@@ -330,9 +330,15 @@ async def resolve(
         matched_rule="human_override",
         allowed_tools=[s.tool for s in plan.steps],
         action_plan=plan,
+        # Bind the signed decision to the exact frozen evidence it was approved
+        # against (same binding as the automated path), so a post-approval
+        # decision cannot be replayed onto other evidence.
+        evidence_bundle_hash=bundle.bundle_hash,
     )
     from marshalix.config import get_settings
     decision.expires_at = _utcnow() + timedelta(seconds=get_settings().decision_ttl_seconds)
+    # Bind the exact policy content hash into the signature (policy is non-None here).
+    decision.policy_sha256 = policy.sha256()
     sign_decision(decision, executor.signing_key)
     vault.append(VaultEventType.DECISION, case_id, {
         "decision_id": decision.decision_id,
@@ -343,7 +349,10 @@ async def resolve(
         "allowed_tools": decision.allowed_tools,
         "action_plan": decision.action_plan.model_dump(mode="json"),
         "signature": decision.signature,
+        "sig_algo": decision.sig_algo,
+        "public_key": decision.public_key,
         "evidence_bundle_hash": decision.evidence_bundle_hash,
+        "policy_sha256": decision.policy_sha256,
         "expires_at": decision.expires_at.isoformat() if decision.expires_at else None,
         "approved_by": reviewer,
     })

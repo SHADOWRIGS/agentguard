@@ -63,9 +63,22 @@ def get_executor() -> ExecutionEngine:
         # H1 / audit F-02: fail-closed on insecure live config, and sign/verify
         # with the SAME configured key (the gateway signs with this key too).
         assert_live_mode_secure(settings)
+        signing_key: object
+        if settings.signing_algo == "ed25519":
+            # Private key held server-side only; the gateway signs and the
+            # executor verifies (public half derived) in this same process.
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+                Ed25519PrivateKey,
+            )
+
+            signing_key = Ed25519PrivateKey.from_private_bytes(
+                bytes.fromhex(settings.ed25519_private_key)
+            )
+        else:
+            signing_key = settings.signing_key.encode()
         _executor = ExecutionEngine(
             dry_run=settings.dry_run,
-            signing_key=settings.signing_key.encode(),
+            signing_key=signing_key,
         )
     return _executor
 
