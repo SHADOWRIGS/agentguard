@@ -1,5 +1,7 @@
 # Marshalix
 
+> **Начинай с [`docs/MASTER_PLAN.md`](docs/MASTER_PLAN.md)**: решения владельца, статусы задач, конкуренты, что дальше.
+
 **Runtime governance for AI agents. Prove every decision.**
 
 Guardrails tell you what a model *said*. Marshalix proves what an agent was
