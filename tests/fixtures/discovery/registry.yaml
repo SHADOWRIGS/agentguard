@@ -1,0 +1,7 @@
+agents:
+  - name: Claims assistant
+    owner: claims-team
+    identities: [svc-claims, code/claims-bot]
+  - name: Retired bot
+    owner: ops
+    identities: [svc-retired]
