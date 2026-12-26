@@ -36,6 +36,7 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 
 - Тесты продукта: `pip install -e ".[dev]" && python3 -m pytest -q`
 - Тесты эстафеты (без зависимостей): `python3 -m pytest -q tools/relay/tests`
+- Атаки стенда, как в CI (порог 0 обходов): `python3 tools/ci/stand_attacks.py --suite quick` (ночью в CI — `--suite full`)
 - Эстафета: `python3 tools/relay/relay.py` (ключи спросит скрытым вводом), расход: `python3 tools/relay/relay.py --status`
 
 ## Открытые PR
