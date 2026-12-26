@@ -19,6 +19,7 @@ from marshalix.discovery.card import to_markdown as cards_markdown
 from marshalix.discovery.inventory import build_inventory, load_registry
 from marshalix.discovery.report import _cell as cell
 from marshalix.discovery.report import to_markdown
+from marshalix.discovery.signatures import load_signatures
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,6 +31,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="EDR or osquery export of process connections, JSONL or CSV; repeatable")
     p.add_argument("--code", type=Path, action="append", default=[], help="exported source folder; repeatable")
     p.add_argument("--registry", type=Path, help="YAML list of agents you already know")
+    p.add_argument("--signatures", type=Path, action="append", default=[],
+                   help="your own additions to signatures.yaml (hosts, packages, programs); repeatable")
     p.add_argument("--pseudonymize", action="store_true",
                    help="replace accounts and IPs; set MARSHALIX_DISCOVERY_KEY to compare runs")
     p.add_argument("--json", type=Path, help="also write the full inventory here")
@@ -49,8 +52,9 @@ def main(argv: list[str] | None = None) -> int:
         registry = load_registry(args.registry) if args.registry else None
         inv = None
         if has_input:
-            inv = build_inventory(args.proxy_log, args.code, registry, key, saas_audits=args.saas_audit,
-                                  endpoint_logs=args.endpoint_log)
+            sigs = load_signatures(*args.signatures) if args.signatures else None
+            inv = build_inventory(args.proxy_log, args.code, registry, key, signatures=sigs,
+                                  saas_audits=args.saas_audit, endpoint_logs=args.endpoint_log)
             if args.json:
                 args.json.write_text(inv.model_dump_json(indent=2), encoding="utf-8")
         cards = None

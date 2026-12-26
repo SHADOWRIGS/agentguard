@@ -1,7 +1,14 @@
-"""Load and match the signature catalogue."""
+"""Load and match the signature catalogue.
+
+The catalogue is plain data (``signatures.yaml``). A bank adds its own entries in a
+second file passed with ``--signatures``: lists are extended, never replaced, so an
+extra file can only widen what is found. A malformed file is an error, not a warning,
+because a half-loaded catalogue would quietly find less.
+"""
 
 from __future__ import annotations
 
+import copy
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -45,6 +52,15 @@ class Signatures:
         self._broad_scope = re.compile(data["broad_scope_pattern"], re.IGNORECASE)
         self._aws_events = {name: kind for kind, names in data["aws_bedrock_events"].items() for name in names}
         self._import_aliases = data.get("import_aliases", {})
+        endpoint = data.get("endpoint", {})
+        self.interpreters = frozenset(n.lower() for n in endpoint.get("interpreters", []))
+        self.browsers = frozenset(n.lower() for n in endpoint.get("browsers", []))
+        self.shared_accounts = frozenset(n.casefold() for n in endpoint.get("shared_accounts", []))
+
+    def is_interpreter(self, program: str) -> bool:
+        """``python3.12`` and ``pythonw`` count as their family, so versions need no entry."""
+        program = program.lower()
+        return program in self.interpreters or re.sub(r"[\d.]+$", "", program) in self.interpreters
 
     def target(self, host: str, port: int | None, path: str) -> Target | None:
         host = host.lower().rstrip(".")
@@ -97,6 +113,62 @@ def normalize_package(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name.strip().lower())
 
 
+def _merge(base: dict, extra: dict, where: str) -> None:
+    for key, value in extra.items():
+        here = f"{where}.{key}" if where else key
+        if key not in base:
+            if where in _OPEN_MAPS:
+                base[key] = copy.deepcopy(value)  # a new provider, ecosystem kind or alias
+                continue
+            raise ValueError(f"unknown signature section: {here}")
+        current = base[key]
+        if isinstance(current, dict):
+            if not isinstance(value, dict):
+                raise ValueError(f"{here}: expected a mapping")  # noqa: TRY004 - the CLI reports ValueError
+            _merge(current, value, here)
+        elif isinstance(current, list):
+            if not isinstance(value, list):
+                raise ValueError(f"{here}: expected a list")  # noqa: TRY004
+            current += [v for v in value if v not in current]
+        elif here in _REPLACEABLE:
+            base[key] = value
+        else:
+            raise ValueError(f"{here}: cannot be changed by an extra file")
+
+
+# Mappings whose keys are names (providers, ecosystems), so an extra file may add new ones.
+_OPEN_MAPS = frozenset({
+    "llm_api_hosts", "llm_api_host_patterns", "chat_ui_hosts", "user_agents", "saas_ai_apps",
+    "packages", "packages.python", "packages.node", "import_aliases", "import_aliases.python",
+    "aws_bedrock_events",
+})
+_REPLACEABLE = frozenset({"broad_scope_pattern"})
+
+
+def load_signatures(*extra: Path) -> Signatures:
+    """Defaults plus each extra file in order. Raises ``ValueError`` on anything malformed."""
+    data = yaml.safe_load(_DEFAULT.read_text(encoding="utf-8"))
+    for path in extra:
+        try:
+            more = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as exc:
+            raise ValueError(f"{path}: not valid YAML") from exc
+        if more is None:
+            continue
+        if not isinstance(more, dict):
+            raise ValueError(f"{path}: expected a mapping of sections")  # noqa: TRY004
+        try:
+            _merge(data, more, "")
+        except ValueError as exc:
+            raise ValueError(f"{path}: {exc}") from None
+    try:
+        return Signatures(data)
+    except re.error as exc:
+        raise ValueError(f"bad pattern in signatures: {exc}") from exc
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise ValueError(f"signatures are malformed: {exc!r}") from exc
+
+
 @lru_cache(maxsize=1)
 def default_signatures() -> Signatures:
-    return Signatures(yaml.safe_load(_DEFAULT.read_text(encoding="utf-8")))
+    return load_signatures()

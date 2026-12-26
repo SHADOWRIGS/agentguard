@@ -20,7 +20,7 @@ from pathlib import Path
 
 from marshalix.discovery.models import Category, Finding, SourceCoverage, Trait
 from marshalix.discovery.proxy_logs import MAX_LINE, _destination, _timestamp
-from marshalix.discovery.signatures import Signatures
+from marshalix.discovery.signatures import Signatures, default_signatures
 from marshalix.discovery.timing import is_regular
 
 LIKELY = 0.7
@@ -39,15 +39,6 @@ _ALIASES = {
     "remote_port": ("remote_port", "dest_port", "dst_port", "port"),
 }
 
-# Accounts that many unrelated programs share: joining on them would merge agents.
-GENERIC_ACCOUNTS = frozenset({
-    "root", "system", "nt authority\\system", "local service", "network service",
-    "nt authority\\local service", "nt authority\\network service", "nobody",
-    "www-data", "administrator", "daemon", "admin", "ubuntu", "ec2-user",
-})
-
-_INTERPRETERS = re.compile(r"^(python(\d+(\.\d+)*)?w?|pythonw|node|nodejs|deno|bun|uv|uvx|ts-node|tsx)$")
-_BROWSERS = frozenset({"chrome", "msedge", "firefox", "safari", "brave", "opera", "chromium", "iexplore", "arc"})
 _SCRIPT = re.compile(r"\.(py|pyw|js|mjs|cjs|ts|tsx|jsx)$", re.IGNORECASE)
 _HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
 
@@ -104,13 +95,13 @@ def _join(cwd: str, script: str) -> str:
     return posixpath.normpath(posixpath.join(cwd, script))
 
 
-def script_of(process: str, cmdline: str, cwd: str) -> str:
+def script_of(process: str, cmdline: str, cwd: str, sigs: Signatures | None = None) -> str:
     """Script an interpreter runs: ``python3 -u /opt/bot/main.py --key x`` -> ``/opt/bot/main.py``.
 
     Only the first argument that looks like a source file counts; the rest of the line,
     which may hold secrets, is dropped.
     """
-    if not _INTERPRETERS.match(process):
+    if not (sigs or default_signatures()).is_interpreter(process):
         return ""
     for token in cmdline.split()[1:]:
         token = token.strip('"\'')
@@ -129,7 +120,7 @@ def path_tail(path: str, parts: int = 2) -> str:
     return "/".join(pieces[-parts:]).lower() if len(pieces) >= parts else ""
 
 
-def _from_mapping(row: dict) -> EndpointEvent | None:
+def _from_mapping(row: dict, sigs: Signatures) -> EndpointEvent | None:
     low = {str(k).strip().lower(): v for k, v in row.items() if k is not None}
 
     def pick(name: str) -> str:
@@ -154,7 +145,7 @@ def _from_mapping(row: dict) -> EndpointEvent | None:
         host=host,
         user=pick("user"),
         process=process,
-        script=script_of(process, pick("cmdline"), pick("cwd")),
+        script=script_of(process, pick("cmdline"), pick("cwd"), sigs),
         script_sha256=digest.lower() if _HEX64.match(digest) else "",
         host_ip=pick("host_ip"),
         remote_host=(rhost or remote).lower(),
@@ -175,7 +166,7 @@ def _format(path: Path) -> str:
     return "csv"
 
 
-def read_events(path: Path):
+def read_events(path: Path, sigs: Signatures):
     """Yield one event per record, or ``None`` for one that could not be read."""
     fmt = _format(path)
     with path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
@@ -189,7 +180,7 @@ def read_events(path: Path):
                 except csv.Error:
                     yield None
                     continue
-                yield _safe(row)
+                yield _safe(row, sigs)
         while line := fh.readline(MAX_LINE):
             if not line.endswith("\n") and len(line) >= MAX_LINE:
                 while (rest := fh.readline(MAX_LINE)) and not rest.endswith("\n"):
@@ -201,21 +192,22 @@ def read_events(path: Path):
                 except (ValueError, RecursionError):
                     yield None
                     continue
-                yield _safe(row) if isinstance(row, dict) else None
+                yield _safe(row, sigs) if isinstance(row, dict) else None
 
 
-def _safe(row: dict) -> EndpointEvent | None:
+def _safe(row: dict, sigs: Signatures) -> EndpointEvent | None:
     try:
-        return _from_mapping(row)
+        return _from_mapping(row, sigs)
     except (ValueError, RecursionError):
         return None
 
 
-def _classify(identity: str, process: str, script: str, g: _Group) -> Finding:
-    if process in _BROWSERS and g.kinds == {"chat_ui"}:
+def _classify(identity: str, process: str, script: str, g: _Group, sigs: Signatures) -> Finding:
+    browser = process in sigs.browsers
+    if browser and g.kinds == {"chat_ui"}:
         category, score, reasons = Category.HUMAN_CHAT, 0.1, ["browser on a workstation visits an AI chat site"]
     else:
-        if process in _BROWSERS:
+        if browser:
             score, reasons = 0.2, ["browser calling a model API directly"]
         elif script:
             score, reasons = 0.6, ["script process calling a model API"]
@@ -240,7 +232,7 @@ def _classify(identity: str, process: str, script: str, g: _Group) -> Finding:
     return Finding(
         source="endpoint", identity=identity, category=category, confidence=score, reasons=reasons,
         traits=[Trait.AGENT_RUNTIME] if "agent_runtime" in g.kinds else [],
-        providers=sorted(g.providers), client_class="browser" if process in _BROWSERS else "process",
+        providers=sorted(g.providers), client_class="browser" if browser else "process",
         events=g.events, first_seen=g.first, last_seen=g.last, links=links,
     )
 
@@ -256,7 +248,7 @@ def scan_endpoint(path: Path, sigs: Signatures) -> tuple[list[Finding], SourceCo
     cov = SourceCoverage(source="endpoint", name=path.name)
     groups: dict[tuple[str, str, str], tuple[str, str, _Group]] = {}
     ip_only = 0
-    for event in read_events(path):
+    for event in read_events(path, sigs):
         cov.records += 1
         if event is None:
             cov.skipped += 1
@@ -277,7 +269,7 @@ def scan_endpoint(path: Path, sigs: Signatures) -> tuple[list[Finding], SourceCo
         g.events += 1
         g.providers.add(target.provider)
         g.kinds.add(target.kind)
-        if event.user and event.user.casefold() not in GENERIC_ACCOUNTS:
+        if event.user and event.user.strip().casefold() not in sigs.shared_accounts:
             g.accounts.add(event.user.strip().casefold())
         if event.host_ip:
             g.host_ips.add(event.host_ip)
@@ -297,5 +289,5 @@ def scan_endpoint(path: Path, sigs: Signatures) -> tuple[list[Finding], SourceCo
     if ip_only:
         cov.warnings.append(
             f"{ip_only} records name only an IP address as destination: model services cannot be told apart by IP")
-    findings = [_classify(label, key[2], script, g) for key, (label, script, g) in groups.items()]
+    findings = [_classify(label, key[2], script, g, sigs) for key, (label, script, g) in groups.items()]
     return findings, cov
