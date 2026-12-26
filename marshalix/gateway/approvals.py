@@ -416,7 +416,11 @@ def kill_switch_active(vault) -> bool:
     """True when the global emergency stop is currently engaged. The state is the
     action of the most recent KILL_SWITCH record (engage/release). Records written
     before this field existed are treated as 'engage' (fail safe)."""
-    latest_action: str | None = None
+    latest_by_type = getattr(vault, "latest_by_type", None)
+    if latest_by_type is not None:
+        entry = latest_by_type(VaultEventType.KILL_SWITCH)
+        return entry is not None and entry.payload.get("action", "engage") == "engage"
+    latest_action: str | None = None  # vault without an index: full scan
     for entry in vault.all_entries():
         if entry.event_type == VaultEventType.KILL_SWITCH:
             latest_action = entry.payload.get("action", "engage")
