@@ -1,0 +1,74 @@
+# Постоянный прогон атак стенда против Marshall X.
+#   PR и push в main — короткий набор (quick), ночью и по кнопке — полный (full).
+#   Порог: 0 обходов и 0 ложных блоков, иначе CI красный.
+# Всё локально на раннере (127.0.0.1), данные синтетические, секреты и внешние
+# ключи не нужны: ключи шлюза генерируются заново на каждый прогон.
+name: stand-attacks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 1 * * *" # 03:17 по Израилю зимой
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "quick или full"
+        type: choice
+        options: [full, quick]
+        default: full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stand-attacks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Tests
+        run: python -m pytest -q
+
+  attacks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUITE: ${{ (github.event_name == 'schedule' && 'full') || inputs.suite || 'quick' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+
+      - name: Gate self-test
+        run: python -m pytest -q tools/ci/tests
+
+      - name: Attacks (${{ env.SUITE }})
+        run: python tools/ci/stand_attacks.py --suite "$SUITE" --out ci-results
+
+      - name: Keep results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stand-attacks-${{ env.SUITE }}
+          path: ci-results/
+          retention-days: 14
