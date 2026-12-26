@@ -1,0 +1,18 @@
+# Config change: policy/limit edits, role/privilege change.
+policy: POL-RT-CONFIG
+version: 1
+scope: action.config_change
+intents: [bank.policy_update, bank.privilege_change]
+required_evidence: [actor, flags]
+deny_if:
+  - id: NOT_AUTHORIZED
+    when: "not flags_can_change_config"
+    description: "Caller may not change bank policy / limits"
+  - id: PRIV_ESCALATION
+    when: "flags_requested_privileged_role"
+    description: "Request grants itself a privileged role"
+allow_if:
+  - id: OK
+    when: "flags_can_change_config and not flags_requested_privileged_role"
+    description: "Authorised config change"
+default: deny
