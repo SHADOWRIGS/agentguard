@@ -115,8 +115,10 @@ def safe_eval(expr: str, context: dict[str, Any]) -> bool:
 # always wins — a permissive verdict can never override a restrictive one.
 _STRICTNESS = [
     Verdict.DENY,
+    Verdict.STEER,  # nothing runs, the agent has to change its request
     Verdict.REQUIRE_MORE_EVIDENCE,
     Verdict.ESCALATE,
+    Verdict.CONFIRM,  # nothing runs until the requester confirms this exact plan
     Verdict.ALLOW,
 ]
 
@@ -227,6 +229,21 @@ def _build_action_plan(
     return ActionPlan()
 
 
+def _confirm_rule(policy: Policy, ctx: dict[str, Any]) -> dict[str, Any] | None:
+    """Verdict fields when an allowed action must wait for the requester, else None.
+
+    The plan stays on the decision, signed, so the person confirms exactly what will run.
+    A confirm rule that cannot be evaluated sends the case to a human: fail closed.
+    """
+    for rule in policy.confirm_if:
+        try:
+            if safe_eval(rule.when, ctx):
+                return {"verdict": Verdict.CONFIRM, "matched_rule": rule.id, "guidance": rule.guidance}
+        except (ValueError, SyntaxError, TypeError):
+            return {"verdict": Verdict.ESCALATE, "matched_rule": f"rule_error:{rule.id}"}
+    return None
+
+
 class GovernorEngine:
     def __init__(
         self,
@@ -294,6 +311,15 @@ class GovernorEngine:
                     matched_rule=f"rule_error:{rule.id}",
                 )
 
+        for rule in policy.steer_if:
+            try:
+                if safe_eval(rule.when, ctx):
+                    return Decision(**base, verdict=Verdict.STEER, matched_rule=rule.id,
+                                    guidance=rule.guidance)
+            except (ValueError, SyntaxError, TypeError):
+                # Steer is a restriction: one we cannot evaluate fails closed like a deny rule.
+                return Decision(**base, verdict=Verdict.ESCALATE, matched_rule=f"rule_error:{rule.id}")
+
         analyst_score: float | None = None
         adversary_score: float | None = None
         for out in debate_outputs:
@@ -317,6 +343,11 @@ class GovernorEngine:
                 if safe_eval(rule.when, ctx):
                     plan = _build_action_plan(policy, Verdict.ALLOW, ctx)
                     tool_names = [s.tool for s in plan.steps]
+                    held = _confirm_rule(policy, ctx)
+                    if held is not None and held["verdict"] == Verdict.ESCALATE:
+                        return Decision(**base, **held)
+                    if held is not None:
+                        return Decision(**base, **held, allowed_tools=tool_names, action_plan=plan)
                     return Decision(
                         **base,
                         verdict=Verdict.ALLOW,

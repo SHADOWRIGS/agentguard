@@ -18,6 +18,8 @@ class PolicyRule(BaseModel):
     id: str
     when: str
     description: str = ""
+    # Only for steer_if / confirm_if: what the agent or the confirming person is told.
+    guidance: str = ""
 
 
 class Policy(BaseModel):
@@ -31,6 +33,12 @@ class Policy(BaseModel):
     required_evidence: list[str] = Field(default_factory=list)
     deny_if: list[PolicyRule] = Field(default_factory=list)
     allow_if: list[PolicyRule] = Field(default_factory=list)
+    # Intervention modes. steer_if is checked after deny_if and before allow_if: a
+    # match returns STEER with the rule's guidance instead of a flat DENY. confirm_if is
+    # checked only once an allow rule matched: a match holds the allowed plan for the
+    # requester's confirmation (CONFIRM) instead of executing it at once.
+    steer_if: list[PolicyRule] = Field(default_factory=list)
+    confirm_if: list[PolicyRule] = Field(default_factory=list)
     escalate_to: str = ""
     # Verdict when no deny/allow rule matches. "escalate" (default) sends the
     # case to a human; "deny" fails fully closed. Honoured by the Governor's
@@ -42,7 +50,18 @@ class Policy(BaseModel):
     def snapshot(self) -> dict:
         """The exact rules used, serialized so a decision can be replayed against
         the policy as it stood at decision time (not a later edited version)."""
-        return self.model_dump(mode="json", by_alias=True)
+        snap = self.model_dump(mode="json", by_alias=True)
+        # Leave the newer optional fields out while they are empty, so a policy that
+        # uses neither keeps the content hash it had before they existed (replay and
+        # the offline verifier recompute it from stored snapshots).
+        for key in ("steer_if", "confirm_if"):
+            if not snap.get(key):
+                snap.pop(key, None)
+        for key in ("deny_if", "allow_if", "steer_if", "confirm_if"):
+            for rule in snap.get(key, []):
+                if not rule.get("guidance"):
+                    rule.pop("guidance", None)
+        return snap
 
     def sha256(self) -> str:
         """Stable content hash of this policy (AI Act art 12 audit trail)."""
