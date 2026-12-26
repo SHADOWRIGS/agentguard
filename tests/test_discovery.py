@@ -140,6 +140,47 @@ def test_code_scan_reads_common_manifests_and_ignores_links(tmp_path):
     assert inv.coverage[0].skipped == 2
 
 
+def _tree(root: Path, files: dict[str, str]) -> dict:
+    for rel, text in files.items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text)
+    return {Path(f.identity).relative_to(root.name).as_posix(): f for f in build_inventory(code_dirs=[root]).findings}
+
+
+def test_agent_code_without_a_manifest_is_found(tmp_path):
+    got = _tree(tmp_path, {
+        "scripts/run.py": "import os, crewai as c\n",
+        "scripts/sub/more.py": "from llama_index.core import x\n",
+        "tool/a.ts": 'import { Agent } from "@openai/agents";\n',
+        "adk/a.py": "    from google.adk.agents import Agent\n",
+        "plain/a.js": 'const c = require("openai/helpers");\n',
+    })
+    assert set(got) == {"scripts", "tool", "adk", "plain"}
+    assert "crewai (scripts/run.py)" in got["scripts"].reasons[0] and "llama-index" in got["scripts"].reasons[0]
+    assert got["tool"].category == got["adk"].category == Category.LIKELY_AGENT
+    assert got["plain"].category == Category.POSSIBLE_AGENT
+
+
+def test_imports_belong_to_the_project_that_owns_them(tmp_path):
+    got = _tree(tmp_path, {
+        "app/requirements.txt": "openai\nflask\n",
+        "app/src/deep/a.py": "import openai\nimport langgraph\n",
+        "web/package.json": "{}",
+        "web/src/a.py": "import flask\n",
+    })
+    assert set(got) == {"app"}
+    assert got["app"].reasons == [
+        "declares model SDK: openai", "imports undeclared agent framework: langgraph (app/src/deep/a.py)"]
+    assert got["app"].confidence == 0.8
+
+
+def test_mentions_are_not_imports(tmp_path):
+    assert not _tree(tmp_path, {
+        "a.py": "# import crewai\nx = 'from langchain import y'\nimport crewai_notes, os\nfrom .openai import z\nfrom google import cloud\n",
+        "b.js": '// import x from "langchain"\nconst s = "openai";\nimport y from "./openai";\n',
+    })
+
+
 def test_registry_rejects_ambiguous_identity(tmp_path):
     reg = tmp_path / "r.yaml"
     reg.write_text("agents:\n  - {name: A, identities: [x]}\n  - {name: B, identities: [x]}\n")

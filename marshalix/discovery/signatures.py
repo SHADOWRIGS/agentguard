@@ -40,6 +40,7 @@ class Signatures:
             eco: {normalize_package(n): kind for kind, names in kinds.items() for n in names}
             for eco, kinds in data["packages"].items()
         }
+        self._import_aliases = data.get("import_aliases", {})
 
     def target(self, host: str, port: int | None, path: str) -> Target | None:
         host = host.lower().rstrip(".")
@@ -59,6 +60,14 @@ class Signatures:
 
     def package_kind(self, ecosystem: str, name: str) -> str | None:
         return self._packages[ecosystem].get(normalize_package(name))
+
+    def imported_package(self, ecosystem: str, module: str) -> str:
+        """Package behind an import: ``llama_index.core`` -> ``llama-index``, ``openai/helpers`` -> ``openai``."""
+        if ecosystem == "node":
+            return "/".join(module.split("/")[: 2 if module.startswith("@") else 1])
+        aliases = self._import_aliases.get(ecosystem, {})
+        parts = module.split(".")
+        return aliases.get(".".join(parts[:2])) or aliases.get(parts[0]) or normalize_package(parts[0])
 
 
 def normalize_package(name: str) -> str:

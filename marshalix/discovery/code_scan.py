@@ -1,4 +1,7 @@
-"""Find agent frameworks and MCP configs in an exported source tree. Reads files, runs nothing."""
+"""Find agent frameworks and MCP configs in an exported source tree. Reads files, runs nothing.
+
+Dependencies come from manifests; imports catch scripts that have no manifest at all.
+"""
 
 from __future__ import annotations
 
@@ -6,14 +9,33 @@ import json
 import os
 import re
 import tomllib
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from marshalix.discovery.models import Category, Finding, SourceCoverage
-from marshalix.discovery.signatures import Signatures
+from marshalix.discovery.signatures import Signatures, normalize_package
 
 MAX_FILE = 1024 * 1024
 _SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "site-packages", "dist", "build"}
 _REQ_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
+
+# Line-anchored on purpose: a mention in a comment or a string is not an import.
+_PY_IMPORT = re.compile(r"^[ \t]*(?:from[ \t]+([\w.]+)[ \t]+import\b|import[ \t]+([\w., \t]+))", re.MULTILINE)
+_JS_IMPORT = re.compile(
+    r"""^(?![ \t]*(?://|\*))[^\n]{0,500}?\b(?:from[ \t]*|import[ \t]+|(?:require|import)\([ \t]*)['"]([^'"\n]{1,200})['"]""",
+    re.MULTILINE,
+)
+_SOURCES = {".py": "python", ".js": "node", ".mjs": "node", ".cjs": "node", ".ts": "node", ".tsx": "node", ".jsx": "node"}
+
+
+def _imports(ecosystem: str, text: str) -> set[str]:
+    if ecosystem == "node":
+        return set(_JS_IMPORT.findall(text))
+    found: set[str] = set()
+    for source, plain in _PY_IMPORT.findall(text):
+        names = [source] if source else [part.split()[0] for part in plain.split(",") if part.split()]
+        found.update(n for n in names if not n.startswith("."))
+    return found
 
 
 def _req_names(specs: object) -> set[str]:
@@ -53,61 +75,106 @@ def _dependencies(name: str, text: str) -> tuple[str, set[str]]:
     return "python", _req_names(text.splitlines())
 
 
+@dataclass
+class _Project:
+    frameworks: set[str] = field(default_factory=set)
+    sdks: set[str] = field(default_factory=set)
+    configs: set[str] = field(default_factory=set)
+    # package -> first file that imports it
+    imported: dict[str, str] = field(default_factory=dict)
+
+    def finding(self, identity: str, sigs: Signatures) -> Finding | None:
+        declared = self.frameworks | self.sdks
+        used = {p: f for p, f in self.imported.items() if p not in declared}
+        used_frameworks = {p for p in used if "framework" in _kinds(p, sigs)}
+        if not (declared or self.configs or used):
+            return None
+        reasons = []
+        if self.frameworks:
+            reasons.append("declares agent framework: " + ", ".join(sorted(self.frameworks)))
+        if self.configs:
+            reasons.append("has agent config: " + ", ".join(sorted(self.configs)))
+        if self.sdks:
+            reasons.append("declares model SDK: " + ", ".join(sorted(self.sdks)))
+        for label, names in (("agent framework", used_frameworks), ("model SDK", set(used) - used_frameworks)):
+            if names:
+                reasons.append(f"imports undeclared {label}: " + ", ".join(f"{n} ({used[n]})" for n in sorted(names)))
+        frameworks = self.frameworks | used_frameworks
+        return Finding(
+            source="code",
+            identity=identity,
+            category=Category.LIKELY_AGENT if frameworks or self.configs else Category.POSSIBLE_AGENT,
+            confidence=0.8 if frameworks else 0.7 if self.configs else 0.4,
+            reasons=reasons,
+        )
+
+
+def _kinds(package: str, sigs: Signatures) -> set[str | None]:
+    return {sigs.package_kind(eco, package) for eco in ("python", "node")}
+
+
 def scan_code(root: Path, sigs: Signatures) -> tuple[list[Finding], SourceCoverage]:
-    """One finding per directory that declares agent dependencies or an agent config."""
+    """One finding per project: a folder with a manifest, or the top folder of loose agent code."""
     if not root.is_dir():
         raise NotADirectoryError(root)
     root = root.resolve()  # "." has no name of its own
     coverage = SourceCoverage(source="code", name=root.name)
-    findings: list[Finding] = []
+    projects: dict[Path, _Project] = {}
+    owner: dict[Path, Path] = {}  # folder -> project folder it belongs to
     for folder, dirs, files in os.walk(root, followlinks=False):
         dirs[:] = sorted(d for d in dirs if d not in _SKIP_DIRS)
-        frameworks: set[str] = set()
-        sdks: set[str] = set()
-        configs: set[str] = set()
+        here = Path(folder)
+        local = _Project()
+        has_manifest = False
         for name in sorted(files):
-            is_req = name.startswith("requirements") and name.endswith(".txt")
-            if name not in sigs.config_files and name not in {"package.json", "pyproject.toml"} and not is_req:
+            path = here / name
+            is_manifest = name in {"package.json", "pyproject.toml"} or (
+                name.startswith("requirements") and name.endswith(".txt"))
+            ecosystem = _SOURCES.get(path.suffix.lower())
+            if not (is_manifest or ecosystem or name in sigs.config_files):
                 continue
-            path = Path(folder, name)
             coverage.records += 1
             if path.is_symlink() or path.stat().st_size > MAX_FILE:
                 coverage.skipped += 1
                 continue
             if name in sigs.config_files:
-                configs.add(name)
+                local.configs.add(name)
                 continue
             try:
-                eco, names = _dependencies(name, path.read_text(encoding="utf-8", errors="replace"))
+                text = path.read_text(encoding="utf-8", errors="replace")
+                if is_manifest:
+                    has_manifest = True
+                    ecosystem, names = _dependencies(name, text)
+                else:
+                    names = {sigs.imported_package(ecosystem, m) for m in _imports(ecosystem, text)}
             except (ValueError, OSError, RecursionError):
                 coverage.skipped += 1
                 continue
             for dep in names:
-                kind = sigs.package_kind(eco, dep)
-                if kind == "framework":
-                    frameworks.add(dep.lower())
-                elif kind == "sdk":
-                    sdks.add(dep.lower())
-        if not (frameworks or sdks or configs):
+                kind = sigs.package_kind(ecosystem, dep)
+                if kind and not is_manifest:
+                    local.imported.setdefault(normalize_package(dep), path.relative_to(root).as_posix())
+                elif kind:
+                    (local.frameworks if kind == "framework" else local.sdks).add(normalize_package(dep))
+        parent = owner.get(here.parent)
+        starts_here = has_manifest or local.configs or (parent is None and local.imported)
+        project = here if starts_here else parent
+        if project is None:
             continue
-        coverage.ai_records += 1
-        reasons = []
-        if frameworks:
-            reasons.append("declares agent framework: " + ", ".join(sorted(frameworks)))
-        if configs:
-            reasons.append("has agent config: " + ", ".join(sorted(configs)))
-        if sdks:
-            reasons.append("declares model SDK: " + ", ".join(sorted(sdks)))
-        strong = bool(frameworks or configs)
-        findings.append(Finding(
-            source="code",
-            identity=Path(folder).relative_to(root.parent).as_posix(),
-            category=Category.LIKELY_AGENT if strong else Category.POSSIBLE_AGENT,
-            confidence=0.8 if frameworks else 0.7 if configs else 0.4,
-            reasons=reasons,
-        ))
+        owner[here] = project
+        target = projects.setdefault(project, _Project())
+        target.frameworks |= local.frameworks
+        target.sdks |= local.sdks
+        target.configs |= local.configs
+        for package, file in local.imported.items():
+            target.imported.setdefault(package, file)
+    findings = [
+        f for path, project in projects.items()
+        if (f := project.finding(path.relative_to(root.parent).as_posix(), sigs))
+    ]
+    coverage.ai_records = len(findings)
     if coverage.skipped:
-        coverage.warnings.append("some manifests were unreadable, linked or too large and were not checked")
+        coverage.warnings.append("some files were unreadable, linked or too large and were not checked")
     if not coverage.records:
-        coverage.warnings.append("no dependency manifests found, so this says nothing about agents in the code")
+        coverage.warnings.append("no manifests or source files found, so this says nothing about agents in the code")
     return findings, coverage

@@ -55,4 +55,14 @@ packages:
     framework: [langchain, "@langchain/core", "@langchain/langgraph", "@openai/agents", "@anthropic-ai/claude-agent-sdk", "@mastra/core", "@modelcontextprotocol/sdk"]
     sdk: [openai, "@anthropic-ai/sdk", "@mistralai/mistralai", "@google/genai", ollama]
 
+# Python modules whose import name differs from the package name. The rest are
+# matched through "packages" above. "agents" (openai-agents) is left out: too common a name.
+import_aliases:
+  python:
+    haystack: haystack-ai
+    autogen: pyautogen
+    google.adk: google-adk
+    google.genai: google-genai
+    strands: strands-agents
+
 agent_config_files: [mcp.json, .mcp.json, claude_desktop_config.json, langgraph.json]
