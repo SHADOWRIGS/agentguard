@@ -203,3 +203,25 @@ def test_replay_reproduces_steer_and_confirm(client, risk, verdict):
     r = client.post(f"/api/cases/{out['case_id']}/replay", headers={"X-API-Key": "agent-key"})
     assert r.status_code == 200, r.text
     assert r.json()["deterministic"] is True
+
+
+def test_rule_level_modes_work_with_the_policy_wide_mode(monkeypatch, tmp_path):
+    # Policy "mode" (whole policy) and steer_if / confirm_if (single rules) are two layers.
+    policy = {**POLICY, "mode": "guide", "guide_to": "Use the fraud team queue."}
+    (tmp_path / "POL-TEST-STEER.yaml").write_text(yaml.safe_dump(policy))
+    monkeypatch.setenv("MARSHALIX_POLICIES_DIR", str(tmp_path))
+    monkeypatch.delenv("MARSHALIX_API_KEYS", raising=False)
+    cfg._settings = None
+    deps.reset_all()
+    try:
+        c = TestClient(app)
+        body = {"intent": "block_account", "input": {"risk": {"score": 60, "scope": "all"}, "account_id": "a"}}
+        out = c.post("/api/cases", json=body).json()
+        assert out["verdict"] == "STEER" and "separately" in out["guidance"]  # the rule's text wins
+        body["input"]["risk"] = {"score": 10}
+        out = c.post("/api/cases", json=body).json()
+        assert out["verdict"] == "ESCALATE" and out["guidance"] == "Use the fraud team queue."
+        assert Policy(**policy).snapshot()["mode"] == "guide"
+    finally:
+        cfg._settings = None
+        deps.reset_all()
