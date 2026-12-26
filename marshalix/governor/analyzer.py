@@ -64,7 +64,9 @@ def analyze_policy(policy: Policy, *, require_default_deny: bool = False) -> lis
         ))
 
     all_rules = [("deny_if", r) for r in policy.deny_if] + \
-                [("allow_if", r) for r in policy.allow_if]
+                [("steer_if", r) for r in policy.steer_if] + \
+                [("allow_if", r) for r in policy.allow_if] + \
+                [("confirm_if", r) for r in policy.confirm_if]
 
     # 2. duplicate rule ids (a dup makes audit references ambiguous).
     seen_ids: set[str] = set()
@@ -83,6 +85,20 @@ def analyze_policy(policy: Policy, *, require_default_deny: bool = False) -> lis
                 f"rule {rule.id!r} has an unparseable 'when' expression",
             ))
 
+    # 3b. steer and confirm rules exist to tell someone something: without
+    #     guidance a STEER is a DENY with no reason and a CONFIRM asks a blank question.
+    for list_name, rule in all_rules:
+        if list_name in ("steer_if", "confirm_if") and not rule.guidance.strip():
+            issues.append(PolicyIssue(
+                "error", "missing_guidance",
+                f"{list_name} rule {rule.id!r} needs 'guidance': the text shown to the agent or the person",
+            ))
+    if policy.confirm_if and not policy.allow_if:
+        issues.append(PolicyIssue(
+            "warning", "unreachable_confirm",
+            "confirm_if rules are checked only after an allow rule matched, and this policy has none",
+        ))
+
     # 4. shadowing / unreachability.
     #    - deny is evaluated before allow, so an allow rule whose expression is
     #      identical to a deny rule can never fire → unreachable.
@@ -96,7 +112,15 @@ def analyze_policy(policy: Policy, *, require_default_deny: bool = False) -> lis
                 f"allow rule {rule.id!r} is shadowed by deny rule "
                 f"{deny_exprs[key]!r} (identical condition) and can never fire",
             ))
-    for name, rules in (("deny_if", policy.deny_if), ("allow_if", policy.allow_if)):
+    for rule in policy.steer_if:
+        key = _norm(rule.when)
+        if key in deny_exprs:
+            issues.append(PolicyIssue(
+                "warning", "unreachable_steer",
+                f"steer rule {rule.id!r} is shadowed by deny rule {deny_exprs[key]!r} and can never fire",
+            ))
+    for name, rules in (("deny_if", policy.deny_if), ("steer_if", policy.steer_if),
+                        ("allow_if", policy.allow_if), ("confirm_if", policy.confirm_if)):
         seen: dict[str, str] = {}
         for rule in rules:
             key = _norm(rule.when)

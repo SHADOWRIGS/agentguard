@@ -21,6 +21,19 @@ from marshalix.governor.engine import GovernorEngine, _build_action_plan, _build
 from marshalix.governor.sign import sign_decision
 from marshalix.models import Decision, EvidenceBundle, Fact, VaultEventType, Verdict, canonical_json
 
+# Decisions that wait for a person: ESCALATE (a reviewer judges it) and CONFIRM (the
+# requester confirms the exact plan the Governor already allowed).
+_HELD = frozenset({Verdict.ESCALATE.value, Verdict.CONFIRM.value})
+# A confirmation answers "did you mean this?" in the moment, so it expires much sooner
+# than an escalation. The shorter of this and the approval SLA applies.
+DEFAULT_CONFIRM_TTL_SECONDS = 900
+
+
+def _ttl(dec: dict[str, Any], sla_seconds: int, confirm_ttl_seconds: int | None) -> int:
+    if dec.get("verdict") == Verdict.CONFIRM.value:
+        return min(sla_seconds, confirm_ttl_seconds or DEFAULT_CONFIRM_TTL_SECONDS)
+    return sla_seconds
+
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
@@ -36,7 +49,7 @@ def _escalation_decision(vault, case_id: str) -> dict[str, Any] | None:
     for entry in vault.get_by_case(case_id):
         if entry.event_type == VaultEventType.DECISION and entry.payload.get(
             "verdict"
-        ) == Verdict.ESCALATE.value:
+        ) in _HELD:
             return entry.payload
     return None
 
@@ -97,7 +110,7 @@ def _case_opened_at(vault, case_id: str) -> datetime | None:
     for entry in vault.get_by_case(case_id):
         if entry.event_type == VaultEventType.DECISION and entry.payload.get(
             "verdict"
-        ) == Verdict.ESCALATE.value:
+        ) in _HELD:
             return entry.timestamp if isinstance(entry.timestamp, datetime) else _parse_ts(
                 str(entry.timestamp)
             )
@@ -143,23 +156,26 @@ def _pending_case_ids(vault) -> list[str]:
     for entry in vault.all_entries():
         if (
             entry.event_type == VaultEventType.DECISION
-            and entry.payload.get("verdict") == Verdict.ESCALATE.value
+            and entry.payload.get("verdict") in _HELD
             and entry.case_id not in seen
         ):
             seen.append(entry.case_id)
     return [cid for cid in seen if not _is_resolved(vault, cid)]
 
 
-def expire_overdue(vault, sla_seconds: int, signing_key: bytes, now: datetime | None = None) -> int:
-    """Auto-DENY escalations whose SLA has passed. Returns how many expired."""
+def expire_overdue(
+    vault, sla_seconds: int, signing_key: bytes, now: datetime | None = None,
+    confirm_ttl_seconds: int | None = None,
+) -> int:
+    """Auto-DENY escalations and confirmations whose time has passed. Returns how many expired."""
     now = now or _utcnow()
     expired = 0
     for case_id in _pending_case_ids(vault):
         opened = _case_opened_at(vault, case_id)
         if opened is None:
             continue
-        if now - opened > timedelta(seconds=sla_seconds):
-            dec = _escalation_decision(vault, case_id) or {}
+        dec = _escalation_decision(vault, case_id) or {}
+        if now - opened > timedelta(seconds=_ttl(dec, sla_seconds, confirm_ttl_seconds)):
             payload = {
                 "case_id": case_id,
                 "decision_id": dec.get("decision_id", ""),
@@ -175,10 +191,11 @@ def expire_overdue(vault, sla_seconds: int, signing_key: bytes, now: datetime | 
 
 
 def list_pending(
-    vault, sla_seconds: int, signing_key: bytes, now: datetime | None = None
+    vault, sla_seconds: int, signing_key: bytes, now: datetime | None = None,
+    confirm_ttl_seconds: int | None = None,
 ) -> list[dict[str, Any]]:
     now = now or _utcnow()
-    expire_overdue(vault, sla_seconds, signing_key, now)
+    expire_overdue(vault, sla_seconds, signing_key, now, confirm_ttl_seconds)
     out: list[dict[str, Any]] = []
     for case_id in _pending_case_ids(vault):
         dec = _escalation_decision(vault, case_id) or {}
@@ -208,8 +225,15 @@ def list_pending(
             "decision_id": dec.get("decision_id", ""),
             "intent": intent,
             "matched_rule": dec.get("matched_rule", ""),
+            # ESCALATE for a reviewer, CONFIRM for the requester; guidance is the
+            # policy's question for the person who confirms.
+            "verdict": dec.get("verdict", Verdict.ESCALATE.value),
+            "guidance": dec.get("guidance", ""),
+            "action_plan": dec.get("action_plan", {}),
             "escalated_at": opened.isoformat() if opened else None,
-            "deadline": (opened + timedelta(seconds=sla_seconds)).isoformat() if opened else None,
+            "deadline": (
+                opened + timedelta(seconds=_ttl(dec, sla_seconds, confirm_ttl_seconds))
+            ).isoformat() if opened else None,
             # Row 39: the approver sees the evidence + the debate so they can
             # make an informed decision rather than rubber-stamping an id.
             "evidence": evidence,
@@ -231,6 +255,8 @@ async def resolve(
     sla_seconds: int | None = None,
     dual_approval_intents: tuple[str, ...] = (),
     reviewer_registry: ReviewerKeyRegistry | None = None,
+    confirm_only: bool = False,
+    confirm_ttl_seconds: int | None = None,
 ) -> dict[str, Any]:
     """Record a reviewer's approve/reject; on approve, sign and execute.
 
@@ -240,6 +266,11 @@ async def resolve(
     dec = _escalation_decision(vault, case_id)
     if dec is None:
         return {"error": "no pending escalation for this case"}
+    # A confirm key answers "did you mean this?"; it may not judge an escalation.
+    if confirm_only and dec.get("verdict") != Verdict.CONFIRM.value:
+        return {"error": "this case waits for a reviewer, not for a confirmation"}
+    if sla_seconds is not None:
+        sla_seconds = _ttl(dec, sla_seconds, confirm_ttl_seconds)
     if _is_resolved(vault, case_id):
         return {"error": "case already resolved"}
 
@@ -293,7 +324,9 @@ async def resolve(
     # an action that a deny rule would block on the frozen evidence.
     if approved and policy is not None:
         recheck = governor.govern(bundle, [], policy)
-        if recheck.verdict == Verdict.DENY:
+        # STEER means the policy wants a different request, so no person may push
+        # this one through either.
+        if recheck.verdict in (Verdict.DENY, Verdict.STEER):
             return {
                 "error": (
                     f"a deny rule ({recheck.matched_rule}) matches the frozen "
@@ -355,6 +388,9 @@ async def resolve(
         # Terminal (final) approval of a dual-control case: record both approvers.
         override["stage"] = "final"
         override["approvers"] = [*prior_approvers, reviewer]
+    if dec.get("verdict") == Verdict.CONFIRM.value:
+        # Signed with the rest: the record says a requester confirmed, not a reviewer judged.
+        override["kind"] = "confirmation"
     _stamp_override(override, reviewer, reviewer_registry, signing_key)
     vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override)
 

@@ -27,6 +27,7 @@ from marshalix.gateway.auth import (
     caller_tenant,
     require_api_key,
     require_approver,
+    require_confirmer,
     require_console_login,
     require_principal,
 )
@@ -114,6 +115,9 @@ class CaseResponse(BaseModel):
     # Set when this request repeated an earlier identical signed request: the
     # earlier result is returned and nothing executed again.
     replay_of: str | None = None
+    # STEER: what the agent should change before it asks again. CONFIRM: the question
+    # the person it acts for answers at POST /api/confirmations/{case_id}.
+    guidance: str = ""
 
 
 class CaseSummary(BaseModel):
@@ -291,7 +295,9 @@ class ApprovalRequest(BaseModel):
 @app.get("/api/approvals", dependencies=_AUTH)
 async def list_approvals_api(tenant: str | None = Depends(caller_tenant)) -> list[dict[str, Any]]:
     vault = get_vault()
-    pending = approvals.list_pending(vault, get_settings().approval_sla_seconds, _signing_key())
+    settings = get_settings()
+    pending = approvals.list_pending(vault, settings.approval_sla_seconds, _signing_key(),
+                                     confirm_ttl_seconds=settings.confirm_ttl_seconds)
     if tenant is None:
         return pending
     # H7: the queue carries evidence, so a scoped caller only sees their own tenant's.
@@ -324,6 +330,42 @@ async def resolve_approval_api(
         sla_seconds=get_settings().approval_sla_seconds,
         dual_approval_intents=get_settings().dual_approval_intents,
         reviewer_registry=_reviewer_registry(),
+        confirm_ttl_seconds=get_settings().confirm_ttl_seconds,
+    )
+    if "error" in result:
+        raise HTTPException(status_code=409, detail=result["error"])
+    return result
+
+
+@app.post("/api/confirmations/{case_id}")
+async def confirm_case_api(
+    case_id: str,
+    req: ApprovalRequest,
+    confirmer: str = Depends(require_confirmer),
+    tenant: str | None = Depends(caller_tenant),
+) -> dict[str, Any]:
+    """The person an agent acts for confirms (or refuses) a CONFIRM plan.
+
+    Same checks as an approval (tenant, submitter may not confirm, deny and steer
+    rules re-checked on the frozen evidence, dual control where configured), but it
+    only answers CONFIRM cases and expires after MARSHALIX_CONFIRM_TTL_SECONDS."""
+    if tenant is not None and approvals.case_tenant(get_vault(), case_id) != tenant:
+        raise HTTPException(status_code=404, detail="case not found")
+    settings = get_settings()
+    result = await approvals.resolve(
+        get_vault(),
+        get_governor(),
+        get_executor(),
+        case_id,
+        approved=req.approved,
+        reviewer=confirmer,
+        note=req.note,
+        signing_key=_signing_key(),
+        sla_seconds=settings.approval_sla_seconds,
+        dual_approval_intents=settings.dual_approval_intents,
+        reviewer_registry=_reviewer_registry(),
+        confirm_only=True,
+        confirm_ttl_seconds=settings.confirm_ttl_seconds,
     )
     if "error" in result:
         raise HTTPException(status_code=409, detail=result["error"])
@@ -578,7 +620,9 @@ def _apply_fail_closed_downgrades(
         untrusted case-body evidence — C1 / F-01.
     Demos/sandboxes (dry_run, or allow_untrusted) keep the ALLOW as a simulation.
     """
-    if decision.verdict != Verdict.ALLOW:
+    # CONFIRM carries an allowed plan too, so it is downgraded on the same grounds:
+    # a person confirming a plan built on untrusted evidence is still the wrong check.
+    if decision.verdict not in (Verdict.ALLOW, Verdict.CONFIRM):
         return
     if debate_degraded(outputs):
         logger.warning(
@@ -589,6 +633,7 @@ def _apply_fail_closed_downgrades(
         decision.matched_rule = "llm_unavailable"
         decision.allowed_tools = []
         decision.action_plan = ActionPlan()
+        decision.guidance = ""
         return
     if not dry_run and not allow_untrusted and not bundle_is_trusted(bundle):
         logger.warning(
@@ -600,6 +645,7 @@ def _apply_fail_closed_downgrades(
         decision.matched_rule = "untrusted_evidence"
         decision.allowed_tools = []
         decision.action_plan = ActionPlan()
+        decision.guidance = ""
 
 
 async def _process_case(
@@ -691,12 +737,14 @@ async def _process_case(
     # Global emergency stop (EU AI Act art 14): while the kill-switch is engaged,
     # no new action may auto-execute. Downgrade an ALLOW to ESCALATE so it waits
     # for a human once the switch is released.
-    if decision.verdict == Verdict.ALLOW and approvals.kill_switch_active(vault):
-        logger.warning("case %s: ALLOW blocked — kill-switch engaged", case.case_id)
+    held = decision.verdict in (Verdict.ALLOW, Verdict.CONFIRM)
+    if held and approvals.kill_switch_active(vault):
+        logger.warning("case %s: %s blocked — kill-switch engaged", case.case_id, decision.verdict.value)
         decision.verdict = Verdict.ESCALATE
         decision.matched_rule = "kill_switch_active"
         decision.allowed_tools = []
         decision.action_plan = ActionPlan()
+        decision.guidance = ""
 
     from datetime import UTC, datetime, timedelta
 
@@ -728,9 +776,12 @@ async def _process_case(
         # Guard observations (velocity window, tool pin, delegation) — the
         # stateful facts replay cannot recompute, frozen with the decision.
         "guards": guard_result.as_record(),
-        # Intervention mode in effect and, for "guide", the approved alternative.
-        # Not signed: advice for people, it does not change what may execute.
+        # Intervention mode in effect (policy-wide "mode") and the guidance shown to
+        # the agent or the person. A rule's own guidance (steer_if / confirm_if) wins
+        # over the policy's "guide_to". Not signed on their own: both follow from the
+        # signed policy_sha256 and matched_rule.
         **mode_info,
+        "guidance": decision.guidance or mode_info.get("guidance", ""),
     })
 
     exec_result = await executor.run(decision)
@@ -743,6 +794,7 @@ async def _process_case(
         vault_ref=decision.decision_id,
         execution_status=exec_result.status.value,
         dry_run=executor.dry_run,
+        guidance=decision.guidance or mode_info.get("guidance", ""),
     )
 
 
