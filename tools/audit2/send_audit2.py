@@ -58,7 +58,7 @@ def main() -> None:
     out.mkdir(exist_ok=True)
 
     def run(name: str) -> str:
-        env, url, model = PROVIDERS[name]
+        _, url, model = PROVIDERS[name]
         if not keys[name]:
             return f"{name}: пропуск (нет ключа)"
         try:
