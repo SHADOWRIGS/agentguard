@@ -152,6 +152,10 @@ class Decision(BaseModel):
     # Ed25519 public key (hex) the signature can be checked against OFFLINE.
     # Recorded for auditors; verification always uses a trusted key, never this.
     public_key: str = ""
+    # SHA-256 of the exact policy text used (content hash, not just id+version).
+    # Bound into the signature so one signature proves the precise policy that
+    # produced the decision — not only the vault hash-chain.
+    policy_sha256: str = ""
     # Hash of the frozen evidence the decision was made on — bound into the
     # signature so a decision can be tied to exactly its evidence (AI Act art 12).
     evidence_bundle_hash: str = ""
