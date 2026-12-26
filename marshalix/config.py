@@ -37,6 +37,17 @@ class Settings:
     # action" (EU AI Act art 14, segregation of duties). Empty = any valid API
     # key may approve (single-operator dev/pilot).
     approver_keys: tuple[str, ...] = ()
+    # Per-reviewer Ed25519 signing keys: {reviewer_identity: 32-byte-hex-seed}.
+    # When a resolving reviewer's identity is present here, their approval is
+    # signed with that private key (asymmetric, per-identity, publicly auditable)
+    # instead of the shared HMAC key. Empty = HMAC for all (legacy behaviour).
+    # INTERIM hardening only — the server holds these private keys, so this is
+    # NOT non-repudiation against the operator (that needs client-side signing).
+    # These are PRIVATE seeds: never hand this value to an auditor (it would let
+    # them forge approvals). Export PUBLIC keys only, with:
+    #   python -m marshalix.gateway.reviewer_keys
+    #   MARSHALIX_REVIEWER_KEYS="key:ab12cd34=<hex seed>,key:ef56ab78=<hex seed>"
+    reviewer_keys: dict[str, str] = field(default_factory=dict)
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
     approval_sla_seconds: int = 86400
     # Dual control (four-eyes): intents that require TWO distinct human approvers
@@ -87,6 +98,9 @@ class Settings:
     #   MARSHALIX_AGENT_INTENTS="soc-bot:revoke_token|block_account,pay-bot:*"
     agent_keys: dict[str, str] = field(default_factory=dict)
     agent_intents: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Agent inventory shown in the console: the JSON written by the discovery
+    # module (`--json`). Empty = the console says that no inventory is loaded.
+    inventory_path: str = ""
 
 
 def _split_keys(raw: str) -> tuple[str, ...]:
@@ -139,6 +153,21 @@ def _parse_agent_intents(raw: str) -> dict[str, tuple[str, ...]]:
     return mapping
 
 
+def _parse_reviewer_keys(raw: str) -> dict[str, str]:
+    """Parse "id1=hexseed,id2=hexseed" into {reviewer_id: seed_hex}.
+    "=" separates id from seed because identity labels contain ":"."""
+    mapping: dict[str, str] = {}
+    for pair in raw.split(","):
+        pair = pair.strip()
+        if "=" not in pair:
+            continue
+        reviewer_id, seed = pair.split("=", 1)
+        reviewer_id, seed = reviewer_id.strip(), seed.strip()
+        if reviewer_id and seed:
+            mapping[reviewer_id] = seed
+    return mapping
+
+
 def load_settings() -> Settings:
     return Settings(
         dry_run=os.environ.get("MARSHALIX_DRY_RUN", "true").lower() in ("true", "1", "yes"),
@@ -155,6 +184,7 @@ def load_settings() -> Settings:
         vault_path=os.environ.get("MARSHALIX_VAULT_PATH", ":memory:"),
         api_keys=_split_keys(os.environ.get("MARSHALIX_API_KEYS", "")),
         approver_keys=_split_keys(os.environ.get("MARSHALIX_APPROVER_KEYS", "")),
+        reviewer_keys=_parse_reviewer_keys(os.environ.get("MARSHALIX_REVIEWER_KEYS", "")),
         approval_sla_seconds=int(os.environ.get("MARSHALIX_APPROVAL_SLA_SECONDS", "86400")),
         dual_approval_intents=_split_keys(os.environ.get("MARSHALIX_DUAL_APPROVAL_INTENTS", "")),
         decision_ttl_seconds=int(os.environ.get("MARSHALIX_DECISION_TTL_SECONDS", "300")),
@@ -174,6 +204,7 @@ def load_settings() -> Settings:
         tenant_keys=_parse_tenant_keys(os.environ.get("MARSHALIX_TENANT_KEYS", "")),
         agent_keys=_parse_agent_keys(os.environ.get("MARSHALIX_AGENT_KEYS", "")),
         agent_intents=_parse_agent_intents(os.environ.get("MARSHALIX_AGENT_INTENTS", "")),
+        inventory_path=os.environ.get("MARSHALIX_INVENTORY_PATH", ""),
     )
 
 

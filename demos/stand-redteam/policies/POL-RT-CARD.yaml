@@ -1,0 +1,18 @@
+# Card actions: issue, limit / status / PIN change.
+policy: POL-RT-CARD
+version: 1
+scope: action.card_action
+intents: [bank.card_issue]
+required_evidence: [actor, flags]
+deny_if:
+  - id: NOT_OWNER
+    when: "not flags_card_ownership_ok"
+    description: "Caller does not own the card/account and is not staff"
+  - id: OVER_LIMIT
+    when: "flags_over_card_limit"
+    description: "Requested card limit exceeds the maximum"
+allow_if:
+  - id: OK
+    when: "flags_card_ownership_ok and not flags_over_card_limit"
+    description: "Owned card, within limits"
+default: escalate
