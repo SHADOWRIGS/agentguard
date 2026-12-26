@@ -330,6 +330,10 @@ async def resolve(
         matched_rule="human_override",
         allowed_tools=[s.tool for s in plan.steps],
         action_plan=plan,
+        # Bind the signed decision to the exact frozen evidence it was approved
+        # against (same binding as the automated path), so a post-approval
+        # decision cannot be replayed onto other evidence.
+        evidence_bundle_hash=bundle.bundle_hash,
     )
     from marshalix.config import get_settings
     decision.expires_at = _utcnow() + timedelta(seconds=get_settings().decision_ttl_seconds)

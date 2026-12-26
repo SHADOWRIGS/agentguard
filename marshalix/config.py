@@ -208,9 +208,15 @@ def assert_live_mode_secure(settings: Settings) -> None:
                 problems.append(
                     "MARSHALIX_ED25519_PRIVATE_KEY must be 32 bytes of hex"
                 )
-    elif settings.signing_key == DEFAULT_SIGNING_KEY:
+    # The symmetric signing key is ALWAYS in use — regardless of the decision
+    # signing algorithm it signs human-approval reviewer signatures and
+    # kill-switch records (approvals._reviewer_signature). So the built-in dev
+    # key must be rejected in live mode even when signing_algo == "ed25519";
+    # otherwise those HMACs are forgeable with a publicly-known key.
+    if settings.signing_key == DEFAULT_SIGNING_KEY:
         problems.append(
-            "MARSHALIX_SIGNING_KEY is the built-in dev key — set a real secret"
+            "MARSHALIX_SIGNING_KEY is the built-in dev key — set a real secret "
+            "(it signs human-approval and kill-switch records even under ed25519)"
         )
     if not settings.api_keys:
         problems.append(
