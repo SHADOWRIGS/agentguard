@@ -65,7 +65,8 @@ def record(inventory: Path | None) -> dict:
         cases = get("/api/cases")
         data = {
             "cases": cases, "approvals": get("/api/approvals"), "inventory": get("/api/inventory"),
-            "verify": get("/api/journal/verify"),
+            "verify": get("/api/journal/verify"), "activity": get("/api/activity"), "policies": get("/api/policies"),
+            "overview": get("/api/overview"),
             "timelines": {c["case_id"]: get(f"/api/cases/{c['case_id']}")["timeline"] for c in cases},
             "replays": {}, "outcomes": {},
         }

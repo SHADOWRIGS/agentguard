@@ -16,7 +16,7 @@
 
   const T = {
     en: {
-      lang: "Русский", modeLabel: "Mode", modes: { enforce: "Enforce: the verdict applies as is", confirm: "Confirm: a person confirms every allowed action", guide: "Guide: stopped actions get the approved way", monitor: "Monitor: trial run, nothing really executes" }, guidance: "Approved way", overview: "Overview", total: "All decisions", speed: "Time to decide", p50: "typical", p95: "slowest 5%", overdue: "past the deadline", nextDeadline: "Next deadline", topRules: "Rules that stop agents most", topAgents: "Agents stopped most", openWaiting: "Open the queue", unregisteredAgents: "agents found that are not in the registry", openAgents: "Open agents", noData: "No decisions yet.", sigCheck: "Check the signature", sigGood: "Signature matches: the record says exactly what was signed.", sigBad: "Signature does not match: the record was changed after signing.", sigDemo: "In the sample the signature was checked when it was recorded.", decisions: "Decisions", waiting: "Waiting for a person", journal: "Journal", agents: "Agents",
+      lang: "Русский", activity: "Agent activity", policies: "Policies", drift: "Behaviour changed", noDrift: "No agent changed its behaviour.", driftNote: "The latest 20 requests of each agent compared with its earlier ones. A signal for a person to look, not a block.", driftKinds: { new_intent: "New kinds of request: ", new_tool: "New tools: ", stop_rate_up: "More requests stopped: " }, cases: "Requests", firstSeen: "First seen", lastSeen: "Last seen", asks: "Asks for", stoppedBy: "Stopped by", tools: "Tools", decided: "decided", deny: "Deny if", allow: "Allow if", defaultIs: "If no rule fits", escalateTo: "Goes to", needs: "Needs evidence", noAgents: "No requests from named agents yet.", noPolicies: "No policy is loaded.", fallthrough: "No rule fitted", modeLabel: "Mode", modes: { enforce: "Enforce: the verdict applies as is", confirm: "Confirm: a person confirms every allowed action", guide: "Guide: stopped actions get the approved way", monitor: "Monitor: trial run, nothing really executes" }, guidance: "Approved way", overview: "Overview", total: "All decisions", speed: "Time to decide", p50: "typical", p95: "slowest 5%", overdue: "past the deadline", nextDeadline: "Next deadline", topRules: "Rules that stop agents most", topAgents: "Agents stopped most", openWaiting: "Open the queue", unregisteredAgents: "agents found that are not in the registry", openAgents: "Open agents", noData: "No decisions yet.", sigCheck: "Check the signature", sigGood: "Signature matches: the record says exactly what was signed.", sigBad: "Signature does not match: the record was changed after signing.", sigDemo: "In the sample the signature was checked when it was recorded.", decisions: "Decisions", waiting: "Waiting for a person", journal: "Journal", agents: "Agents",
       all: "All", ok: "Allowed", no: "Denied", wait: "Waiting", search: "Search agent, action or rule",
       ALLOW: "Allowed", DENY: "Denied", ESCALATE: "Waiting for a person", REQUIRE_MORE_EVIDENCE: "Needs more evidence", PENDING: "In progress",
       approved: "Allowed by a person", refused: "Denied by a person", first_approval: "Waiting for a second person",
@@ -49,7 +49,7 @@
       codes: { no_rule_matched: "No rule fits, so the policy does not guess.", no_matching_policy: "No policy covers this action.", no_policy_loaded: "No policy is loaded.", role_conflict: "The models disagree strongly.", default_deny: "No rule allows it.", human_override: "A person allowed it.", llm_unavailable: "A model did not answer.", untrusted_evidence: "The evidence comes only from the agent itself.", kill_switch_active: "The emergency stop is on.", mode_confirm: "The policy asks a person to confirm every action it allows. Rule: ", missing: "Evidence is missing: ", rule_error: "A rule could not be computed: " },
     },
     ru: {
-      lang: "English", modeLabel: "Режим", modes: { enforce: "Применять: решение действует как есть", confirm: "Подтверждать: каждое разрешённое действие подтверждает человек", guide: "Направлять: остановленному действию подсказывается разрешённый путь", monitor: "Наблюдать: пробный прогон, ничего не выполняется" }, guidance: "Разрешённый путь", overview: "Обзор", total: "Всего решений", speed: "Время решения", p50: "обычно", p95: "самые медленные 5%", overdue: "просрочено", nextDeadline: "Ближайший срок", topRules: "Правила, которые чаще всего останавливают агентов", topAgents: "Чаще всего остановлены", openWaiting: "Открыть очередь", unregisteredAgents: "найденных агентов нет в реестре", openAgents: "Открыть агентов", noData: "Решений пока нет.", sigCheck: "Проверить подпись", sigGood: "Подпись сходится: запись говорит ровно то, что было подписано.", sigBad: "Подпись не сходится: запись изменили после подписи.", sigDemo: "В примере подпись проверена при записи.", decisions: "Решения", waiting: "Ждут человека", journal: "Журнал", agents: "Агенты",
+      lang: "English", activity: "Активность агентов", policies: "Политики", drift: "Поведение изменилось", noDrift: "Ни один агент не изменил поведение.", driftNote: "Последние 20 запросов каждого агента сравниваются с его прежними. Это сигнал посмотреть, а не блокировка.", driftKinds: { new_intent: "Новые виды запросов: ", new_tool: "Новые инструменты: ", stop_rate_up: "Остановленных стало больше: " }, cases: "Запросов", firstSeen: "Впервые", lastSeen: "Последний раз", asks: "Просит", stoppedBy: "Остановлен правилом", tools: "Инструменты", decided: "решений", deny: "Отказать, если", allow: "Разрешить, если", defaultIs: "Если ни одно правило не подошло", escalateTo: "Кому уходит", needs: "Нужны улики", noAgents: "Запросов от названных агентов пока нет.", noPolicies: "Политики не загружены.", fallthrough: "Ни одно правило не подошло", modeLabel: "Режим", modes: { enforce: "Применять: решение действует как есть", confirm: "Подтверждать: каждое разрешённое действие подтверждает человек", guide: "Направлять: остановленному действию подсказывается разрешённый путь", monitor: "Наблюдать: пробный прогон, ничего не выполняется" }, guidance: "Разрешённый путь", overview: "Обзор", total: "Всего решений", speed: "Время решения", p50: "обычно", p95: "самые медленные 5%", overdue: "просрочено", nextDeadline: "Ближайший срок", topRules: "Правила, которые чаще всего останавливают агентов", topAgents: "Чаще всего остановлены", openWaiting: "Открыть очередь", unregisteredAgents: "найденных агентов нет в реестре", openAgents: "Открыть агентов", noData: "Решений пока нет.", sigCheck: "Проверить подпись", sigGood: "Подпись сходится: запись говорит ровно то, что было подписано.", sigBad: "Подпись не сходится: запись изменили после подписи.", sigDemo: "В примере подпись проверена при записи.", decisions: "Решения", waiting: "Ждут человека", journal: "Журнал", agents: "Агенты",
       all: "Все", ok: "Разрешено", no: "Отказано", wait: "Ждут", search: "Агент, действие или правило",
       ALLOW: "Разрешено", DENY: "Отказано", ESCALATE: "Ждёт человека", REQUIRE_MORE_EVIDENCE: "Не хватает улик", PENDING: "В работе",
       approved: "Разрешил человек", refused: "Отказал человек", first_approval: "Ждёт второго человека",
@@ -117,18 +117,20 @@
     if (path === "/api/kill-switch") return { active: Boolean(demo.stopped) };
     if (path === "/api/inventory") return demo.inventory;
     if (path.endsWith("/signature")) return { valid: true, demo: true };
+    if (path === "/api/activity") return demo.activity || [];
+    if (path === "/api/policies") return demo.policies || [];
     if (path === "/api/overview") {
       const k = c => tone(c), n = kind => cases.filter(c => k(c) === kind).length, top = {};
       cases.filter(c => c.verdict !== "ALLOW" && c.matched_rule).forEach(c => { top[c.matched_rule] = (top[c.matched_rule] || 0) + 1; });
       return { counts: { total: cases.length, allowed: n("ok"), denied: n("no"), waiting: n("wait") }, waiting: { count: waits().length, overdue: 0, next_deadline: null },
-        top_rules: Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, count]) => ({ name, count })), top_agents: [], decision_ms: { p50: null, p95: null, n: 0 }, kill_switch: Boolean(demo.stopped) };
+        top_rules: Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, count]) => ({ name, count })), top_agents: demo.overview?.top_agents || [], decision_ms: demo.overview?.decision_ms || { p50: null, p95: null, n: 0 }, kill_switch: Boolean(demo.stopped) };
     }
     if (path === "/api/journal/verify") return demo.verify;
     return Object.values(demo.timelines).flat().sort((a, b) => a.timestamp < b.timestamp ? 1 : -1).slice(0, 100);
   };
   const api = demo ? played : live;
 
-  const S = { cases: [], approvals: [], stopped: false, filter: "all", query: "", more: 100, open: "", timeline: null, replay: null, view: "overview", overview: null, sig: null, journal: null, check: null, inventory: null, error: "" };
+  const S = { cases: [], approvals: [], stopped: false, filter: "all", query: "", more: 100, open: "", timeline: null, replay: null, view: "overview", overview: null, activity: null, policies: null, sig: null, journal: null, check: null, inventory: null, error: "" };
   const outcome = c => c.human && c.human !== "waiting" ? c.human : c.verdict;
   const tone = c => c.human === "waiting" || c.human === "first_approval" ? "wait" : c.human === "refused" || c.verdict === "DENY" ? "no" : c.verdict === "ALLOW" ? "ok" : "wait";
   const SHAPE = { ok: "M2 8.5 6 12.5 14 3.5", no: "M3 3 13 13M13 3 3 13", wait: "M8 3V8L11.5 10M8 1A7 7 0 1 1 7.99 1" };
@@ -191,6 +193,7 @@
 
   const cell = (label, ...kids) => h("td", { "data-l": t(label) }, h("div", {}, kids));
   const table = (cols, rows) => h("div", { class: "card" }, h("table", {}, h("thead", {}, h("tr", {}, cols.map(c => h("th", { scope: "col" }, t(c))))), h("tbody", {}, rows)));
+  const driftLine = d => `${within("driftKinds", d.kind)}${d.items ? d.items.map(i => within("acts", i)).join(", ") : `${Math.round(d.before * 100)}% → ${Math.round(d.now * 100)}%`}`;
   const ms = v => v == null ? "—" : v < 1000 ? `${Math.round(v)} ms` : `${(v / 1000).toFixed(1)} s`;
   const tile = (label, value, kind, href) => h("a", { class: `tile ${kind || ""}`, href }, h("b", {}, value), h("span", {}, t(label)));
   const VIEWS = {
@@ -207,6 +210,9 @@
         h("div", { class: "card" }, h("h2", {}, t("speed")), h("dl", { class: "kv" }, h("dt", {}, t("p50")), h("dd", {}, ms(o.decision_ms.p50)), h("dt", {}, t("p95")), h("dd", {}, ms(o.decision_ms.p95)))),
         o.top_rules.length > 0 && h("div", { class: "card" }, h("h2", {}, t("topRules")), h("ol", {}, o.top_rules.map(r => h("li", {}, h("b", {}, r.count), " ", reason(r.name))))),
         o.top_agents.length > 0 && h("div", { class: "card" }, h("h2", {}, t("topAgents")), h("ol", {}, o.top_agents.map(a => h("li", {}, h("b", {}, a.count), " ", a.name)))),
+        (S.activity || []).some(a => a.drift.length) && h("div", { class: "card no" }, h("h2", {}, t("drift")),
+          h("ul", {}, S.activity.filter(a => a.drift.length).slice(0, 5).map(a => h("li", {}, h("strong", {}, a.agent_id || t("unnamed")), h("div", { class: "dim" }, a.drift.map(driftLine).join("; "))))),
+          h("div", {}, h("a", { class: "btn", href: "#activity" }, t("activity")))),
         unreg > 0 && h("div", { class: "card wait" }, h("p", {}, h("b", {}, unreg), " ", t("unregisteredAgents")), h("div", {}, h("a", { class: "btn", href: "#agents" }, t("openAgents")))))];
     },
     decisions: () => {
@@ -224,6 +230,19 @@
         h("button", { class: "main", on: async e => { e.target.disabled = true; e.target.textContent = t("checking"); await act(async () => { S.check = await api("/api/journal/verify"); }); } }, t("check"))),
       h("h2", { class: "lead" }, t("latest")), S.journal && table(["time", "event", "case", "fingerprint"], S.journal.map(e => h("tr", {}, cell("time", when(e.timestamp)), cell("event", within("events", e.event_type)),
         cell("case", e.case_id === "system" ? "" : h("a", { href: `#case-${e.case_id}` }, e.case_id.slice(0, 8))), cell("fingerprint", h("code", { title: e.entry_hash }, short(e.entry_hash))))))],
+    activity: () => !S.activity ? [] : !S.activity.length ? [h("p", { class: "list empty" }, t("noAgents"))] : [
+      h("p", { class: "dim lead" }, S.activity.some(a => a.drift.length) ? t("driftNote") : `${t("noDrift")} ${t("driftNote")}`),
+      table(["name", "cases", "asks", "stoppedBy", "lastSeen"], S.activity.map(a => h("tr", {},
+        cell("name", h("strong", {}, a.agent_id || t("unnamed")), a.drift.length > 0 && h("div", {}, verdict("no", t("drift"))), a.drift.map(d => h("div", { class: "dim" }, driftLine(d)))),
+        cell("cases", h("b", {}, a.cases), h("div", { class: "dim" }, `${t("ok")} ${a.allowed} · ${t("no")} ${a.denied} · ${t("wait")} ${a.waiting}`)),
+        cell("asks", a.intents.map(i => `${within("acts", i.name)} (${i.count})`).join(", "), a.tools.length > 0 && h("div", { class: "dim" }, `${t("tools")}: ${a.tools.join(", ")}`)),
+        cell("stoppedBy", a.stopped_by.map(r => `${r.name} (${r.count})`).join(", ")),
+        cell("lastSeen", when(a.last_seen), h("div", { class: "dim" }, `${t("firstSeen")} ${when(a.first_seen)}`)))))],
+    policies: () => !S.policies ? [] : !S.policies.length ? [h("p", { class: "list empty" }, t("noPolicies"))] : [h("div", { class: "ov" }, S.policies.map(p => h("div", { class: "card" },
+      h("div", {}, h("h2", {}, `${p.policy_id} v${p.version}`), h("p", { class: "dim" }, p.scope), h("p", { class: "dim" }, `${t("modeLabel")}: ${within("modes", p.mode)}`), p.guide_to && h("p", {}, h("b", {}, `${t("guidance")}: `), p.guide_to)),
+      ["deny", "allow"].map(kind => p.rules.some(r => r.kind === kind) && h("div", {}, h("h3", {}, t(kind)), h("ol", {}, p.rules.filter(r => r.kind === kind).map(r => h("li", {}, h("b", {}, r.id), " ", r.description || r.when, h("span", { class: "dim" }, ` · ${r.decided} ${t("decided")}`)))))),
+      h("div", {}, h("dl", { class: "kv" }, h("dt", {}, t("defaultIs")), h("dd", {}, p.default === "deny" ? t("no") : t("wait"), h("span", { class: "dim" }, ` · ${p.fallthrough} ${t("decided")}`)),
+        p.escalate_to && [h("dt", {}, t("escalateTo")), h("dd", {}, p.escalate_to)], p.required_evidence.length > 0 && [h("dt", {}, t("needs")), h("dd", {}, p.required_evidence.join(", "))])))))],
     agents: () => !S.inventory ? [] : !S.inventory.available ? [h("p", { class: "list empty" }, t("noInventory"))] : [
       h("p", { class: "dim lead" }, t("inventoryNote")), table(["name", "priority", "registry", "owner", "seen"], S.inventory.agents.map(a => h("tr", {},
         cell("name", h("strong", {}, a.name), h("div", { class: "dim" }, a.reasons.join("; "))), cell("priority", h("span", { class: `v ${a.priority === "high" ? "no" : a.priority === "low" ? "ok" : "wait"}` }, t(a.priority)), h("div", { class: "dim" }, a.priority_reasons.map(r => within("because", r)).join("; "))),
@@ -253,6 +272,8 @@
       if (view === "journal") S.journal = await api("/api/journal");
       if (view === "agents" || view === "overview") S.inventory = await api("/api/inventory");
       if (view === "overview") S.overview = await api("/api/overview");
+      if (view === "overview" || view === "activity") S.activity = await api("/api/activity");
+      if (view === "policies") S.policies = await api("/api/policies");
       if (open !== S.open || view !== S.view) return;  // the person moved on while this was loading
       S.timeline = timeline;
       if (!keep) say();
