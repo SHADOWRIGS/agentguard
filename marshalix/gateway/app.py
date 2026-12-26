@@ -642,6 +642,21 @@ async def _process_case(
     from marshalix.governor.modes import apply_mode
     mode_info = apply_mode(decision, policy, dry_run=executor.dry_run)
 
+    # Guards (tighten-only): delegation scope, tool manifest pinning, velocity
+    # budget. Recorded in the decision so the outcome is explainable/replayable.
+    from marshalix.gateway.deps import get_velocity
+    from marshalix.guards import apply_guards
+    guard_result = apply_guards(
+        decision,
+        intent=intent,
+        input_data=input_data,
+        tenant_id=tenant_id,
+        actor=agent_id or submitted_by,
+        velocity=get_velocity(),
+        tool_pins=settings.tool_pins or None,
+        agent_intents=settings.agent_intents or None,
+    )
+
     # Global emergency stop (EU AI Act art 14): while the kill-switch is engaged,
     # no new action may auto-execute. Downgrade an ALLOW to ESCALATE so it waits
     # for a human once the switch is released.
@@ -679,6 +694,9 @@ async def _process_case(
         "policy_snapshot": policy.snapshot() if policy is not None else None,
         # Exactly the value bound into the signature above.
         "policy_sha256": decision.policy_sha256,
+        # Guard observations (velocity window, tool pin, delegation) — the
+        # stateful facts replay cannot recompute, frozen with the decision.
+        "guards": guard_result.as_record(),
         # Intervention mode in effect and, for "guide", the approved alternative.
         # Not signed: advice for people, it does not change what may execute.
         **mode_info,
@@ -756,6 +774,16 @@ def _replay(case_id: str) -> dict[str, Any]:
     )
     from marshalix.governor.modes import apply_mode
     apply_mode(replayed, policy, dry_run=get_executor().dry_run)
+
+    # Guards are tighten-only and partly stateful (velocity window): re-apply the
+    # outcome recorded at decision time instead of recomputing it.
+    rec_rule = decision_entry.payload.get("matched_rule", "")
+    if decision_entry.payload.get("guards") and rec_rule.startswith("guard_"):
+        from marshalix.models import ActionPlan as _AP
+        replayed.verdict = Verdict(decision_entry.payload.get("verdict", "DENY"))
+        replayed.matched_rule = rec_rule
+        replayed.allowed_tools = []
+        replayed.action_plan = _AP()
 
     original_verdict = decision_entry.payload.get("verdict", "")
     original_rule = decision_entry.payload.get("matched_rule", "")
