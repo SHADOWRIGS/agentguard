@@ -7,13 +7,16 @@ equal to ``governor/sign.py``, ``governor/dsl.py`` and ``models.py``.
     python verify_offline.py --public-key KEY_HEX --export case.json
     python verify_offline.py --public-key KEY_HEX --vault vault.db [--expect-head HASH]
 
-Get the public key from the bank through a separate channel. A key printed inside
+Add ``--reviewer-key ID=KEY_HEX`` for each reviewer to check human approvals and the
+kill switch too. Then an approval that cannot be checked is an error.
+
+Get the public keys from the bank through a separate channel. A key printed inside
 the file being checked proves nothing, so it is never used to verify.
 
 What a pass means: every decision was signed by the holder of the private key and
 has not changed since, and the evidence and the policy text are the ones that were
-signed. Other records (votes of models, human approvals, execution results) are covered only by
-the hash chain. Someone who can rewrite the whole file can rebuild that chain, so
+signed. Human approvals are proven only with ``--reviewer-key``. Other records (votes
+of models, execution results) are covered only by the hash chain. Someone who can rewrite the whole file can rebuild that chain, so
 compare its head with one you noted earlier (``--expect-head``).
 
 Exit code: 0 everything verified, 1 something did not verify, 2 input unreadable.
@@ -37,6 +40,11 @@ _SIGNED_FIELDS = (
     "decision_id", "policy_id", "policy_version", "verdict", "matched_rule",
     "allowed_tools", "action_plan", "evidence_bundle_hash", "policy_sha256",
 )
+
+
+# Written next to the signed body, so not part of it.
+_OVERRIDE_META = ("reviewer_signature", "reviewer_sig_algo", "reviewer_public_key")
+_KILL_SWITCH_META = ("signature", "sig_algo", "public_key")
 
 
 def _canonical(obj: Any) -> bytes:
@@ -70,6 +78,20 @@ def check_decision(case_id: str, decision: dict[str, Any], key: Ed25519PublicKey
         key.verify(bytes.fromhex(decision["signature"]), _canonical(payload))
     except (InvalidSignature, ValueError, TypeError):
         return "signature does not match: the decision was changed or signed with another key"
+    return ""
+
+
+def check_person(record: dict[str, Any], who: str, meta: tuple[str, str, str], keys: dict[str, Ed25519PublicKey]) -> str:
+    """Return "" when ``who`` signed the record, otherwise the reason this is not proven."""
+    signature, algo, _ = (record.get(name) for name in meta)
+    if algo != "ed25519":
+        return "signed with the shared server secret, so it does not prove who made it"
+    if who not in keys:
+        return "no trusted key was given for this person"
+    try:
+        keys[who].verify(bytes.fromhex(signature), _canonical({k: v for k, v in record.items() if k not in meta}))
+    except (InvalidSignature, ValueError, TypeError):
+        return "signature does not match: the record was changed or signed with another key"
     return ""
 
 
@@ -121,13 +143,18 @@ def _payload(raw: str) -> dict[str, Any]:
 
 
 class Report:
-    def __init__(self) -> None:
+    def __init__(self, reviewer_keys: dict[str, Ed25519PublicKey] | None = None) -> None:
+        self.reviewer_keys = reviewer_keys or {}
         self.decisions = 0
+        self.approvals_verified = 0
+        self.approvals_not_verified = 0
         self.records = 0
         self.head = ""
         self.errors: list[str] = []
         self.notes: list[str] = []
         self._policies: set[str] = set()
+        self._first_approvers: dict[str, set[str]] = {}
+        self._approvals: dict[str, dict[str, Any]] = {}  # case -> proven final approval, not used yet
 
     @property
     def ok(self) -> bool:
@@ -139,6 +166,13 @@ class Report:
         if error := check_decision(case_id, decision, key):
             self.errors.append(f"{where}: {error}")
             return
+        if self.reviewer_keys and decision["matched_rule"] == "human_override":
+            approval = self._approvals.pop(case_id, None)
+            if approval is None:
+                self.errors.append(f"{where}: no proven human approval stands before it")
+            elif (approval.get("bundle_hash"), approval.get("policy_version")) != (
+                    decision["evidence_bundle_hash"], decision["policy_version"]):
+                self.errors.append(f"{where}: the human approved other evidence or another policy version")
         for error, note in (check_evidence(case_id, decision, evidence), check_policy(decision, self._policies)):
             if error:
                 self.errors.append(f"{where}: {error}")
@@ -146,9 +180,45 @@ class Report:
                 self.notes.append(f"{where}: {note}")
 
 
-def _check_records(records: Iterable[Record], key: Ed25519PublicKey, *, linked: bool) -> Report:
+    def _person(self, where: str, record: dict[str, Any], who: str, meta: tuple[str, str, str]) -> bool:
+        """Without reviewer keys nothing is proven and nothing fails: a note says so once."""
+        error = check_person(record, who, meta, self.reviewer_keys)
+        if not error:
+            self.approvals_verified += 1
+            return True
+        self.approvals_not_verified += 1
+        if self.reviewer_keys:
+            self.errors.append(f"{where}: {error}")
+        return False
+
+    def add_override(self, case_id: str, record: dict[str, Any]) -> None:
+        who = str(record.get("reviewer", ""))
+        where = f"case {case_id}, answer of {who or '?'}"
+        if record.get("approved") is False and (who == "system:sla" or who.startswith("kill_switch:")):
+            return  # the server's own refusal: no person signed it, and it can allow nothing
+        if not self._person(where, record, who, _OVERRIDE_META):
+            return
+        if record.get("case_id") != case_id:
+            self.errors.append(f"{where}: it was signed for another case")
+        elif record.get("approved") is not True:
+            self._approvals.pop(case_id, None)
+        elif record.get("stage") == "first_approval":
+            self._first_approvers.setdefault(case_id, set()).add(who)
+        elif record.get("stage") == "final" and not self._first_approvers.get(case_id, set()) - {who}:
+            self.errors.append(f"{where}: the first of two approvals is not proven")
+        else:
+            self._approvals[case_id] = record
+
+    def add_kill_switch(self, record: dict[str, Any]) -> None:
+        who = str(record.get("operator", ""))
+        self._person(f"kill switch, {record.get('action', '?')} by {who or '?'}", record, who, _KILL_SWITCH_META)
+
+
+def _check_records(
+    records: Iterable[Record], key: Ed25519PublicKey, reviewer_keys: dict[str, Ed25519PublicKey] | None, *, linked: bool,
+) -> Report:
     """``linked`` is for a whole vault, where each record must name the one before it."""
-    report = Report()
+    report = Report(reviewer_keys)
     evidence: dict[str, dict[str, Any]] = {}
     prev = ""
     for r in records:
@@ -164,11 +234,17 @@ def _check_records(records: Iterable[Record], key: Ed25519PublicKey, *, linked: 
             evidence.setdefault(r.case_id, r.payload)
         elif r.event_type == "decision":
             report.add(r.case_id, r.payload, evidence.get(r.case_id), key)
+        elif r.event_type == "human_override":
+            report.add_override(r.case_id, r.payload)
+        elif r.event_type == "kill_switch":
+            report.add_kill_switch(r.payload)
+    if report.approvals_not_verified and not reviewer_keys:
+        report.notes.append(f"{report.approvals_not_verified} human approvals or stops were not checked: give --reviewer-key")
     report.head = prev if linked else ""
     return report
 
 
-def verify_export(package: Any, key: Ed25519PublicKey) -> Report:
+def verify_export(package: Any, key: Ed25519PublicKey, reviewer_keys: dict[str, Ed25519PublicKey] | None = None) -> Report:
     try:
         # JSON writes UTC as "Z"; the hash was taken over "+00:00".
         records = [
@@ -180,12 +256,14 @@ def verify_export(package: Any, key: Ed25519PublicKey) -> Report:
             raise TypeError
     except (KeyError, TypeError, AttributeError) as exc:
         raise ValueError("this is not a Marshall X case export") from exc
-    report = _check_records(records, key, linked=False)
+    report = _check_records(records, key, reviewer_keys, linked=False)
     report.notes.append("one case only: use --vault to check that no records are missing")
     return report
 
 
-def verify_vault(path: Path, key: Ed25519PublicKey, expect_head: str = "") -> Report:
+def verify_vault(
+    path: Path, key: Ed25519PublicKey, expect_head: str = "", reviewer_keys: dict[str, Ed25519PublicKey] | None = None,
+) -> Report:
     # Read-only: checking a vault must not be able to change it.
     conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     try:
@@ -193,7 +271,8 @@ def verify_vault(path: Path, key: Ed25519PublicKey, expect_head: str = "") -> Re
             "SELECT entry_id, event_type, case_id, payload, timestamp, prev_hash, entry_hash FROM vault ORDER BY seq"
         )
         report = _check_records(
-            (Record(i, ev, case, _payload(raw), ts, ph, h) for i, ev, case, raw, ts, ph, h in rows), key, linked=True)
+            (Record(i, ev, case, _payload(raw), ts, ph, h) for i, ev, case, raw, ts, ph, h in rows),
+            key, reviewer_keys, linked=True)
     finally:
         conn.close()
     if expect_head and expect_head != report.head:
@@ -203,9 +282,21 @@ def verify_vault(path: Path, key: Ed25519PublicKey, expect_head: str = "") -> Re
     return report
 
 
+def parse_reviewer_keys(items: list[str]) -> dict[str, Ed25519PublicKey]:
+    keys: dict[str, Ed25519PublicKey] = {}
+    for item in items:
+        who, sep, text = item.partition("=")
+        if not sep or not who.strip() or who.strip() in keys:
+            raise ValueError(f"--reviewer-key needs ID=KEY_HEX, one per person: {who!r}")
+        keys[who.strip()] = parse_public_key(text)
+    return keys
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="Check Marshall X decisions offline with a public key.")
     p.add_argument("--public-key", required=True, help="Ed25519 public key, 64 hex characters")
+    p.add_argument("--reviewer-key", action="append", default=[], metavar="ID=KEY_HEX",
+                   help="PUBLIC key of a reviewer, such as key:ab12cd34=...; repeatable")
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--export", type=Path, help="JSON from /api/cases/<id>/export")
     source.add_argument("--vault", type=Path, help="copy of the vault SQLite file")
@@ -215,10 +306,11 @@ def main(argv: list[str] | None = None) -> int:
         p.error("--expect-head works only with --vault")
     try:
         key = parse_public_key(args.public_key)
+        reviewers = parse_reviewer_keys(args.reviewer_key)
         if args.vault:
-            report = verify_vault(args.vault, key, args.expect_head)
+            report = verify_vault(args.vault, key, args.expect_head, reviewers)
         else:
-            report = verify_export(json.loads(args.export.read_text(encoding="utf-8")), key)
+            report = verify_export(json.loads(args.export.read_text(encoding="utf-8")), key, reviewers)
     except (OSError, ValueError, sqlite3.Error) as exc:
         print(f"cannot check: {exc}", file=sys.stderr)
         return 2
@@ -226,6 +318,7 @@ def main(argv: list[str] | None = None) -> int:
         report.errors.append("no decisions found, so nothing was verified")
     print(json.dumps({
         "verified": report.ok, "decisions": report.decisions, "records": report.records,
+        "approvals_verified": report.approvals_verified, "approvals_not_verified": report.approvals_not_verified,
         "chain_head": report.head, "errors": report.errors, "notes": report.notes,
     }, indent=2, ensure_ascii=False))
     return 0 if report.ok else 1

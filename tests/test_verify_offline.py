@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -129,7 +130,8 @@ def test_decision_after_human_approval_verifies(bank, capsys, tmp_path):
     path = tmp_path / "approved.json"
     path.write_text(client.get(f"/api/cases/{case}/export").text)
     code, out = _run(capsys, "--public-key", bank["key"], "--export", path)
-    assert (code, out["decisions"], len(out["notes"])) == (0, 2, 1)  # only "one case only"
+    assert (code, out["decisions"], out["approvals_not_verified"]) == (0, 2, 1)
+    assert [n.split(":")[0] for n in out["notes"]] == ["1 human approvals or stops were not checked", "one case only"]
     # The second decision names the policy but does not repeat its text.
     package = json.loads(path.read_text())
     package["events"].remove(next(e for e in package["events"] if e["event_type"] == "decision"))
@@ -213,3 +215,119 @@ def test_runs_as_one_file_without_marshalix(bank, tmp_path):
                           cwd=alone, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
     assert json.loads(done.stdout)["verified"]
+
+
+# --- human approvals -------------------------------------------------------
+# Records are written in the format of per-reviewer signing, then checked by the script.
+
+ANNA, BORIS = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+SERVER = Ed25519PrivateKey.generate()
+CASE = "case-1"
+
+
+def _hex(key: Ed25519PrivateKey) -> str:
+    return key.public_key().public_bytes_raw().hex()
+
+
+def _signed(body: dict, key: Ed25519PrivateKey | None, prefix: str = "reviewer_") -> dict:
+    names = ("reviewer_signature", "reviewer_sig_algo", "reviewer_public_key") if prefix else ("signature", "sig_algo", "public_key")
+    values = (key.sign(vo._canonical(body)).hex(), "ed25519", _hex(key)) if key else ("00" * 32, "hmac", "")
+    return body | dict(zip(names, values, strict=True))
+
+
+def _approval(who: str, key: Ed25519PrivateKey | None, **changes) -> tuple[str, dict]:
+    body = {"case_id": CASE, "decision_id": "d0", "reviewer": who, "approved": True, "reason": "",
+            "resolved_at": "2026-12-26T00:00:00+00:00", "bundle_hash": "b" * 64, "policy_version": 1}
+    return "human_override", _signed(body | changes, key)
+
+
+def _allow() -> tuple[str, dict]:
+    body = {"decision_id": "d1", "policy_id": "P", "policy_version": 1, "verdict": "ALLOW", "matched_rule": "human_override",
+            "allowed_tools": [], "action_plan": {"steps": []}, "evidence_bundle_hash": "b" * 64, "policy_sha256": "c" * 64}
+    signature = SERVER.sign(vo._canonical(body | {"case_id": CASE, "expires_at": ""})).hex()
+    return "decision", body | {"signature": signature, "sig_algo": "ed25519"}
+
+
+def _approval_errors(*events: tuple[str, dict], keys: dict | None = None) -> list[str]:
+    report = vo.Report({"anna": ANNA.public_key(), "boris": BORIS.public_key()} if keys is None else keys)
+    for event, payload in events:
+        if event == "decision":
+            report.add(CASE, payload, None, SERVER.public_key())
+        else:
+            report.add_override(CASE, payload)
+    # The evidence record itself is covered by the tests above.
+    return [e for e in report.errors if "signed evidence is missing" not in e]
+
+
+FIRST = _approval("anna", ANNA, stage="first_approval")
+FINAL = {"stage": "final", "approvers": ["anna", "boris"]}
+
+
+def test_proven_approvals_pass():
+    assert not _approval_errors(_approval("anna", ANNA), _allow())
+    assert not _approval_errors(FIRST, _approval("boris", BORIS, **FINAL), _allow())
+    assert not _approval_errors(_approval("system:sla", None, approved=False))
+
+
+@pytest.mark.parametrize(("events", "reason"), [
+    ([_approval("anna", BORIS)], "signature does not match"),
+    ([("human_override", _approval("anna", ANNA)[1] | {"reason": "edited"})], "signature does not match"),
+    ([("human_override", _approval("anna", ANNA)[1] | {"reviewer_signature": None})], "signature does not match"),
+    ([_approval("anna", None)], "shared server secret"),
+    ([_approval("system:sla", None)], "shared server secret"),
+    ([_approval("mallory", ANNA)], "no trusted key"),
+    ([_approval("anna", ANNA, case_id="case-2")], "another case"),
+    ([_approval("anna", ANNA, bundle_hash="d" * 64)], "other evidence"),
+    ([_approval("anna", ANNA, policy_version=2)], "another policy version"),
+    ([_approval("anna", ANNA, approved=False)], "no proven human approval"),
+    ([FIRST], "no proven human approval"),
+    ([_approval("boris", BORIS, **FINAL)], "first of two approvals"),
+    ([FIRST, _approval("anna", ANNA, **FINAL)], "first of two approvals"),
+    ([], "no proven human approval"),
+])
+def test_unproven_approval_never_passes(events, reason):
+    assert reason in " ".join(_approval_errors(*events, _allow()))
+
+
+def test_one_approval_allows_one_decision():
+    assert "no proven human approval" in " ".join(_approval_errors(_approval("anna", ANNA), _allow(), _allow()))
+
+
+@pytest.mark.parametrize("bad", ["anna", "=" + "0" * 64, "anna=xyz"])
+def test_malformed_reviewer_key_is_refused(bank, bad):
+    assert vo.main(["--public-key", bank["key"], "--vault", str(bank["vault"]), "--reviewer-key", bad]) == 2
+
+
+def test_real_gateway_approval_and_kill_switch(tmp_path, monkeypatch, capsys):
+    pytest.importorskip("marshalix.gateway.reviewer_keys", reason="per-reviewer signing is not merged yet")
+    seeds = {n: os.urandom(32).hex() for n in ("server", "reviewer")}
+    who = "key:" + hashlib.sha256(b"approve-key").hexdigest()[:8]
+    db = tmp_path / "vault.db"
+    for name, value in {
+        "SIGNING_ALGO": "ed25519", "ED25519_PRIVATE_KEY": seeds["server"], "VAULT_PATH": str(db),
+        "API_KEYS": "submit-key,approve-key", "APPROVER_KEYS": "approve-key", "REVIEWER_KEYS": f"{who}={seeds['reviewer']}",
+    }.items():
+        monkeypatch.setenv("MARSHALIX_" + name, value)
+    cfg._settings = None
+    deps.reset_all()
+    try:
+        client = TestClient(app)
+        data = {"auth_log": {"failed_attempts": 2}, "geoip": {"countries_10min": 2, "distance_km": 3000},
+                "siem_alert": {"severity": "high"}, "account_profile": {"tier": "standard"}}
+        submit, approve = {"x-api-key": "submit-key"}, {"x-api-key": "approve-key"}
+        cases = [client.post("/api/cases", json={"intent": "revoke_token", "input": data}, headers=submit).json()["case_id"]
+                 for _ in range(2)]
+        assert client.post(f"/api/approvals/{cases[0]}", json={"approved": True}, headers=approve).json()["verdict"] == "ALLOW"
+        for path in ("/api/kill-switch", "/api/kill-switch/release"):  # also refuses the second case
+            assert client.post(path, json={"reason": "drill"}, headers=approve).status_code == 200
+        copy = tmp_path / "copy.db"
+        with sqlite3.connect(db) as src, sqlite3.connect(copy) as dst:
+            src.backup(dst)
+    finally:
+        cfg._settings = None
+        deps.reset_all()
+    args = ("--public-key", _public(seeds["server"]), "--vault", copy, "--reviewer-key")
+    code, out = _run(capsys, *args, f"{who}={_public(seeds['reviewer'])}")
+    assert (code, out["approvals_verified"], out["approvals_not_verified"]) == (0, 3, 0), out
+    code, out = _run(capsys, *args, f"{who}={_public(os.urandom(32).hex())}")
+    assert code == 1 and out["approvals_verified"] == 0
