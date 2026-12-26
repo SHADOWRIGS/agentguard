@@ -337,6 +337,8 @@ async def resolve(
     )
     from marshalix.config import get_settings
     decision.expires_at = _utcnow() + timedelta(seconds=get_settings().decision_ttl_seconds)
+    # Bind the exact policy content hash into the signature (policy is non-None here).
+    decision.policy_sha256 = policy.sha256()
     sign_decision(decision, executor.signing_key)
     vault.append(VaultEventType.DECISION, case_id, {
         "decision_id": decision.decision_id,
@@ -350,6 +352,7 @@ async def resolve(
         "sig_algo": decision.sig_algo,
         "public_key": decision.public_key,
         "evidence_bundle_hash": decision.evidence_bundle_hash,
+        "policy_sha256": decision.policy_sha256,
         "expires_at": decision.expires_at.isoformat() if decision.expires_at else None,
         "approved_by": reviewer,
     })

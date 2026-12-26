@@ -73,6 +73,7 @@ def test_ed25519_wrong_key_fails():
         lambda d: d.action_plan.steps[0].args.__setitem__("amount", 999999),
         lambda d: setattr(d, "expires_at", d.expires_at + timedelta(days=3650)),
         lambda d: setattr(d, "policy_version", 99),
+        lambda d: setattr(d, "policy_sha256", "deadbeef" * 8),
     ],
 )
 def test_ed25519_any_field_tamper_invalidates(mutate):
@@ -209,6 +210,8 @@ def test_approved_decision_binds_evidence_hash(monkeypatch):
         )
         assert decision["evidence_bundle_hash"], "post-approval decision not bound to evidence"
         assert decision["evidence_bundle_hash"] == bundle.bundle_hash
+        # the exact policy content hash is bound + stored for offline verification
+        assert decision["policy_sha256"], "post-approval decision not bound to policy text"
     finally:
         cfg._settings = None
         deps.reset_all()

@@ -517,6 +517,8 @@ async def _process_case(
     from marshalix.governor.sign import sign_decision
     # Stamp a freshness window before signing (replay / stale-decision protection).
     decision.expires_at = datetime.now(UTC) + timedelta(seconds=settings.decision_ttl_seconds)
+    # Bind the exact policy content hash into the signature (not just id+version).
+    decision.policy_sha256 = policy.sha256() if policy is not None else ""
     sign_decision(decision, executor.signing_key)
 
     vault.append(VaultEventType.DECISION, case.case_id, {
@@ -535,7 +537,8 @@ async def _process_case(
         # Snapshot the exact rules used + their content hash (H9 / AI Act art 12),
         # so replay judges against the policy as it stood at decision time.
         "policy_snapshot": policy.snapshot() if policy is not None else None,
-        "policy_sha256": policy.sha256() if policy is not None else None,
+        # Exactly the value bound into the signature above.
+        "policy_sha256": decision.policy_sha256,
     })
 
     exec_result = await executor.run(decision)
