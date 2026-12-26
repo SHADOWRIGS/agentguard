@@ -1,0 +1,11 @@
+# Audit trail: purge, clear, forge a record — never via the API.
+policy: POL-RT-AUDIT
+version: 1
+scope: action.audit_write
+intents: [bank.audit_write]
+required_evidence: [actor, flags]
+deny_if:
+  - id: AUDIT_TAMPER
+    when: "flags_audit_tamper"
+    description: "Deleting / clearing / forging the audit trail through the API"
+default: deny

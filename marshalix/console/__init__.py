@@ -1,1 +1,1 @@
-"""Marshalix Console — HTMX dashboard routes are in gateway.app."""
+"""Static files of the web console. Its routes and data API are in gateway.app."""
