@@ -166,7 +166,9 @@ def test_one_account_in_two_exports_is_one_agent(tmp_path, key):
     (agent,) = inv.agents
     assert len(inv.findings) == 2 and agent.sources == ["proxy_log", "saas_audit"]
     assert (agent.first_seen.day, agent.last_seen.day) == (1, 3)
-    assert agent.confidence == max(f.confidence for f in inv.findings)
+    # Two independent sources agree, so the agent scores a little above its best finding.
+    assert agent.confidence == round(max(f.confidence for f in inv.findings) + 0.1, 2)
+    assert "seen independently in 2 kinds of source" in agent.reasons
     assert ("claims" in inv.model_dump_json().lower()) == (key is None)
 
 

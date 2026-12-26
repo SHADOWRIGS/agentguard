@@ -8,17 +8,17 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 from dataclasses import dataclass, field
 from datetime import datetime
-from itertools import pairwise
 from pathlib import Path
-from statistics import mean, pstdev
 
 import yaml
 from pydantic import BaseModel, Field
 
-from marshalix.discovery.agents import identity_key, join_findings
+from marshalix.discovery.agents import correlate_findings, identity_key
 from marshalix.discovery.code_scan import scan_code
+from marshalix.discovery.endpoint import scan_endpoint
 from marshalix.discovery.models import (
     Category,
     Finding,
@@ -30,6 +30,7 @@ from marshalix.discovery.models import (
 from marshalix.discovery.proxy_logs import read_events
 from marshalix.discovery.saas_audit import scan_saas_audit
 from marshalix.discovery.signatures import Signatures, default_signatures
+from marshalix.discovery.timing import is_regular as _is_regular
 
 LIKELY = 0.7
 _MAX_TIMES = 5000  # timestamps kept per identity, enough to judge a rhythm
@@ -76,15 +77,6 @@ def _widen(obj: _Group | SourceCoverage, ts: datetime, first: str, last: str) ->
     lo, hi = getattr(obj, first), getattr(obj, last)
     setattr(obj, first, ts if lo is None or ts < lo else lo)
     setattr(obj, last, ts if hi is None or ts > hi else hi)
-
-
-def _is_regular(times: list[datetime]) -> bool:
-    if len(times) < 10:
-        return False
-    ordered = sorted(times)
-    gaps = [(b - a).total_seconds() for a, b in pairwise(ordered)]
-    avg = mean(gaps)
-    return avg >= 1 and pstdev(gaps) / avg < 0.3
 
 
 def _classify(identity: str, client: str, g: _Group) -> Finding:
@@ -155,15 +147,50 @@ def _scan_logs(paths: list[Path], sigs: Signatures) -> tuple[list[Finding], list
     return [_classify(i, c, g) for (i, c), g in groups.items()], coverage
 
 
+def _is_ip(text: str) -> bool:
+    try:
+        ipaddress.ip_address(text.strip("[]"))
+    except ValueError:
+        return False
+    return True
+
+
+def _identity_links(f: Finding) -> None:
+    """What a log finding's own identity says: an account, an IP address or an app."""
+    if f.source in {"code", "endpoint"}:
+        return
+    key = identity_key(f.identity)
+    if f.client_class == "saas_app":
+        link = f"app:{key}"
+    elif f.source == "proxy_log" and _is_ip(key):
+        link = f"ip:{key}"
+    else:
+        link = f"account:{key}"
+    if link not in f.links:
+        f.links.insert(0, link)
+
+
+def _accounts(f: Finding) -> list[str]:
+    return [link.partition(":")[2] for link in f.links if link.startswith("account:")]
+
+
 def _reconcile(inv: Inventory, registry: list[RegisteredAgent]) -> None:
     known: dict[str, RegisteredAgent] = {}
     for agent in registry:
         for identity in agent.identities:
             if known.setdefault(identity_key(identity), agent) is not agent:
                 raise ValueError(f"registry: identity {identity!r} belongs to two agents")
+    # An account that several programs on endpoints use names none of them for sure.
+    shared: dict[str, int] = {}
+    for f in inv.findings:
+        if f.source == "endpoint":
+            for account in _accounts(f):
+                shared[account] = shared.get(account, 0) + 1
     seen: set[str] = set()
     for f in inv.findings:
         agent = known.get(identity_key(f.identity))
+        if agent is None and f.source == "endpoint":
+            agent = next((known[a] for a in _accounts(f) if a in known and shared[a] == 1), None)
         if agent:
             seen.add(agent.name)
             f.registry_status = RegistryStatus.REGISTERED
@@ -180,6 +207,7 @@ def build_inventory(
     pseudonym_key: bytes | None = None,
     signatures: Signatures | None = None,
     saas_audits: list[Path] | None = None,
+    endpoint_logs: list[Path] | None = None,
 ) -> Inventory:
     sigs = signatures or default_signatures()
     findings, coverage = _scan_logs(proxy_logs or [], sigs)
@@ -187,20 +215,32 @@ def build_inventory(
         found, cov = scan_saas_audit(path, sigs)
         findings += found
         coverage.append(cov)
+    for path in endpoint_logs or []:
+        found, cov = scan_endpoint(path, sigs)
+        findings += found
+        coverage.append(cov)
     for root in code_dirs or []:
         found, cov = scan_code(root, sigs)
         findings += found
         coverage.append(cov)
+    for f in findings:
+        _identity_links(f)
     inv = Inventory(findings=findings, coverage=coverage)
     if registry is not None:
         _reconcile(inv, registry)
     if pseudonym_key:
         # After matching, so the registry still works on real identities.
         inv.pseudonymized = True
+
+        def alias(value: str) -> str:
+            return "id-" + hmac.new(pseudonym_key, identity_key(value).encode(), hashlib.sha256).hexdigest()[:12]
+
         for f in inv.findings:
-            if f.source != "code" and f.client_class != "saas_app":
-                digest = hmac.new(pseudonym_key, identity_key(f.identity).encode(), hashlib.sha256).hexdigest()
-                f.identity = "id-" + digest[:12]
+            if f.source not in {"code", "endpoint"} and f.client_class != "saas_app":
+                f.identity = alias(f.identity)
+            # Same alias on both sides, so links still join after the names are gone.
+            f.links = [k + ":" + alias(v) if k in {"account", "ip"} else link
+                       for link in f.links for k, _, v in [link.partition(":")]]
     inv.findings.sort(key=lambda f: (-f.confidence, f.source, f.identity, f.client_class))
-    inv.agents = join_findings(inv.findings)
+    inv.agents, inv.candidate_links = correlate_findings(inv.findings)
     return inv

@@ -372,6 +372,123 @@ async def inventory_api(tenant: str | None = Depends(caller_tenant)) -> dict[str
         raise HTTPException(status_code=500, detail="The agent inventory file cannot be read") from exc
 
 
+# --- Overview and signature check (used by the console) ---
+
+def _percentile(values: list[float], q: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, round(q * (len(ordered) - 1)))]
+
+
+@app.get("/api/overview", dependencies=_AUTH)
+async def overview_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """One screen for the operator: counts, what waits and for how long, which rules
+    stop agents most, how fast decisions are made. Read-only and tenant-scoped."""
+    vault = get_vault()
+    entries = vault.all_entries()
+    opened: dict[str, Any] = {}
+    first_decision: dict[str, Any] = {}
+    last: dict[str, dict[str, Any]] = {}
+    human: dict[str, str] = {}
+    for e in entries:
+        if e.event_type == VaultEventType.CASE_OPENED:
+            if tenant is None or e.payload.get("tenant_id", "default") == tenant:
+                opened[e.case_id] = e
+        elif e.case_id not in opened:
+            continue
+        elif e.event_type == VaultEventType.DECISION:
+            first_decision.setdefault(e.case_id, e)
+            last[e.case_id] = e.payload
+        elif e.event_type == VaultEventType.HUMAN_OVERRIDE:
+            human[e.case_id] = e.payload.get("stage") or ("approved" if e.payload.get("approved") else "refused")
+
+    counts = {"total": len(opened), "allowed": 0, "denied": 0, "waiting": 0}
+    rules: dict[str, int] = {}
+    agents: dict[str, int] = {}
+    for case_id, entry in opened.items():
+        verdict = last.get(case_id, {}).get("verdict", "PENDING")
+        h = human.get(case_id, "")
+        if h == "refused" or (verdict == Verdict.DENY.value and not h):
+            counts["denied"] += 1
+        elif h == "approved" or (verdict == Verdict.ALLOW.value and not h):
+            counts["allowed"] += 1
+        else:
+            counts["waiting"] += 1
+        if verdict != Verdict.ALLOW.value and case_id in last:
+            rule = last[case_id].get("matched_rule") or "default"
+            rules[rule] = rules.get(rule, 0) + 1
+            agent = entry.payload.get("agent_id") or ""
+            if agent:
+                agents[agent] = agents.get(agent, 0) + 1
+
+    millis = [
+        (first_decision[c].timestamp - opened[c].timestamp).total_seconds() * 1000
+        for c in first_decision
+    ]
+    pending = approvals.list_pending(vault, get_settings().approval_sla_seconds, _signing_key())
+    pending = [p for p in pending if p["case_id"] in opened]
+    deadlines = sorted(p["deadline"] for p in pending if p.get("deadline"))
+    from datetime import UTC, datetime
+    now = datetime.now(UTC).isoformat()
+    top = lambda d: [{"name": k, "count": v} for k, v in sorted(d.items(), key=lambda kv: -kv[1])[:5]]
+    return {
+        "counts": counts,
+        "waiting": {
+            "count": len(pending),
+            "overdue": sum(1 for d in deadlines if d < now),
+            "next_deadline": next((d for d in deadlines if d >= now), None),
+        },
+        "top_rules": top(rules),
+        "top_agents": top(agents),
+        "decision_ms": {"p50": _percentile(millis, 0.5), "p95": _percentile(millis, 0.95), "n": len(millis)},
+        "kill_switch": approvals.kill_switch_active(vault),
+    }
+
+
+@app.get("/api/cases/{case_id}/signature", dependencies=_AUTH)
+async def verify_case_signature_api(case_id: str, tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Re-check every signed decision of a case against this server's TRUSTED key
+    (never the public key written in the record). Tells the operator whether the
+    record still says exactly what was signed: verdict, tools, plan, evidence, policy."""
+    from datetime import datetime as _dt
+
+    from marshalix.governor.sign import verify_signature
+
+    entries = get_vault().get_by_case(case_id)
+    if not entries:
+        raise HTTPException(status_code=404, detail="Case not found")
+    _require_case_in_tenant(entries, tenant)
+    key = get_executor().signing_key
+    results = []
+    for e in entries:
+        if e.event_type != VaultEventType.DECISION:
+            continue
+        p = e.payload
+        try:
+            decision = Decision(
+                decision_id=p["decision_id"], case_id=case_id,
+                policy_id=p.get("policy_id", ""), policy_version=p.get("policy_version", 0),
+                verdict=Verdict(p["verdict"]), matched_rule=p.get("matched_rule", ""),
+                allowed_tools=p.get("allowed_tools", []),
+                action_plan=ActionPlan(**(p.get("action_plan") or {})),
+                signature=p.get("signature", ""), sig_algo=p.get("sig_algo", ""),
+                public_key=p.get("public_key", ""),
+                evidence_bundle_hash=p.get("evidence_bundle_hash", ""),
+                policy_sha256=p.get("policy_sha256", ""),
+                expires_at=_dt.fromisoformat(p["expires_at"]) if p.get("expires_at") else None,
+            )
+            valid = verify_signature(decision, key)
+        except (KeyError, ValueError, TypeError):
+            valid = False
+        results.append({
+            "entry_hash": e.entry_hash, "verdict": p.get("verdict"),
+            "sig_algo": p.get("sig_algo") or "hmac", "valid": valid,
+        })
+    return {"case_id": case_id, "decisions": results,
+            "valid": bool(results) and all(r["valid"] for r in results)}
+
+
 # --- Emergency stop and console ---
 
 class KillSwitchRequest(BaseModel):
@@ -553,6 +670,8 @@ async def _process_case(
         dry_run=executor.dry_run,
         allow_untrusted=settings.allow_untrusted_evidence,
     )
+    from marshalix.governor.modes import apply_mode
+    mode_info = apply_mode(decision, policy, dry_run=executor.dry_run)
 
     # Guards (tighten-only): delegation scope, tool manifest pinning, velocity
     # budget. Recorded in the decision so the outcome is explainable/replayable.
@@ -609,6 +728,9 @@ async def _process_case(
         # Guard observations (velocity window, tool pin, delegation) — the
         # stateful facts replay cannot recompute, frozen with the decision.
         "guards": guard_result.as_record(),
+        # Intervention mode in effect and, for "guide", the approved alternative.
+        # Not signed: advice for people, it does not change what may execute.
+        **mode_info,
     })
 
     exec_result = await executor.run(decision)
@@ -681,6 +803,8 @@ def _replay(case_id: str) -> dict[str, Any]:
         dry_run=get_executor().dry_run,
         allow_untrusted=settings.allow_untrusted_evidence,
     )
+    from marshalix.governor.modes import apply_mode
+    apply_mode(replayed, policy, dry_run=get_executor().dry_run)
 
     # Guards are tighten-only and partly stateful (velocity window): re-apply the
     # outcome recorded at decision time instead of recomputing it.
