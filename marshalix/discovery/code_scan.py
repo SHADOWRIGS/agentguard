@@ -5,6 +5,7 @@ Dependencies come from manifests; imports catch scripts that have no manifest at
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -12,10 +13,13 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from marshalix.discovery.endpoint import path_tail
 from marshalix.discovery.models import Category, Finding, SourceCoverage, Trait
 from marshalix.discovery.signatures import Signatures, normalize_package
 
 MAX_FILE = 1024 * 1024
+MAX_LINKED_FILES = 200  # per project: enough for entry scripts, small enough for the report
+_MIN_LINKED = 32  # bytes: an empty __init__.py is in every project and proves nothing
 _SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", "site-packages", "dist", "build"}
 _REQ_NAME = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 
@@ -82,6 +86,8 @@ class _Project:
     configs: set[str] = field(default_factory=set)
     # package -> first file that imports it
     imported: dict[str, str] = field(default_factory=dict)
+    # source file path (from the export root) -> SHA-256, to match a running script
+    files: dict[str, str] = field(default_factory=dict)
 
     def finding(self, identity: str, sigs: Signatures) -> Finding | None:
         declared = self.frameworks | self.sdks
@@ -100,6 +106,8 @@ class _Project:
             if names:
                 reasons.append(f"imports undeclared {label}: " + ", ".join(f"{n} ({used[n]})" for n in sorted(names)))
         frameworks = self.frameworks | used_frameworks
+        links = [f"sha256:{h}" for h in sorted(set(self.files.values()))]
+        links += sorted({f"tail:{t}" for path in self.files if (t := path_tail(path))})
         return Finding(
             source="code",
             identity=identity,
@@ -107,6 +115,7 @@ class _Project:
             confidence=0.8 if frameworks else 0.7 if self.configs else 0.4,
             reasons=reasons,
             traits=[Trait.AGENT_FRAMEWORK] if frameworks else [],
+            links=links,
         )
 
 
@@ -142,7 +151,10 @@ def scan_code(root: Path, sigs: Signatures) -> tuple[list[Finding], SourceCovera
                 local.configs.add(name)
                 continue
             try:
-                text = path.read_text(encoding="utf-8", errors="replace")
+                raw = path.read_bytes()
+                text = raw.decode("utf-8", errors="replace")
+                if not is_manifest and len(raw) >= _MIN_LINKED:
+                    local.files[path.relative_to(root.parent).as_posix()] = hashlib.sha256(raw).hexdigest()
                 if is_manifest:
                     has_manifest = True
                     ecosystem, names = _dependencies(name, text)
@@ -169,6 +181,9 @@ def scan_code(root: Path, sigs: Signatures) -> tuple[list[Finding], SourceCovera
         target.configs |= local.configs
         for package, file in local.imported.items():
             target.imported.setdefault(package, file)
+        for file, digest in local.files.items():
+            if len(target.files) < MAX_LINKED_FILES:
+                target.files[file] = digest
     findings = [
         f for path, project in projects.items()
         if (f := project.finding(path.relative_to(root.parent).as_posix(), sigs))
