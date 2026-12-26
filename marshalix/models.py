@@ -81,7 +81,15 @@ class EvidenceBundle(BaseModel):
     bundle_hash: str = ""
 
     def compute_hash(self) -> str:
-        payload = canonical_json([f.model_dump(mode="json") for f in self.facts])
+        # Bind the evidence to its case so a frozen bundle — and anything that
+        # binds its hash (a signed decision's evidence_bundle_hash, a reviewer's
+        # approval) — cannot be replayed onto a DIFFERENT case that happens to
+        # carry byte-identical facts. The case_id is the per-case anti-replay
+        # nonce: two cases with the same facts now produce different hashes.
+        payload = canonical_json({
+            "case_id": self.case_id,
+            "facts": [f.model_dump(mode="json") for f in self.facts],
+        })
         self.bundle_hash = sha256_hex(payload)
         return self.bundle_hash
 

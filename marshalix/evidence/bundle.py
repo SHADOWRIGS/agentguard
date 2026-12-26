@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import unicodedata
 
 from marshalix.models import Case, EvidenceBundle, Fact
 
@@ -12,18 +13,32 @@ _UNTRUSTED_OPEN = "<untrusted_evidence>"
 _UNTRUSTED_CLOSE = "</untrusted_evidence>"
 
 
+def _is_variation_selector(ch: str) -> bool:
+    """Variation selectors (incl. the supplement block) are printable combining
+    marks with no legitimate use in evidence text, but they carry invisible
+    'tag smuggling' payloads, so they are stripped explicitly."""
+    cp = ord(ch)
+    return 0xFE00 <= cp <= 0xFE0F or 0xE0100 <= cp <= 0xE01EF
+
+
 def sanitize_for_llm(value: object, max_len: int = 512) -> str:
     """Neutralize an external value before it is placed inside an LLM prompt.
 
-    Evidence fields (user_agent, note, reason, …) are attacker-controlled. Three
-    defences, so a value cannot escape its wrapper or read as an instruction:
-    drop non-printable characters (newlines/escapes used to fake prompt turns),
-    defang the untrusted-evidence tags so a value can't close the wrapper, and
-    cap the length. The Governor never decides on this text — it decides on the
-    typed fields — but the debate LLM sees it, so it is fenced here too.
+    Evidence fields (user_agent, note, reason, …) are attacker-controlled.
+    Defences, so a value cannot escape its wrapper, read as an instruction, or
+    smuggle hidden characters past review:
+    NFKC-normalize (fold fullwidth/compatibility forms to their plain form),
+    drop non-printable characters (newlines/escapes used to fake prompt turns,
+    zero-width/bidi/tag characters), strip variation selectors (invisible
+    combining-mark smuggling that survives the printable filter), defang the
+    untrusted-evidence tags so a value can't close the wrapper, and cap the
+    length. The Governor never decides on this text — it decides on the typed
+    fields — but the debate LLM sees it, so it is fenced here too.
     """
-    text = str(value)
-    cleaned = "".join(ch for ch in text if ch.isprintable())
+    text = unicodedata.normalize("NFKC", str(value))
+    cleaned = "".join(
+        ch for ch in text if ch.isprintable() and not _is_variation_selector(ch)
+    )
     cleaned = cleaned.replace(_UNTRUSTED_CLOSE, "[/evidence]").replace(_UNTRUSTED_OPEN, "[evidence]")
     return cleaned[:max_len]
 

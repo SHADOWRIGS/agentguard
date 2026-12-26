@@ -16,6 +16,12 @@ from marshalix.config import get_settings
 from marshalix.debate.orchestrator import debate_degraded
 from marshalix.evidence.collector import bundle_is_trusted, redact_pii
 from marshalix.gateway import approvals
+from marshalix.gateway.agent_identity import (
+    AGENT_ID_HEADER,
+    AGENT_SIG_HEADER,
+    assert_intent_allowed,
+    verify_agent,
+)
 from marshalix.gateway.auth import (
     caller_tenant,
     require_api_key,
@@ -65,6 +71,9 @@ templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 class CaseRequest(BaseModel):
     intent: str
     input: dict[str, Any] = Field(default_factory=dict)
+    # Accepted for back-compat but NOT trusted: the tenant is bound to the
+    # caller's key (MARSHALIX_TENANT_KEYS). Without tenant keys every case is
+    # "default"; this field never selects another tenant's namespace.
     tenant_id: str = "default"
 
 
@@ -95,13 +104,32 @@ async def health() -> dict[str, str]:
 @app.post("/api/cases", response_model=CaseResponse)
 async def create_case_api(
     req: CaseRequest,
+    request: Request,
     principal: str = Depends(require_principal),
     tenant: str | None = Depends(caller_tenant),
 ) -> CaseResponse:
-    # H7: a scoped caller's case is forced to their own tenant — the request
-    # body cannot claim another tenant's namespace.
-    tenant_id = tenant if tenant is not None else req.tenant_id
-    return await _process_case(req.intent, req.input, tenant_id, submitted_by=principal)
+    # Agent identity (pre-policy): authenticate the agent behind this case and
+    # check it is allowed this intent BEFORE any evidence/debate/policy runs. The
+    # signature is over the RAW request body, so intent/input cannot be altered
+    # in flight. No-op unless MARSHALIX_AGENT_KEYS is configured.
+    settings = get_settings()
+    raw_body = await request.body()
+    agent_id = verify_agent(
+        settings,
+        request.headers.get(AGENT_ID_HEADER),
+        request.headers.get(AGENT_SIG_HEADER),
+        raw_body,
+    )
+    assert_intent_allowed(settings, agent_id, req.intent)
+    # H7 / anti-spoof: the tenant is the one cryptographically bound to the
+    # caller's key, never a value from the request body. When tenant scoping is
+    # off (no MARSHALIX_TENANT_KEYS) there is no key→tenant binding to trust, so
+    # every case lands in the single "default" namespace and the body's
+    # tenant_id is ignored. Real multi-tenant isolation requires tenant keys.
+    tenant_id = tenant if tenant is not None else "default"
+    return await _process_case(
+        req.intent, req.input, tenant_id, submitted_by=principal, agent_id=agent_id
+    )
 
 
 @app.get("/api/cases", dependencies=_AUTH)
@@ -207,6 +235,7 @@ async def resolve_approval_api(
         note=req.note,
         signing_key=_signing_key(),
         sla_seconds=get_settings().approval_sla_seconds,
+        dual_approval_intents=get_settings().dual_approval_intents,
     )
     if "error" in result:
         raise HTTPException(status_code=409, detail=result["error"])
@@ -216,18 +245,29 @@ async def resolve_approval_api(
 # --- Console (HTML) Endpoints ---
 
 class KillSwitchRequest(BaseModel):
-    operator: str
+    # `operator` is a human-readable note only; the operator of record is the
+    # AUTHENTICATED approver identity, never a name taken from the request body.
+    operator: str = ""
     reason: str = ""
 
 
-@app.post("/api/kill-switch", dependencies=_AUTH)
-async def kill_switch_api(req: KillSwitchRequest) -> dict[str, Any]:
-    return approvals.engage_kill_switch(get_vault(), _signing_key(), req.operator, req.reason)
+@app.post("/api/kill-switch")
+async def kill_switch_api(
+    req: KillSwitchRequest, operator: str = Depends(require_approver)
+) -> dict[str, Any]:
+    # Role gate (Strix finding): engaging the emergency stop is an operator
+    # action, not something any API-key holder may trigger — it can deny every
+    # pending escalation (availability impact). Require an approver key.
+    return approvals.engage_kill_switch(get_vault(), _signing_key(), operator, req.reason)
 
 
-@app.post("/api/kill-switch/release", dependencies=_AUTH)
-async def kill_switch_release_api(req: KillSwitchRequest) -> dict[str, Any]:
-    return approvals.release_kill_switch(get_vault(), _signing_key(), req.operator, req.reason)
+@app.post("/api/kill-switch/release")
+async def kill_switch_release_api(
+    req: KillSwitchRequest, operator: str = Depends(require_approver)
+) -> dict[str, Any]:
+    # Releasing the stop is equally privileged: a low-privilege key must not be
+    # able to undo an operator's emergency stop.
+    return approvals.release_kill_switch(get_vault(), _signing_key(), operator, req.reason)
 
 
 @app.get("/api/kill-switch", dependencies=_AUTH)
@@ -398,6 +438,7 @@ async def _process_case(
     input_data: dict[str, Any],
     tenant_id: str,
     submitted_by: str = "anonymous",
+    agent_id: str | None = None,
 ) -> CaseResponse:
     settings = get_settings()
     # F-09: reject oversized / pathological input with a clean 422 before it
@@ -425,6 +466,10 @@ async def _process_case(
     # Record who submitted the case (authenticated identity) so an approver can
     # never approve their own submission (C3 / audit F-03 self-approval).
     case_opened["submitted_by"] = submitted_by
+    # Record the authenticated agent behind the case (least-privilege audit),
+    # when agent identity is enabled; None otherwise.
+    if agent_id is not None:
+        case_opened["agent_id"] = agent_id
     # H2 / audit #5: redact PII from the stored case input too — not only the
     # evidence bundle — so no raw email/phone/card reaches the vault.
     case_opened["input"], _ = redact_pii(case_opened.get("input", {}))

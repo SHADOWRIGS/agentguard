@@ -28,6 +28,13 @@ class Settings:
     approver_keys: tuple[str, ...] = ()
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
     approval_sla_seconds: int = 86400
+    # Dual control (four-eyes): intents that require TWO distinct human approvers
+    # before the action executes. The case submitter may be neither approver, and
+    # the two approvers must differ. The first approval parks the case awaiting a
+    # second; only the second distinct approver signs and executes. Empty = off
+    # (single approval), the current behaviour.
+    #   MARSHALIX_DUAL_APPROVAL_INTENTS="revoke_token,block_account,make_payment,modify_policy"
+    dual_approval_intents: tuple[str, ...] = ()
     # Freshness window for a signed decision: it is executable for this long
     # after signing (replay / stale-decision protection).
     decision_ttl_seconds: int = 300
@@ -57,6 +64,18 @@ class Settings:
     # is forced to that tenant (the request body can't claim another). Empty =
     # single-tenant / dev: no scoping (current behaviour).
     tenant_keys: dict[str, str] = field(default_factory=dict)
+    # Agent identity (pre-policy). When MARSHALIX_AGENT_KEYS is set, every /api
+    # case submission must carry X-Agent-Id + X-Agent-Signature — an HMAC-SHA256
+    # of the raw request body made with that agent's shared secret — verified
+    # BEFORE the policy runs. The signature binds the body, so a man-in-the-middle
+    # (or a prompt-injected agent) cannot alter intent/input in flight without
+    # invalidating it. Each agent may additionally be restricted to a set of
+    # intents it is allowed to request. Empty = disabled (dev / back-compat):
+    # no agent identity required.
+    #   MARSHALIX_AGENT_KEYS="soc-bot:s3cret,pay-bot:p4y"
+    #   MARSHALIX_AGENT_INTENTS="soc-bot:revoke_token|block_account,pay-bot:*"
+    agent_keys: dict[str, str] = field(default_factory=dict)
+    agent_intents: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
 
 def _split_keys(raw: str) -> tuple[str, ...]:
@@ -78,6 +97,37 @@ def _parse_tenant_keys(raw: str) -> dict[str, str]:
     return mapping
 
 
+def _parse_agent_keys(raw: str) -> dict[str, str]:
+    """Parse "agent1:secret1,agent2:secret2" into {agent_id: secret}. Entries
+    without a colon are ignored."""
+    mapping: dict[str, str] = {}
+    for pair in raw.split(","):
+        pair = pair.strip()
+        if ":" not in pair:
+            continue
+        agent_id, secret = pair.split(":", 1)
+        agent_id, secret = agent_id.strip(), secret.strip()
+        if agent_id and secret:
+            mapping[agent_id] = secret
+    return mapping
+
+
+def _parse_agent_intents(raw: str) -> dict[str, tuple[str, ...]]:
+    """Parse "agent1:intentA|intentB,agent2:*" into {agent_id: (intents,)}.
+    "*" (or an empty intent list) means the agent may request any intent."""
+    mapping: dict[str, tuple[str, ...]] = {}
+    for pair in raw.split(","):
+        pair = pair.strip()
+        if ":" not in pair:
+            continue
+        agent_id, intents = pair.split(":", 1)
+        agent_id = agent_id.strip()
+        parsed = tuple(i.strip() for i in intents.split("|") if i.strip())
+        if agent_id:
+            mapping[agent_id] = parsed
+    return mapping
+
+
 def load_settings() -> Settings:
     return Settings(
         dry_run=os.environ.get("MARSHALIX_DRY_RUN", "true").lower() in ("true", "1", "yes"),
@@ -91,6 +141,7 @@ def load_settings() -> Settings:
         api_keys=_split_keys(os.environ.get("MARSHALIX_API_KEYS", "")),
         approver_keys=_split_keys(os.environ.get("MARSHALIX_APPROVER_KEYS", "")),
         approval_sla_seconds=int(os.environ.get("MARSHALIX_APPROVAL_SLA_SECONDS", "86400")),
+        dual_approval_intents=_split_keys(os.environ.get("MARSHALIX_DUAL_APPROVAL_INTENTS", "")),
         decision_ttl_seconds=int(os.environ.get("MARSHALIX_DECISION_TTL_SECONDS", "300")),
         allow_untrusted_evidence=os.environ.get(
             "MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE", "false"
@@ -106,6 +157,8 @@ def load_settings() -> Settings:
         max_input_depth=int(os.environ.get("MARSHALIX_MAX_INPUT_DEPTH", "12")),
         max_input_items=int(os.environ.get("MARSHALIX_MAX_INPUT_ITEMS", "1000")),
         tenant_keys=_parse_tenant_keys(os.environ.get("MARSHALIX_TENANT_KEYS", "")),
+        agent_keys=_parse_agent_keys(os.environ.get("MARSHALIX_AGENT_KEYS", "")),
+        agent_intents=_parse_agent_intents(os.environ.get("MARSHALIX_AGENT_INTENTS", "")),
     )
 
 

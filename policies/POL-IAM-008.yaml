@@ -8,8 +8,8 @@ required_evidence:
 
 deny_if:
   - id: D1
-    when: "account_profile_tier == 'privileged'"
-    description: "Never auto-block a privileged account"
+    when: "account_tier_privileged"
+    description: "Never auto-block a privileged account (fail-closed derived privilege signal: an unrecognized/non-string tier counts as privileged, so type confusion cannot dodge this deny)"
 
 allow_if:
   - id: A1
