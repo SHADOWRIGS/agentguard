@@ -19,7 +19,7 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 
 - 2026-12-26 [claude] В main: Ed25519-подпись вердиктов (PR #28), двойное одобрение, agent identity, PolicyAnalyzer, circuit breaker, canary-guard, chunk-ACL, shadow-replay.
 - 2026-12-26 [claude] Аудит № 2: скрипт отправки кода во внешние модели — PR #33 (черновик, ждёт ключей у пользователя).
-- 2026-12-26 [claude] Эстафета моделей: HANDOFF.md, AGENTS.md, tools/relay (пороги 90/95%, сверка передачи) — ветка claude/model-relay.
+- 2026-12-26 [claude] Эстафета моделей: HANDOFF.md, AGENTS.md, tools/relay (пороги 90/95%, сверка передачи) — PR #34.
 
 ## Ещё открыто
 
@@ -39,6 +39,7 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 
 Все — черновики, ни один не сливать в main без слова пользователя.
 
+- #34 claude/model-relay — эстафета моделей (этот бриф, tools/relay)
 - #33 claude/audit-2-sender — отправка Аудита № 2 в DeepSeek, Grok, Qwen, Gemini
 - #32 claude/stand-redteam — red-team стенда розничного банка (идёт другая сессия)
 - #31 feat/reviewer-keys — Ed25519-ключ на каждого ревьюера + изоляция одобрений по тенантам
