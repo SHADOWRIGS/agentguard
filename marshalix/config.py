@@ -87,6 +87,27 @@ class Settings:
     #   MARSHALIX_AGENT_INTENTS="soc-bot:revoke_token|block_account,pay-bot:*"
     agent_keys: dict[str, str] = field(default_factory=dict)
     agent_intents: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Guards (marshalix/guards). Velocity / session budgets per (tenant, actor,
+    # intent), e.g. "payment.authorize:count=5/60,sum=20000/3600". Empty = off.
+    velocity_rules: str = ""
+    # Tool manifest pinning: approved sha256 of each tool definition
+    # (name + description + input schema). "tool:sha256,..." or a JSON file via
+    # MARSHALIX_TOOL_PINS_FILE ({"tool": "sha256"}). Empty = off.
+    tool_pins: dict[str, str] = field(default_factory=dict)
+
+
+def _parse_tool_pins(raw: str, path: str) -> dict[str, str]:
+    pins: dict[str, str] = {}
+    if path:
+        import json
+
+        with open(path) as f:
+            pins.update({str(k): str(v) for k, v in json.load(f).items()})
+    for pair in raw.split(","):
+        name, sep, digest = pair.strip().partition(":")
+        if sep and name and digest:
+            pins[name.strip()] = digest.strip()
+    return pins
 
 
 def _split_keys(raw: str) -> tuple[str, ...]:
@@ -174,6 +195,11 @@ def load_settings() -> Settings:
         tenant_keys=_parse_tenant_keys(os.environ.get("MARSHALIX_TENANT_KEYS", "")),
         agent_keys=_parse_agent_keys(os.environ.get("MARSHALIX_AGENT_KEYS", "")),
         agent_intents=_parse_agent_intents(os.environ.get("MARSHALIX_AGENT_INTENTS", "")),
+        velocity_rules=os.environ.get("MARSHALIX_VELOCITY_RULES", ""),
+        tool_pins=_parse_tool_pins(
+            os.environ.get("MARSHALIX_TOOL_PINS", ""),
+            os.environ.get("MARSHALIX_TOOL_PINS_FILE", ""),
+        ),
     )
 
 
