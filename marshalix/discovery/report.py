@@ -18,7 +18,8 @@ from marshalix.vault.store import VaultStore
 
 BLIND_SPOTS = (
     "Agents whose traffic does not pass the exported logs, and code that was not exported, are invisible here.",
-    "An agent with different names in different exports is shown twice until the registry lists both names.",
+    ("Findings are joined only on proof: account, app, script hash, an IP held at that time or the registry. "
+     "An agent with different names and no such link is shown twice; possible pairs are listed for a person to check."),
     "Encrypted traffic shows the destination, not what the agent did.",
     "Score and priority order the review. They are not probabilities, and every agent needs a person to confirm it.",
 )
@@ -69,6 +70,16 @@ def to_markdown(inv: Inventory) -> str:
         lines.append("| " + " | ".join(_cell(c) for c in cells) + " |")
     if inv.registered_not_seen:
         lines += ["", "Registered but not seen: " + ", ".join(map(_cell, inv.registered_not_seen)) + "."]
+    joined = [a for a in inv.agents if a.linked_by]
+    if joined:
+        lines += ["", "## Why findings were joined", ""]
+        for a in joined:
+            lines.append(f"- {_cell(a.name)}")
+            lines += [f"  - {_cell(why)}" for why in a.linked_by]
+    if inv.candidate_links:
+        lines += ["", "## Possibly the same agent", "",
+                  "Not joined: the link is not proof. A person should confirm and add both names to the registry.", ""]
+        lines += [f"- {_cell(c.a)} and {_cell(c.b)}: {_cell(c.reason)}" for c in inv.candidate_links]
     lines += ["", "## What was checked", ""]
     for c in inv.coverage:
         period = f", {c.first_seen:%Y-%m-%d %H:%M} to {c.last_seen:%Y-%m-%d %H:%M} UTC" if c.first_seen and c.last_seen else ""

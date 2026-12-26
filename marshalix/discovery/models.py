@@ -39,8 +39,8 @@ class Priority(StrEnum):
 class Finding(BaseModel):
     """What one source shows: a suspected agent, or a person using a chat site."""
 
-    source: str  # "proxy_log", "saas_audit" or "code"
-    identity: str  # account, IP address or app name for logs, path for code
+    source: str  # "proxy_log", "saas_audit", "endpoint" or "code"
+    identity: str  # account, IP address or app name for logs, path for code, process on host for endpoint
     category: Category
     confidence: float = Field(ge=0.0, le=1.0)
     reasons: list[str]
@@ -53,6 +53,17 @@ class Finding(BaseModel):
     registry_status: RegistryStatus = RegistryStatus.NO_REGISTRY
     registered_name: str = ""
     owner: str = ""
+    # What ties this finding to findings from other sources, as "kind:value":
+    # account, ip, app, sha256 (proof) and tail (a path ending, never proof).
+    links: list[str] = Field(default_factory=list)
+
+
+class CandidateLink(BaseModel):
+    """Two findings that may be one agent but are not joined: a person has to confirm."""
+
+    a: str
+    b: str
+    reason: str
 
 
 class Agent(BaseModel):
@@ -72,6 +83,7 @@ class Agent(BaseModel):
     owner: str = ""
     priority: Priority = Priority.LOW
     priority_reasons: list[str] = Field(default_factory=list)
+    linked_by: list[str] = Field(default_factory=list)  # why these findings are one agent
 
 
 class SourceCoverage(BaseModel):
@@ -92,4 +104,5 @@ class Inventory(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
     coverage: list[SourceCoverage] = Field(default_factory=list)
     registered_not_seen: list[str] = Field(default_factory=list)
+    candidate_links: list[CandidateLink] = Field(default_factory=list)
     pseudonymized: bool = False

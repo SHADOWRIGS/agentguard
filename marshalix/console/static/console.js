@@ -16,7 +16,7 @@
 
   const T = {
     en: {
-      lang: "Русский", decisions: "Decisions", waiting: "Waiting for a person", journal: "Journal", agents: "Agents",
+      lang: "Русский", modeLabel: "Mode", modes: { enforce: "Enforce: the verdict applies as is", confirm: "Confirm: a person confirms every allowed action", guide: "Guide: stopped actions get the approved way", monitor: "Monitor: trial run, nothing really executes" }, guidance: "Approved way", overview: "Overview", total: "All decisions", speed: "Time to decide", p50: "typical", p95: "slowest 5%", overdue: "past the deadline", nextDeadline: "Next deadline", topRules: "Rules that stop agents most", topAgents: "Agents stopped most", openWaiting: "Open the queue", unregisteredAgents: "agents found that are not in the registry", openAgents: "Open agents", noData: "No decisions yet.", sigCheck: "Check the signature", sigGood: "Signature matches: the record says exactly what was signed.", sigBad: "Signature does not match: the record was changed after signing.", sigDemo: "In the sample the signature was checked when it was recorded.", decisions: "Decisions", waiting: "Waiting for a person", journal: "Journal", agents: "Agents",
       all: "All", ok: "Allowed", no: "Denied", wait: "Waiting", search: "Search agent, action or rule",
       ALLOW: "Allowed", DENY: "Denied", ESCALATE: "Waiting for a person", REQUIRE_MORE_EVIDENCE: "Needs more evidence", PENDING: "In progress",
       approved: "Allowed by a person", refused: "Denied by a person", first_approval: "Waiting for a second person",
@@ -46,10 +46,10 @@
       events: { case_opened: "Request received", evidence_fixed: "Evidence frozen", debate_output: "Model gave its view", decision: "Policy decided", execution_result: "Execution recorded", human_override: "A person answered", kill_switch: "Emergency stop" },
       exec: { OK: "Done", FAILED: "Not done", PARTIAL: "Partly done", DRY_RUN: "Trial mode: recorded, nothing was changed", tool_not_in_allowlist: "Not done: no connector is allowed for this action" },
       acts: { revoke_token: "revoke a user's token", block_account: "block an account", "payment.authorize": "make a payment", authorize_payment: "make a payment", "data.export": "export data", export_data: "export data", "api.rate_limit_override": "raise an API limit", override_rate_limit: "raise an API limit" },
-      codes: { no_rule_matched: "No rule fits, so the policy does not guess.", no_matching_policy: "No policy covers this action.", no_policy_loaded: "No policy is loaded.", role_conflict: "The models disagree strongly.", default_deny: "No rule allows it.", human_override: "A person allowed it.", llm_unavailable: "A model did not answer.", untrusted_evidence: "The evidence comes only from the agent itself.", kill_switch_active: "The emergency stop is on.", missing: "Evidence is missing: ", rule_error: "A rule could not be computed: " },
+      codes: { no_rule_matched: "No rule fits, so the policy does not guess.", no_matching_policy: "No policy covers this action.", no_policy_loaded: "No policy is loaded.", role_conflict: "The models disagree strongly.", default_deny: "No rule allows it.", human_override: "A person allowed it.", llm_unavailable: "A model did not answer.", untrusted_evidence: "The evidence comes only from the agent itself.", kill_switch_active: "The emergency stop is on.", mode_confirm: "The policy asks a person to confirm every action it allows. Rule: ", missing: "Evidence is missing: ", rule_error: "A rule could not be computed: " },
     },
     ru: {
-      lang: "English", decisions: "Решения", waiting: "Ждут человека", journal: "Журнал", agents: "Агенты",
+      lang: "English", modeLabel: "Режим", modes: { enforce: "Применять: решение действует как есть", confirm: "Подтверждать: каждое разрешённое действие подтверждает человек", guide: "Направлять: остановленному действию подсказывается разрешённый путь", monitor: "Наблюдать: пробный прогон, ничего не выполняется" }, guidance: "Разрешённый путь", overview: "Обзор", total: "Всего решений", speed: "Время решения", p50: "обычно", p95: "самые медленные 5%", overdue: "просрочено", nextDeadline: "Ближайший срок", topRules: "Правила, которые чаще всего останавливают агентов", topAgents: "Чаще всего остановлены", openWaiting: "Открыть очередь", unregisteredAgents: "найденных агентов нет в реестре", openAgents: "Открыть агентов", noData: "Решений пока нет.", sigCheck: "Проверить подпись", sigGood: "Подпись сходится: запись говорит ровно то, что было подписано.", sigBad: "Подпись не сходится: запись изменили после подписи.", sigDemo: "В примере подпись проверена при записи.", decisions: "Решения", waiting: "Ждут человека", journal: "Журнал", agents: "Агенты",
       all: "Все", ok: "Разрешено", no: "Отказано", wait: "Ждут", search: "Агент, действие или правило",
       ALLOW: "Разрешено", DENY: "Отказано", ESCALATE: "Ждёт человека", REQUIRE_MORE_EVIDENCE: "Не хватает улик", PENDING: "В работе",
       approved: "Разрешил человек", refused: "Отказал человек", first_approval: "Ждёт второго человека",
@@ -79,7 +79,7 @@
       events: { case_opened: "Запрос получен", evidence_fixed: "Улики зафиксированы", debate_output: "Модель высказалась", decision: "Политика решила", execution_result: "Выполнение записано", human_override: "Человек ответил", kill_switch: "Аварийная остановка" },
       exec: { OK: "Выполнено", FAILED: "Не выполнено", PARTIAL: "Выполнено частично", DRY_RUN: "Пробный режим: записано, ничего не изменено", tool_not_in_allowlist: "Не выполнено: для этого действия нет разрешённого коннектора" },
       acts: { revoke_token: "отозвать токен пользователя", block_account: "заблокировать аккаунт", "payment.authorize": "провести платёж", authorize_payment: "провести платёж", "data.export": "выгрузить данные", export_data: "выгрузить данные", "api.rate_limit_override": "поднять лимит API", override_rate_limit: "поднять лимит API" },
-      codes: { no_rule_matched: "Ни одно правило не подошло, политика не угадывает.", no_matching_policy: "Для этого действия нет политики.", no_policy_loaded: "Политики не загружены.", role_conflict: "Модели сильно расходятся.", default_deny: "Ни одно правило это не разрешает.", human_override: "Разрешил человек.", llm_unavailable: "Модель не ответила.", untrusted_evidence: "Улики пришли только от самого агента.", kill_switch_active: "Включена аварийная остановка.", missing: "Не хватает улик: ", rule_error: "Правило не удалось вычислить: " },
+      codes: { no_rule_matched: "Ни одно правило не подошло, политика не угадывает.", no_matching_policy: "Для этого действия нет политики.", no_policy_loaded: "Политики не загружены.", role_conflict: "Модели сильно расходятся.", default_deny: "Ни одно правило это не разрешает.", human_override: "Разрешил человек.", llm_unavailable: "Модель не ответила.", untrusted_evidence: "Улики пришли только от самого агента.", kill_switch_active: "Включена аварийная остановка.", mode_confirm: "Политика просит человека подтвердить каждое разрешённое действие. Правило: ", missing: "Не хватает улик: ", rule_error: "Правило не удалось вычислить: " },
     },
   };
   const FACTS = {  // names of evidence fields; anything else is shown as the system calls it
@@ -116,12 +116,19 @@
     if (path === "/api/kill-switch/release") { demo.stopped = false; return {}; }
     if (path === "/api/kill-switch") return { active: Boolean(demo.stopped) };
     if (path === "/api/inventory") return demo.inventory;
+    if (path.endsWith("/signature")) return { valid: true, demo: true };
+    if (path === "/api/overview") {
+      const k = c => tone(c), n = kind => cases.filter(c => k(c) === kind).length, top = {};
+      cases.filter(c => c.verdict !== "ALLOW" && c.matched_rule).forEach(c => { top[c.matched_rule] = (top[c.matched_rule] || 0) + 1; });
+      return { counts: { total: cases.length, allowed: n("ok"), denied: n("no"), waiting: n("wait") }, waiting: { count: waits().length, overdue: 0, next_deadline: null },
+        top_rules: Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, count]) => ({ name, count })), top_agents: [], decision_ms: { p50: null, p95: null, n: 0 }, kill_switch: Boolean(demo.stopped) };
+    }
     if (path === "/api/journal/verify") return demo.verify;
     return Object.values(demo.timelines).flat().sort((a, b) => a.timestamp < b.timestamp ? 1 : -1).slice(0, 100);
   };
   const api = demo ? played : live;
 
-  const S = { cases: [], approvals: [], stopped: false, filter: "all", query: "", more: 100, open: "", timeline: null, replay: null, view: "decisions", journal: null, check: null, inventory: null, error: "" };
+  const S = { cases: [], approvals: [], stopped: false, filter: "all", query: "", more: 100, open: "", timeline: null, replay: null, view: "overview", overview: null, sig: null, journal: null, check: null, inventory: null, error: "" };
   const outcome = c => c.human && c.human !== "waiting" ? c.human : c.verdict;
   const tone = c => c.human === "waiting" || c.human === "first_approval" ? "wait" : c.human === "refused" || c.verdict === "DENY" ? "no" : c.verdict === "ALLOW" ? "ok" : "wait";
   const SHAPE = { ok: "M2 8.5 6 12.5 14 3.5", no: "M3 3 13 13M13 3 3 13", wait: "M8 3V8L11.5 10M8 1A7 7 0 1 1 7.99 1" };
@@ -167,7 +174,7 @@
       wait && h("div", {}, h("h3", {}, t("answer")), h("input", { id: "note", "aria-label": t("note"), placeholder: t("note"), maxlength: 500 }),
         h("div", { class: "acts" }, h("button", { class: "main", on: () => answer(true) }, t("approve")), h("button", { on: () => answer(false) }, t("refuse"))),
         wait.deadline && h("p", { class: "dim" }, `${t("deadline")} ${when(wait.deadline)}`)),
-      h("div", {}, h("h3", {}, t("why")), h("p", {}, reason(first.matched_rule ?? "", snapshot)), first.policy_id && h("p", { class: "dim" }, `${t("policy")} ${first.policy_id} v${first.policy_version}`)),
+      h("div", {}, h("h3", {}, t("why")), h("p", {}, reason(first.matched_rule ?? "", snapshot)), first.policy_id && h("p", { class: "dim" }, `${t("policy")} ${first.policy_id} v${first.policy_version}`), first.mode && h("p", { class: "dim" }, `${t("modeLabel")}: ${within("modes", first.mode)}`), first.guidance && h("p", {}, h("b", {}, `${t("guidance")}: `), first.guidance)),
       people.length > 0 && h("div", {}, h("h3", {}, t("person")), people.map(p => h("p", {}, `${p.reviewer}: ${t(p.stage === "first_approval" ? "first_approval" : p.approved ? "approved" : "refused").toLowerCase()}`, p.reason && h("span", { class: "dim" }, ` (${p.reason})`)))),
       h("div", {}, h("h3", {}, t("evidence")), h("dl", { class: "kv" }, facts)),
       h("div", {}, h("h3", {}, t("opinions")), stub ? h("p", { class: "dim" }, t("stub")) : [h("dl", { class: "kv" }, all("debate_output").map(({ payload: p }) => [h("dt", {}, p.role), h("dd", {}, p.proposed_action, h("span", { class: "dim" }, `, ${t("risk")} ${p.risk_score}`))])),
@@ -175,14 +182,33 @@
       h("div", {}, h("h3", {}, t("record")), h("dl", { class: "kv" }, row("execution", tone(c) !== "wait" && done && within("exec", done.steps?.find(s => T.en.exec[s.output?.error])?.output.error ?? done.status)), row("signature", [algo, last.signature && h("div", {}, h("code", { class: "dim" }, `${last.signature.slice(0, 32)}…`))]),
           row("key", last.public_key, true), row("hash", last.evidence_bundle_hash, true), row("policyHash", last.policy_sha256, true)),
         S.replay && h("p", { class: `v ${S.replay.deterministic ? "ok" : "no"}` }, t(S.replay.deterministic ? "same" : "differs")),
-        h("div", { class: "acts" }, h("button", { on: () => act(async () => { S.replay = await api(`/api/cases/${encodeURIComponent(S.open)}/replay`, {}); }) }, t("replay")),
+        S.sig && h("p", { class: `v ${S.sig.valid ? "ok" : "no"}` }, t(S.sig.valid ? "sigGood" : "sigBad"), S.sig.demo && h("span", { class: "dim" }, ` ${t("sigDemo")}`)),
+        h("div", { class: "acts" }, h("button", { on: () => act(async () => { S.sig = await api(`/api/cases/${encodeURIComponent(S.open)}/signature`); }) }, t("sigCheck")),
+          h("button", { on: () => act(async () => { S.replay = await api(`/api/cases/${encodeURIComponent(S.open)}/replay`, {}); }) }, t("replay")),
           !demo && h("a", { class: "btn", href: `/api/cases/${encodeURIComponent(S.open)}/export` }, t("json")), !demo && h("a", { class: "btn", href: `/api/cases/${encodeURIComponent(S.open)}/export.pdf` }, t("pdf")))),
       h("div", {}, h("ol", { class: "chain" }, log.map(e => h("li", {}, h("span", {}, within("events", e.event_type)), h("code", { class: "dim", title: e.entry_hash }, short(e.entry_hash)))))));
   };
 
   const cell = (label, ...kids) => h("td", { "data-l": t(label) }, h("div", {}, kids));
   const table = (cols, rows) => h("div", { class: "card" }, h("table", {}, h("thead", {}, h("tr", {}, cols.map(c => h("th", { scope: "col" }, t(c))))), h("tbody", {}, rows)));
+  const ms = v => v == null ? "—" : v < 1000 ? `${Math.round(v)} ms` : `${(v / 1000).toFixed(1)} s`;
+  const tile = (label, value, kind, href) => h("a", { class: `tile ${kind || ""}`, href }, h("b", {}, value), h("span", {}, t(label)));
   const VIEWS = {
+    overview: () => {
+      const o = S.overview;
+      if (!o) return [h("p", { class: "list empty" }, "…")];
+      const c = o.counts, w = o.waiting, unreg = S.inventory?.available ? S.inventory.agents.filter(a => a.registry_status === "unregistered").length : 0;
+      return [h("div", { class: "ov" },
+        h("div", { class: "tiles" }, tile("total", c.total, "", "#decisions"), tile("ok", c.allowed, "ok", "#decisions"), tile("no", c.denied, "no", "#decisions"), tile("wait", c.waiting, "wait", "#waiting")),
+        c.total === 0 ? h("p", { class: "list empty" }, t("noData")) : null,
+        w.count > 0 && h("div", { class: `card ${w.overdue ? "no" : "wait"}` }, h("h2", {}, `${t("waiting")}: ${w.count}`),
+          w.overdue > 0 && h("p", {}, verdict("no", `${w.overdue} ${t("overdue")}`)),
+          w.next_deadline && h("p", { class: "dim" }, `${t("nextDeadline")}: ${when(w.next_deadline)}`), h("div", {}, h("a", { class: "btn main", href: "#waiting" }, t("openWaiting")))),
+        h("div", { class: "card" }, h("h2", {}, t("speed")), h("dl", { class: "kv" }, h("dt", {}, t("p50")), h("dd", {}, ms(o.decision_ms.p50)), h("dt", {}, t("p95")), h("dd", {}, ms(o.decision_ms.p95)))),
+        o.top_rules.length > 0 && h("div", { class: "card" }, h("h2", {}, t("topRules")), h("ol", {}, o.top_rules.map(r => h("li", {}, h("b", {}, r.count), " ", reason(r.name))))),
+        o.top_agents.length > 0 && h("div", { class: "card" }, h("h2", {}, t("topAgents")), h("ol", {}, o.top_agents.map(a => h("li", {}, h("b", {}, a.count), " ", a.name)))),
+        unreg > 0 && h("div", { class: "card wait" }, h("p", {}, h("b", {}, unreg), " ", t("unregisteredAgents")), h("div", {}, h("a", { class: "btn", href: "#agents" }, t("openAgents")))))];
+    },
     decisions: () => {
       const n = kind => S.cases.filter(c => tone(c) === kind).length, q = S.query.toLowerCase();
       const shown = S.cases.filter(c => (S.filter === "all" || tone(c) === S.filter) && [c.agent_id, c.intent, within("acts", c.intent), c.matched_rule, c.policy_id].join(" ").toLowerCase().includes(q));
@@ -225,7 +251,8 @@
       S.cases = [...cases].sort((a, b) => a.created_at < b.created_at ? 1 : -1); S.approvals = approvals; S.stopped = stop.active;
       const timeline = open ? (await api(`/api/cases/${encodeURIComponent(open)}`)).timeline : null;
       if (view === "journal") S.journal = await api("/api/journal");
-      if (view === "agents") S.inventory = await api("/api/inventory");
+      if (view === "agents" || view === "overview") S.inventory = await api("/api/inventory");
+      if (view === "overview") S.overview = await api("/api/overview");
       if (open !== S.open || view !== S.view) return;  // the person moved on while this was loading
       S.timeline = timeline;
       if (!keep) say();
@@ -234,9 +261,9 @@
   };
   const go = () => {
     const at = location.hash.slice(1), id = at.startsWith("case-") ? at.slice(5) : "";
-    if (id !== S.open) { S.timeline = null; S.replay = null; }
+    if (id !== S.open) { S.timeline = null; S.replay = null; S.sig = null; }
     S.open = id; S.error = "";
-    if (id) { if (!["decisions", "waiting"].includes(S.view)) S.view = "decisions"; } else S.view = VIEWS[at] ? at : "decisions";
+    if (id) { if (!["decisions", "waiting"].includes(S.view)) S.view = "decisions"; } else S.view = VIEWS[at] ? at : "overview";
     draw(); load(); scrollTo(0, 0);
   };
   $("lang").addEventListener("click", () => { root.lang = root.lang === "ru" ? "en" : "ru"; try { store["mx-lang"] = root.lang; } catch { /* private mode */ } draw(); });
