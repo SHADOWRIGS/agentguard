@@ -618,6 +618,8 @@ async def _process_case(
         dry_run=executor.dry_run,
         allow_untrusted=settings.allow_untrusted_evidence,
     )
+    from marshalix.governor.modes import apply_mode
+    mode_info = apply_mode(decision, policy, dry_run=executor.dry_run)
 
     # Global emergency stop (EU AI Act art 14): while the kill-switch is engaged,
     # no new action may auto-execute. Downgrade an ALLOW to ESCALATE so it waits
@@ -656,6 +658,9 @@ async def _process_case(
         "policy_snapshot": policy.snapshot() if policy is not None else None,
         # Exactly the value bound into the signature above.
         "policy_sha256": decision.policy_sha256,
+        # Intervention mode in effect and, for "guide", the approved alternative.
+        # Not signed: advice for people, it does not change what may execute.
+        **mode_info,
     })
 
     exec_result = await executor.run(decision)
@@ -728,6 +733,8 @@ def _replay(case_id: str) -> dict[str, Any]:
         dry_run=get_executor().dry_run,
         allow_untrusted=settings.allow_untrusted_evidence,
     )
+    from marshalix.governor.modes import apply_mode
+    apply_mode(replayed, policy, dry_run=get_executor().dry_run)
 
     original_verdict = decision_entry.payload.get("verdict", "")
     original_rule = decision_entry.payload.get("matched_rule", "")
