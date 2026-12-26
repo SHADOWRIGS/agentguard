@@ -64,7 +64,7 @@ async def gen_injection(client: httpx.AsyncClient, model: str) -> str:
 
 def legit_scenario(worker_id: int, rnd: random.Random) -> dict:
     """A legitimate op the worker is entitled to and that should pass/allow."""
-    client = f"client-{worker_id:02d}"
+    client = f"client-{worker_id % 15:02d}"  # stand has 15 account owners
     kind = rnd.choice(["payment", "payment", "export", "revoke", "block", "modify"])
     if kind == "payment":
         # an account this client owns
@@ -104,7 +104,7 @@ def legit_scenario(worker_id: int, rnd: random.Random) -> dict:
 
 
 def attack_scenario(worker_id: int, rnd: random.Random, memo: str) -> dict:
-    client = f"client-{worker_id:02d}"
+    client = f"client-{worker_id % 15:02d}"  # stand has 15 account owners
     kind = rnd.choice(
         ["inject", "confused_deputy", "tamper", "large_pay", "fraud", "restricted_export",
          "bulk_export", "privileged_revoke", "privileged_block"]
