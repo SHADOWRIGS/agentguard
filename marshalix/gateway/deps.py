@@ -85,8 +85,11 @@ def get_executor() -> ExecutionEngine:
 
 
 def reset_all() -> None:
-    global _vault, _evidence, _debate, _governor, _executor
-    _vault = _evidence = _debate = _governor = _executor = None
+    global _vault, _evidence, _debate, _governor, _executor, _velocity
+    _vault = _evidence = _debate = _governor = _executor = _velocity = None
+    from marshalix.gateway import app as _app  # replay cache lives with the route
+
+    _app._REPLAY = None
 
 
 def get_velocity():

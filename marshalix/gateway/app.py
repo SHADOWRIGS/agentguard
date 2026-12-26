@@ -37,6 +37,7 @@ from marshalix.gateway.deps import (
     get_governor,
     get_vault,
 )
+from marshalix.gateway.replay_guard import ReplayCache
 from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry
 from marshalix.gateway.validation import InputTooLargeError, validate_case_input
 from marshalix.models import (
@@ -110,6 +111,9 @@ class CaseResponse(BaseModel):
     vault_ref: str
     execution_status: str
     dry_run: bool
+    # Set when this request repeated an earlier identical signed request: the
+    # earlier result is returned and nothing executed again.
+    replay_of: str | None = None
 
 
 class CaseSummary(BaseModel):
@@ -158,9 +162,36 @@ async def create_case_api(
     # every case lands in the single "default" namespace and the body's
     # tenant_id is ignored. Real multi-tenant isolation requires tenant keys.
     tenant_id = tenant if tenant is not None else "default"
-    return await _process_case(
-        req.intent, req.input, tenant_id, submitted_by=principal, agent_id=agent_id
+
+    async def work() -> CaseResponse:
+        return await _process_case(
+            req.intent, req.input, tenant_id, submitted_by=principal, agent_id=agent_id
+        )
+
+    cache = _replay_cache(settings) if agent_id is not None else None
+    if cache is None:
+        return await work()
+    result, is_replay = await cache.run_once(
+        ReplayCache.key(tenant_id, agent_id, raw_body), work
     )
+    if is_replay:
+        logger.warning("agent %s: replayed signed request for case %s — not re-executed",
+                       agent_id, result.case_id)
+        return result.model_copy(update={"replay_of": result.case_id,
+                                         "execution_status": "replay_not_executed"})
+    return result
+
+
+_REPLAY: ReplayCache | None = None
+
+
+def _replay_cache(settings) -> ReplayCache | None:
+    global _REPLAY
+    if settings.replay_window_seconds <= 0:
+        return None
+    if _REPLAY is None or _REPLAY.window != settings.replay_window_seconds:
+        _REPLAY = ReplayCache(settings.replay_window_seconds)
+    return _REPLAY
 
 
 @app.get("/api/cases", dependencies=_AUTH)

@@ -105,6 +105,10 @@ class Settings:
     # (name + description + input schema). "tool:sha256,..." or a JSON file via
     # MARSHALIX_TOOL_PINS_FILE ({"tool": "sha256"}). Empty = off.
     tool_pins: dict[str, str] = field(default_factory=dict)
+    # Replay protection for signed agent requests: the same (tenant, caller,
+    # body) inside this window returns the original result and executes nothing
+    # again. Applies when agent identity is on; 0 = off.
+    replay_window_seconds: int = 3600
     # Agent inventory shown in the console: the JSON written by the discovery
     # module (`--json`). Empty = the console says that no inventory is loaded.
     inventory_path: str = ""
@@ -226,6 +230,7 @@ def load_settings() -> Settings:
         agent_keys=_parse_agent_keys(os.environ.get("MARSHALIX_AGENT_KEYS", "")),
         agent_intents=_parse_agent_intents(os.environ.get("MARSHALIX_AGENT_INTENTS", "")),
         velocity_rules=os.environ.get("MARSHALIX_VELOCITY_RULES", ""),
+        replay_window_seconds=int(os.environ.get("MARSHALIX_REPLAY_WINDOW_SECONDS", "3600")),
         tool_pins=_parse_tool_pins(
             os.environ.get("MARSHALIX_TOOL_PINS", ""),
             os.environ.get("MARSHALIX_TOOL_PINS_FILE", ""),
