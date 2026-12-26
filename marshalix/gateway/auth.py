@@ -98,6 +98,22 @@ def require_approver(
     )
 
 
+def require_confirmer(
+    x_api_key: str | None = Header(default=None),
+    credentials: HTTPBasicCredentials | None = Depends(_basic_identity),
+) -> str:
+    """Authorize someone to confirm a held (CONFIRM) plan: a confirm key, or else an
+    approver. The identity is bound to the key, like for approvers, so the
+    submitter-may-not-confirm rule cannot be dodged with a chosen username."""
+    settings = get_settings()
+    presented = _present_key(x_api_key, credentials)
+    if settings.confirm_keys and presented and any(
+        hmac.compare_digest(presented, k) for k in settings.confirm_keys
+    ):
+        return _key_identity(presented)
+    return require_approver(x_api_key, credentials)
+
+
 def caller_tenant(
     x_api_key: str | None = Header(default=None),
     credentials: HTTPBasicCredentials | None = Depends(_basic_identity),

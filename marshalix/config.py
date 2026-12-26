@@ -50,6 +50,12 @@ class Settings:
     reviewer_keys: dict[str, str] = field(default_factory=dict)
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
     approval_sla_seconds: int = 86400
+    # CONFIRM (intervention mode): keys of the people agents act for, who may confirm
+    # an allowed-but-held plan and nothing else. Approver keys may confirm too.
+    # Empty = only approvers (or, with no approver keys, any API key) confirm.
+    confirm_keys: tuple[str, ...] = ()
+    # A confirmation not given within this time resolves to DENY.
+    confirm_ttl_seconds: int = 900
     # Dual control (four-eyes): intents that require TWO distinct human approvers
     # before the action executes. The case submitter may be neither approver, and
     # the two approvers must differ. The first approval parks the case awaiting a
@@ -186,6 +192,8 @@ def load_settings() -> Settings:
         approver_keys=_split_keys(os.environ.get("MARSHALIX_APPROVER_KEYS", "")),
         reviewer_keys=_parse_reviewer_keys(os.environ.get("MARSHALIX_REVIEWER_KEYS", "")),
         approval_sla_seconds=int(os.environ.get("MARSHALIX_APPROVAL_SLA_SECONDS", "86400")),
+        confirm_keys=_split_keys(os.environ.get("MARSHALIX_CONFIRM_KEYS", "")),
+        confirm_ttl_seconds=int(os.environ.get("MARSHALIX_CONFIRM_TTL_SECONDS", "900")),
         dual_approval_intents=_split_keys(os.environ.get("MARSHALIX_DUAL_APPROVAL_INTENTS", "")),
         decision_ttl_seconds=int(os.environ.get("MARSHALIX_DECISION_TTL_SECONDS", "300")),
         allow_untrusted_evidence=os.environ.get(

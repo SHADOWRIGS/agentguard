@@ -7,6 +7,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from typing import Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -18,6 +19,8 @@ class PolicyRule(BaseModel):
     id: str
     when: str
     description: str = ""
+    # Only for steer_if / confirm_if: what the agent or the confirming person is told.
+    guidance: str = ""
 
 
 class Policy(BaseModel):
@@ -31,18 +34,46 @@ class Policy(BaseModel):
     required_evidence: list[str] = Field(default_factory=list)
     deny_if: list[PolicyRule] = Field(default_factory=list)
     allow_if: list[PolicyRule] = Field(default_factory=list)
+    # Intervention modes. steer_if is checked after deny_if and before allow_if: a
+    # match returns STEER with the rule's guidance instead of a flat DENY. confirm_if is
+    # checked only once an allow rule matched: a match holds the allowed plan for the
+    # requester's confirmation (CONFIRM) instead of executing it at once.
+    steer_if: list[PolicyRule] = Field(default_factory=list)
+    confirm_if: list[PolicyRule] = Field(default_factory=list)
     escalate_to: str = ""
     # Verdict when no deny/allow rule matches. "escalate" (default) sends the
     # case to a human; "deny" fails fully closed. Honoured by the Governor's
     # fallthrough. Legacy snapshots without this field load as "escalate".
     default: str = "escalate"
+    # How the verdict is applied (Geordie-style intervention modes, never looser
+    # than the rules in live mode): "enforce" applies the verdict as is; "confirm"
+    # sends every ALLOW to a person first; "guide" keeps the verdict and attaches
+    # `guide_to`, the approved way to get the job done; "monitor" is for trial
+    # runs only and is applied as "enforce" when actions really execute.
+    mode: Literal["enforce", "confirm", "guide", "monitor"] = "enforce"
+    guide_to: str = ""
 
     model_config = {"populate_by_name": True}
 
     def snapshot(self) -> dict:
         """The exact rules used, serialized so a decision can be replayed against
         the policy as it stood at decision time (not a later edited version)."""
-        return self.model_dump(mode="json", by_alias=True)
+        snap = self.model_dump(mode="json", by_alias=True)
+        # Newer optional fields are left out at their defaults, so a policy written
+        # before them keeps the same content hash and old signatures keep matching
+        # (replay and the offline verifier recompute it from stored snapshots).
+        if snap.get("mode") == "enforce":
+            snap.pop("mode")
+        if not snap.get("guide_to"):
+            snap.pop("guide_to", None)
+        for key in ("steer_if", "confirm_if"):
+            if not snap.get(key):
+                snap.pop(key, None)
+        for key in ("deny_if", "allow_if", "steer_if", "confirm_if"):
+            for rule in snap.get(key, []):
+                if not rule.get("guidance"):
+                    rule.pop("guidance", None)
+        return snap
 
     def sha256(self) -> str:
         """Stable content hash of this policy (AI Act art 12 audit trail)."""

@@ -27,6 +27,7 @@ from marshalix.gateway.auth import (
     caller_tenant,
     require_api_key,
     require_approver,
+    require_confirmer,
     require_console_login,
     require_principal,
 )
@@ -110,6 +111,9 @@ class CaseResponse(BaseModel):
     vault_ref: str
     execution_status: str
     dry_run: bool
+    # STEER: what the agent should change before it asks again. CONFIRM: the question
+    # the person it acts for answers at POST /api/confirmations/{case_id}.
+    guidance: str = ""
 
 
 class CaseSummary(BaseModel):
@@ -260,7 +264,9 @@ class ApprovalRequest(BaseModel):
 @app.get("/api/approvals", dependencies=_AUTH)
 async def list_approvals_api(tenant: str | None = Depends(caller_tenant)) -> list[dict[str, Any]]:
     vault = get_vault()
-    pending = approvals.list_pending(vault, get_settings().approval_sla_seconds, _signing_key())
+    settings = get_settings()
+    pending = approvals.list_pending(vault, settings.approval_sla_seconds, _signing_key(),
+                                     confirm_ttl_seconds=settings.confirm_ttl_seconds)
     if tenant is None:
         return pending
     # H7: the queue carries evidence, so a scoped caller only sees their own tenant's.
@@ -293,6 +299,42 @@ async def resolve_approval_api(
         sla_seconds=get_settings().approval_sla_seconds,
         dual_approval_intents=get_settings().dual_approval_intents,
         reviewer_registry=_reviewer_registry(),
+        confirm_ttl_seconds=get_settings().confirm_ttl_seconds,
+    )
+    if "error" in result:
+        raise HTTPException(status_code=409, detail=result["error"])
+    return result
+
+
+@app.post("/api/confirmations/{case_id}")
+async def confirm_case_api(
+    case_id: str,
+    req: ApprovalRequest,
+    confirmer: str = Depends(require_confirmer),
+    tenant: str | None = Depends(caller_tenant),
+) -> dict[str, Any]:
+    """The person an agent acts for confirms (or refuses) a CONFIRM plan.
+
+    Same checks as an approval (tenant, submitter may not confirm, deny and steer
+    rules re-checked on the frozen evidence, dual control where configured), but it
+    only answers CONFIRM cases and expires after MARSHALIX_CONFIRM_TTL_SECONDS."""
+    if tenant is not None and approvals.case_tenant(get_vault(), case_id) != tenant:
+        raise HTTPException(status_code=404, detail="case not found")
+    settings = get_settings()
+    result = await approvals.resolve(
+        get_vault(),
+        get_governor(),
+        get_executor(),
+        case_id,
+        approved=req.approved,
+        reviewer=confirmer,
+        note=req.note,
+        signing_key=_signing_key(),
+        sla_seconds=settings.approval_sla_seconds,
+        dual_approval_intents=settings.dual_approval_intents,
+        reviewer_registry=_reviewer_registry(),
+        confirm_only=True,
+        confirm_ttl_seconds=settings.confirm_ttl_seconds,
     )
     if "error" in result:
         raise HTTPException(status_code=409, detail=result["error"])
@@ -339,6 +381,123 @@ async def inventory_api(tenant: str | None = Depends(caller_tenant)) -> dict[str
     except (OSError, ValueError, KeyError, TypeError) as exc:
         logger.warning("inventory %s cannot be read: %s", path, exc)
         raise HTTPException(status_code=500, detail="The agent inventory file cannot be read") from exc
+
+
+# --- Overview and signature check (used by the console) ---
+
+def _percentile(values: list[float], q: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, round(q * (len(ordered) - 1)))]
+
+
+@app.get("/api/overview", dependencies=_AUTH)
+async def overview_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """One screen for the operator: counts, what waits and for how long, which rules
+    stop agents most, how fast decisions are made. Read-only and tenant-scoped."""
+    vault = get_vault()
+    entries = vault.all_entries()
+    opened: dict[str, Any] = {}
+    first_decision: dict[str, Any] = {}
+    last: dict[str, dict[str, Any]] = {}
+    human: dict[str, str] = {}
+    for e in entries:
+        if e.event_type == VaultEventType.CASE_OPENED:
+            if tenant is None or e.payload.get("tenant_id", "default") == tenant:
+                opened[e.case_id] = e
+        elif e.case_id not in opened:
+            continue
+        elif e.event_type == VaultEventType.DECISION:
+            first_decision.setdefault(e.case_id, e)
+            last[e.case_id] = e.payload
+        elif e.event_type == VaultEventType.HUMAN_OVERRIDE:
+            human[e.case_id] = e.payload.get("stage") or ("approved" if e.payload.get("approved") else "refused")
+
+    counts = {"total": len(opened), "allowed": 0, "denied": 0, "waiting": 0}
+    rules: dict[str, int] = {}
+    agents: dict[str, int] = {}
+    for case_id, entry in opened.items():
+        verdict = last.get(case_id, {}).get("verdict", "PENDING")
+        h = human.get(case_id, "")
+        if h == "refused" or (verdict == Verdict.DENY.value and not h):
+            counts["denied"] += 1
+        elif h == "approved" or (verdict == Verdict.ALLOW.value and not h):
+            counts["allowed"] += 1
+        else:
+            counts["waiting"] += 1
+        if verdict != Verdict.ALLOW.value and case_id in last:
+            rule = last[case_id].get("matched_rule") or "default"
+            rules[rule] = rules.get(rule, 0) + 1
+            agent = entry.payload.get("agent_id") or ""
+            if agent:
+                agents[agent] = agents.get(agent, 0) + 1
+
+    millis = [
+        (first_decision[c].timestamp - opened[c].timestamp).total_seconds() * 1000
+        for c in first_decision
+    ]
+    pending = approvals.list_pending(vault, get_settings().approval_sla_seconds, _signing_key())
+    pending = [p for p in pending if p["case_id"] in opened]
+    deadlines = sorted(p["deadline"] for p in pending if p.get("deadline"))
+    from datetime import UTC, datetime
+    now = datetime.now(UTC).isoformat()
+    top = lambda d: [{"name": k, "count": v} for k, v in sorted(d.items(), key=lambda kv: -kv[1])[:5]]
+    return {
+        "counts": counts,
+        "waiting": {
+            "count": len(pending),
+            "overdue": sum(1 for d in deadlines if d < now),
+            "next_deadline": next((d for d in deadlines if d >= now), None),
+        },
+        "top_rules": top(rules),
+        "top_agents": top(agents),
+        "decision_ms": {"p50": _percentile(millis, 0.5), "p95": _percentile(millis, 0.95), "n": len(millis)},
+        "kill_switch": approvals.kill_switch_active(vault),
+    }
+
+
+@app.get("/api/cases/{case_id}/signature", dependencies=_AUTH)
+async def verify_case_signature_api(case_id: str, tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Re-check every signed decision of a case against this server's TRUSTED key
+    (never the public key written in the record). Tells the operator whether the
+    record still says exactly what was signed: verdict, tools, plan, evidence, policy."""
+    from datetime import datetime as _dt
+
+    from marshalix.governor.sign import verify_signature
+
+    entries = get_vault().get_by_case(case_id)
+    if not entries:
+        raise HTTPException(status_code=404, detail="Case not found")
+    _require_case_in_tenant(entries, tenant)
+    key = get_executor().signing_key
+    results = []
+    for e in entries:
+        if e.event_type != VaultEventType.DECISION:
+            continue
+        p = e.payload
+        try:
+            decision = Decision(
+                decision_id=p["decision_id"], case_id=case_id,
+                policy_id=p.get("policy_id", ""), policy_version=p.get("policy_version", 0),
+                verdict=Verdict(p["verdict"]), matched_rule=p.get("matched_rule", ""),
+                allowed_tools=p.get("allowed_tools", []),
+                action_plan=ActionPlan(**(p.get("action_plan") or {})),
+                signature=p.get("signature", ""), sig_algo=p.get("sig_algo", ""),
+                public_key=p.get("public_key", ""),
+                evidence_bundle_hash=p.get("evidence_bundle_hash", ""),
+                policy_sha256=p.get("policy_sha256", ""),
+                expires_at=_dt.fromisoformat(p["expires_at"]) if p.get("expires_at") else None,
+            )
+            valid = verify_signature(decision, key)
+        except (KeyError, ValueError, TypeError):
+            valid = False
+        results.append({
+            "entry_hash": e.entry_hash, "verdict": p.get("verdict"),
+            "sig_algo": p.get("sig_algo") or "hmac", "valid": valid,
+        })
+    return {"case_id": case_id, "decisions": results,
+            "valid": bool(results) and all(r["valid"] for r in results)}
 
 
 # --- Emergency stop and console ---
@@ -430,7 +589,9 @@ def _apply_fail_closed_downgrades(
         untrusted case-body evidence — C1 / F-01.
     Demos/sandboxes (dry_run, or allow_untrusted) keep the ALLOW as a simulation.
     """
-    if decision.verdict != Verdict.ALLOW:
+    # CONFIRM carries an allowed plan too, so it is downgraded on the same grounds:
+    # a person confirming a plan built on untrusted evidence is still the wrong check.
+    if decision.verdict not in (Verdict.ALLOW, Verdict.CONFIRM):
         return
     if debate_degraded(outputs):
         logger.warning(
@@ -441,6 +602,7 @@ def _apply_fail_closed_downgrades(
         decision.matched_rule = "llm_unavailable"
         decision.allowed_tools = []
         decision.action_plan = ActionPlan()
+        decision.guidance = ""
         return
     if not dry_run and not allow_untrusted and not bundle_is_trusted(bundle):
         logger.warning(
@@ -452,6 +614,7 @@ def _apply_fail_closed_downgrades(
         decision.matched_rule = "untrusted_evidence"
         decision.allowed_tools = []
         decision.action_plan = ActionPlan()
+        decision.guidance = ""
 
 
 async def _process_case(
@@ -522,16 +685,20 @@ async def _process_case(
         dry_run=executor.dry_run,
         allow_untrusted=settings.allow_untrusted_evidence,
     )
+    from marshalix.governor.modes import apply_mode
+    mode_info = apply_mode(decision, policy, dry_run=executor.dry_run)
 
     # Global emergency stop (EU AI Act art 14): while the kill-switch is engaged,
     # no new action may auto-execute. Downgrade an ALLOW to ESCALATE so it waits
     # for a human once the switch is released.
-    if decision.verdict == Verdict.ALLOW and approvals.kill_switch_active(vault):
-        logger.warning("case %s: ALLOW blocked — kill-switch engaged", case.case_id)
+    held = decision.verdict in (Verdict.ALLOW, Verdict.CONFIRM)
+    if held and approvals.kill_switch_active(vault):
+        logger.warning("case %s: %s blocked — kill-switch engaged", case.case_id, decision.verdict.value)
         decision.verdict = Verdict.ESCALATE
         decision.matched_rule = "kill_switch_active"
         decision.allowed_tools = []
         decision.action_plan = ActionPlan()
+        decision.guidance = ""
 
     from datetime import UTC, datetime, timedelta
 
@@ -560,6 +727,12 @@ async def _process_case(
         "policy_snapshot": policy.snapshot() if policy is not None else None,
         # Exactly the value bound into the signature above.
         "policy_sha256": decision.policy_sha256,
+        # Intervention mode in effect (policy-wide "mode") and the guidance shown to
+        # the agent or the person. A rule's own guidance (steer_if / confirm_if) wins
+        # over the policy's "guide_to". Not signed on their own: both follow from the
+        # signed policy_sha256 and matched_rule.
+        **mode_info,
+        "guidance": decision.guidance or mode_info.get("guidance", ""),
     })
 
     exec_result = await executor.run(decision)
@@ -572,6 +745,7 @@ async def _process_case(
         vault_ref=decision.decision_id,
         execution_status=exec_result.status.value,
         dry_run=executor.dry_run,
+        guidance=decision.guidance or mode_info.get("guidance", ""),
     )
 
 
@@ -632,6 +806,8 @@ def _replay(case_id: str) -> dict[str, Any]:
         dry_run=get_executor().dry_run,
         allow_untrusted=settings.allow_untrusted_evidence,
     )
+    from marshalix.governor.modes import apply_mode
+    apply_mode(replayed, policy, dry_run=get_executor().dry_run)
 
     original_verdict = decision_entry.payload.get("verdict", "")
     original_rule = decision_entry.payload.get("matched_rule", "")

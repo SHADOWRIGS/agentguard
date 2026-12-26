@@ -35,6 +35,11 @@ class Verdict(StrEnum):
     DENY = "DENY"
     ESCALATE = "ESCALATE"
     REQUIRE_MORE_EVIDENCE = "REQUIRE_MORE_EVIDENCE"
+    # Intervention modes between a hard block and an outright allow. Neither executes.
+    # STEER: not like this; the agent gets the policy's guidance and may resubmit.
+    STEER = "STEER"
+    # CONFIRM: would be allowed, but the person the agent acts for confirms first.
+    CONFIRM = "CONFIRM"
 
 
 class Role(StrEnum):
@@ -162,6 +167,10 @@ class Decision(BaseModel):
     # Freshness: a signed decision is only executable until this time. None = no
     # expiry (dry-run/tests). Bound into the signature so it cannot be extended.
     expires_at: datetime | None = None
+    # Text for the agent (STEER) or the person who confirms (CONFIRM). Written by the
+    # policy author, never taken from evidence or a model, so an injected prompt cannot
+    # put words here. Not signed on its own: it follows from matched_rule and policy_sha256.
+    guidance: str = ""
     created_at: datetime = Field(default_factory=_utcnow)
 
 
