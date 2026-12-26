@@ -1,8 +1,8 @@
 """Check Marshall X decisions offline, with nothing but the public key.
 
 For an external auditor. This one file needs only Python and ``cryptography``,
-not Marshall X, so it repeats the two canonical formats on purpose; tests keep
-them equal to ``governor/sign.py`` and ``models.py``.
+not Marshall X, so it repeats the canonical formats on purpose; tests keep them
+equal to ``governor/sign.py``, ``governor/dsl.py`` and ``models.py``.
 
     python verify_offline.py --public-key KEY_HEX --export case.json
     python verify_offline.py --public-key KEY_HEX --vault vault.db [--expect-head HASH]
@@ -11,8 +11,8 @@ Get the public key from the bank through a separate channel. A key printed insid
 the file being checked proves nothing, so it is never used to verify.
 
 What a pass means: every decision was signed by the holder of the private key and
-has not changed since, and the evidence is the evidence that was signed. Other
-records (votes of models, human approvals, execution results) are covered only by
+has not changed since, and the evidence and the policy text are the ones that were
+signed. Other records (votes of models, human approvals, execution results) are covered only by
 the hash chain. Someone who can rewrite the whole file can rebuild that chain, so
 compare its head with one you noted earlier (``--expect-head``).
 
@@ -35,7 +35,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 _SIGNED_FIELDS = (
     "decision_id", "policy_id", "policy_version", "verdict", "matched_rule",
-    "allowed_tools", "action_plan", "evidence_bundle_hash",
+    "allowed_tools", "action_plan", "evidence_bundle_hash", "policy_sha256",
 )
 
 
@@ -85,6 +85,24 @@ def check_evidence(case_id: str, decision: dict[str, Any], evidence: dict[str, A
     return "", ""
 
 
+def check_policy(decision: dict[str, Any], seen: set[str]) -> tuple[str, str]:
+    """Return (error, note) for the link between a signed decision and the policy text.
+
+    ``seen`` holds hashes of policy texts met so far: a decision made after a human
+    approval names its policy but does not repeat the text.
+    """
+    signed = decision.get("policy_sha256")
+    snapshot = decision.get("policy_snapshot")
+    if snapshot is not None:
+        if _sha256(snapshot) != signed:
+            return "policy text differs from what was signed", ""
+        seen.add(signed)
+        return "", ""
+    if not signed:
+        return "", "decision was made without a policy"
+    return "", "" if signed in seen else "the signed policy text is not in this file"
+
+
 class Record(NamedTuple):
     entry_id: str
     event_type: str
@@ -109,6 +127,7 @@ class Report:
         self.head = ""
         self.errors: list[str] = []
         self.notes: list[str] = []
+        self._policies: set[str] = set()
 
     @property
     def ok(self) -> bool:
@@ -120,11 +139,11 @@ class Report:
         if error := check_decision(case_id, decision, key):
             self.errors.append(f"{where}: {error}")
             return
-        error, note = check_evidence(case_id, decision, evidence)
-        if error:
-            self.errors.append(f"{where}: {error}")
-        if note:
-            self.notes.append(f"{where}: {note}")
+        for error, note in (check_evidence(case_id, decision, evidence), check_policy(decision, self._policies)):
+            if error:
+                self.errors.append(f"{where}: {error}")
+            if note:
+                self.notes.append(f"{where}: {note}")
 
 
 def _check_records(records: Iterable[Record], key: Ed25519PublicKey, *, linked: bool) -> Report:

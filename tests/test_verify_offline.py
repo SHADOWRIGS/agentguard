@@ -91,6 +91,7 @@ def test_untouched_export_and_vault_verify(bank, capsys):
 SIGNED_CHANGES = {
     "verdict": "DENY", "matched_rule": "X", "policy_id": "X", "policy_version": 99, "decision_id": "X",
     "allowed_tools": ["block_account"], "action_plan": {"steps": []}, "evidence_bundle_hash": "0" * 64,
+    "policy_sha256": "0" * 64,
     "expires_at": "2099-01-01T00:00:00+00:00",
 }
 
@@ -111,6 +112,30 @@ def test_changed_evidence_is_caught(bank, capsys):
     _tampered(bank, lambda p: _payload(p, "evidence_fixed")["facts"][0].update(value={"failed_attempts": 0}))
     code, out = _run(capsys, "--public-key", bank["key"], "--export", bank["export"])
     assert code == 1 and "evidence differs" in out["errors"][0]
+
+
+def test_changed_policy_text_is_caught(bank, capsys):
+    _tampered(bank, lambda p: _payload(p, "decision")["policy_snapshot"].update(default="allow"))
+    code, out = _run(capsys, "--public-key", bank["key"], "--export", bank["export"])
+    assert code == 1 and "policy text differs" in out["errors"][0]
+
+
+def test_decision_after_human_approval_verifies(bank, capsys, tmp_path):
+    client = TestClient(app)
+    case = client.post("/api/cases", json={"intent": "revoke_token", "input": {
+        "auth_log": {"failed_attempts": 2}, "geoip": {"countries_10min": 2, "distance_km": 3000},
+        "siem_alert": {"severity": "high"}, "account_profile": {"tier": "standard"}}}).json()["case_id"]
+    assert client.post(f"/api/approvals/{case}", json={"approved": True}).json()["verdict"] == "ALLOW"
+    path = tmp_path / "approved.json"
+    path.write_text(client.get(f"/api/cases/{case}/export").text)
+    code, out = _run(capsys, "--public-key", bank["key"], "--export", path)
+    assert (code, out["decisions"], len(out["notes"])) == (0, 2, 1)  # only "one case only"
+    # The second decision names the policy but does not repeat its text.
+    package = json.loads(path.read_text())
+    package["events"].remove(next(e for e in package["events"] if e["event_type"] == "decision"))
+    path.write_text(json.dumps(package))
+    code, out = _run(capsys, "--public-key", bank["key"], "--export", path)
+    assert code == 0 and any("policy text is not in this file" in n for n in out["notes"])
 
 
 def test_unrepaired_edit_of_an_unsigned_record_is_caught(bank, capsys):
