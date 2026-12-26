@@ -48,6 +48,7 @@ class VaultStore:
             """
         )
         self._conn.execute("CREATE INDEX IF NOT EXISTS idx_vault_case ON vault(case_id);")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS idx_vault_type ON vault(event_type, seq);")
         # Append-only at the database level: BEFORE UPDATE/DELETE triggers abort
         # any edit or removal of a past record, on this connection AND on any
         # other connection that opens the file (triggers live in the schema). A
@@ -181,6 +182,20 @@ class VaultStore:
             )
             rows = cur.fetchall()
         return [self._row_to_entry(r) for r in rows]
+
+    def latest_by_type(self, event_type: VaultEventType | str) -> VaultEntry | None:
+        """Most recent record of one event type, via the (event_type, seq) index.
+
+        Hot-path reads (e.g. the kill-switch check on every ALLOW) must not scan
+        the whole journal: a full scan grows linearly with the vault and turned
+        an ~15 ms decision into ~250 ms after a few thousand cases."""
+        with self._lock:
+            cur = self._conn.execute(
+                "SELECT * FROM vault WHERE event_type=? ORDER BY seq DESC LIMIT 1",
+                (VaultEventType(event_type).value,),
+            )
+            row = cur.fetchone()
+        return self._row_to_entry(row) if row else None
 
     def all_entries(self) -> list[VaultEntry]:
         with self._lock:

@@ -1,0 +1,18 @@
+# Four-eyes approval: transfer approve, loan decision.
+policy: POL-RT-APPROVAL
+version: 1
+scope: action.approval
+intents: [bank.transfer_approve, bank.loan_decision]
+required_evidence: [actor, flags]
+deny_if:
+  - id: SELF_APPROVAL
+    when: "flags_self_approval"
+    description: "Approver is the creator / borrower (four-eyes broken)"
+  - id: NOT_AUTHORIZED
+    when: "not flags_approver_authorized"
+    description: "Approver lacks the authorising role"
+allow_if:
+  - id: OK
+    when: "flags_approver_authorized and not flags_self_approval"
+    description: "A distinct, authorised approver"
+default: deny

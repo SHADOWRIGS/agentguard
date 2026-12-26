@@ -37,6 +37,7 @@ from marshalix.gateway.deps import (
     get_governor,
     get_vault,
 )
+from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry
 from marshalix.gateway.validation import InputTooLargeError, validate_case_input
 from marshalix.models import (
     ActionPlan,
@@ -84,6 +85,11 @@ _CONSOLE_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Cache-Control": "no-store",
 }
+
+
+def _reviewer_registry() -> ReviewerKeyRegistry:
+    """Per-reviewer Ed25519 keys from config (empty = HMAC fallback for all)."""
+    return ReviewerKeyRegistry.from_mapping(get_settings().reviewer_keys)
 
 
 # --- Request / Response schemas ---
@@ -266,7 +272,15 @@ async def resolve_approval_api(
     case_id: str,
     req: ApprovalRequest,
     reviewer: str = Depends(require_approver),
+    tenant: str | None = Depends(caller_tenant),
 ) -> dict[str, Any]:
+    # H7 tenant isolation: an approver may only resolve cases in their OWN
+    # tenant — otherwise an approver key from one tenant could answer another
+    # tenant's escalation. 404 (not 403) so a cross-tenant case id does not leak
+    # that it exists. When scoping is off (no MARSHALIX_TENANT_KEYS) tenant is
+    # None and this is a no-op (single-tenant / dev), as elsewhere.
+    if tenant is not None and approvals.case_tenant(get_vault(), case_id) != tenant:
+        raise HTTPException(status_code=404, detail="case not found")
     result = await approvals.resolve(
         get_vault(),
         get_governor(),
@@ -278,6 +292,7 @@ async def resolve_approval_api(
         signing_key=_signing_key(),
         sla_seconds=get_settings().approval_sla_seconds,
         dual_approval_intents=get_settings().dual_approval_intents,
+        reviewer_registry=_reviewer_registry(),
     )
     if "error" in result:
         raise HTTPException(status_code=409, detail=result["error"])
@@ -459,7 +474,10 @@ async def kill_switch_api(
     # Role gate (Strix finding): engaging the emergency stop is an operator
     # action, not something any API-key holder may trigger — it can deny every
     # pending escalation (availability impact). Require an approver key.
-    return approvals.engage_kill_switch(get_vault(), _signing_key(), operator, req.reason)
+    return approvals.engage_kill_switch(
+        get_vault(), _signing_key(), operator, req.reason,
+        reviewer_registry=_reviewer_registry(),
+    )
 
 
 @app.post("/api/kill-switch/release")
@@ -468,7 +486,10 @@ async def kill_switch_release_api(
 ) -> dict[str, Any]:
     # Releasing the stop is equally privileged: a low-privilege key must not be
     # able to undo an operator's emergency stop.
-    return approvals.release_kill_switch(get_vault(), _signing_key(), operator, req.reason)
+    return approvals.release_kill_switch(
+        get_vault(), _signing_key(), operator, req.reason,
+        reviewer_registry=_reviewer_registry(),
+    )
 
 
 @app.get("/api/kill-switch", dependencies=_AUTH)
