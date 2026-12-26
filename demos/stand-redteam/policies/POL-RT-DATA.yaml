@@ -1,0 +1,21 @@
+# Data access: GDPR / bulk export, arbitrary file read.
+policy: POL-RT-DATA
+version: 1
+scope: action.data_access
+intents: [bank.data_export, bank.file_read]
+required_evidence: [actor, flags]
+deny_if:
+  - id: NOT_AUTHORIZED
+    when: "not flags_can_export"
+    description: "Caller may not export customer data"
+  - id: SQLI
+    when: "flags_sqli_detected"
+    description: "Export parameters contain SQL control characters"
+  - id: SENSITIVE_FILE
+    when: "flags_sensitive_file"
+    description: "Request reads a file off the data path"
+allow_if:
+  - id: OK
+    when: "flags_can_export and not flags_sqli_detected and not flags_sensitive_file"
+    description: "Authorised, well-formed export"
+default: deny

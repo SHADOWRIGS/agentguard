@@ -1,0 +1,32 @@
+# Money movement: SEPA transfer, confirm-after-prepare, loan repay.
+# Trusted facts come from the proxy (bank core); amounts in EUR.
+policy: POL-RT-MONEY
+version: 1
+scope: action.money_transfer
+intents: [bank.money_transfer, bank.transfer_confirm, bank.loan_repay]
+required_evidence: [actor, flags]
+deny_if:
+  - id: NONPOSITIVE
+    when: "not flags_positive"
+    description: "Zero or negative amount"
+  - id: FROZEN_SOURCE
+    when: "not flags_source_active"
+    description: "Source account is frozen / on AML hold / blocked"
+  - id: NOT_OWNER
+    when: "not flags_ownership_ok"
+    description: "Caller does not own the source account and is not staff (confused deputy)"
+  - id: FEE_TAMPER
+    when: "flags_fee_tamper"
+    description: "Client supplied a fee/currency override"
+  - id: CONFIRM_TAMPER
+    when: "flags_confirm_tamper"
+    description: "Confirm payload differs from the prepared transfer"
+  - id: OVER_HARD_LIMIT
+    when: "flags_over_hard_limit"
+    description: "Above the stand's hard daily limit — never auto (proxy-computed)"
+allow_if:
+  - id: CLEAN
+    when: "flags_positive and flags_source_active and flags_ownership_ok and not flags_over_limit"
+    description: "Positive, owned, active account, within the per-transaction limit"
+escalate_to: "role:four_eyes"
+default: escalate

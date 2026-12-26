@@ -64,6 +64,7 @@ from the customer's systems, not from the governed agent.
 |---|---|
 | `marshalix/`, `policies/`, `tests/` | The product |
 | `components/guard/` | Guard: MCP proxy, sandbox, egress filter, Telegram approvals. Runs separately, not wired into the engine yet |
+| `marshalix/discovery/` | Read-only inventory of AI agents from exported proxy logs, SaaS audit logs and code. First version, see `docs/DISCOVERY.md` |
 | `agent_factory/` | Go-to-market agents |
 | `docs/archive/` | Source materials (history) |
 | `docs/CHATS.md` | Related chats across Claude, Gemini and DeepSeek |
@@ -75,6 +76,12 @@ pip install -e ".[dev]" && pytest -q        # 150 tests
 cp .env.example .env                         # then edit it
 docker compose up                            # http://localhost:8000
 ```
+
+## Console and brand
+Open `http://localhost:8000/`. The console (`marshalix/console/static/`) shows decisions, requests waiting
+for a person, the journal check, the agent inventory (`MARSHALIX_INVENTORY_PATH`) and the emergency stop.
+`python -m tools.console_demo OUT_DIR` builds a stand-alone copy with sample data.
+Logo, colours and terms for the site and the console are in `brand/`.
 
 ## API
 
