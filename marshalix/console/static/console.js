@@ -9,7 +9,7 @@
       else if (v === true) el.setAttribute(k, "");
       else if (v !== false && v != null) el.setAttribute(k, v);
     }
-    el.append(...kids.flat().filter(k => k != null && k !== false).map(k => k instanceof Node ? k : String(k)));
+    el.append(...kids.flat(Infinity).filter(k => k != null && k !== false).map(k => k instanceof Node ? k : String(k)));
     return el;
   };
   const demo = window.MARSHALL_DEMO;  // recorded answers, only in the public sample
@@ -22,7 +22,7 @@
       approved: "Allowed by a person", refused: "Denied by a person", first_approval: "Waiting for a second person",
       none: "Nothing here yet.", noneWaiting: "Nobody is waiting for an answer.", choose: "Choose a decision to see why it was made.", back: "Back to the list",
       wanted: "wanted to", unnamed: "An agent", why: "Why", rule: "Rule", policy: "Policy", evidence: "Evidence", selfReported: "reported by the caller", trusted: "from",
-      opinions: "What the models said", opinionNote: "Opinions only. The policy decides.", risk: "risk", stub: "built-in rules, no model connected",
+      opinions: "What the models said", opinionNote: "Opinions only. The policy decides.", risk: "risk", stub: "No model is connected. A built-in placeholder stood in for them.",
       person: "Who answered", execution: "Execution", record: "Record", signature: "Signature",
       ed25519: "Ed25519: an auditor can check it with the public key", hmac: "Shared key (HMAC): only this server can check it",
       hash: "Evidence hash", policyHash: "Policy hash", key: "Public key", unsigned: "Not signed",
@@ -42,8 +42,9 @@
       e401: "Sign in again: reload the page.", e403: "Your key is not allowed to do this.", e: "This did not work: ", offline: "The server does not answer.",
       sample: "Sample with invented bank data. The decisions were made by the real program, and buttons here change only this page.",
       demoCheck: "Checked by the program when this sample was recorded.",
+      because: {}, places: { proxy_log: "network log", saas_audit: "service audit log", code: "code" },
       events: { case_opened: "Request received", evidence_fixed: "Evidence frozen", debate_output: "Model gave its view", decision: "Policy decided", execution_result: "Execution recorded", human_override: "A person answered", kill_switch: "Emergency stop" },
-      exec: { OK: "Done", FAILED: "Not done", PARTIAL: "Partly done", DRY_RUN: "Trial mode: recorded, nothing was changed" },
+      exec: { OK: "Done", FAILED: "Not done", PARTIAL: "Partly done", DRY_RUN: "Trial mode: recorded, nothing was changed", tool_not_in_allowlist: "Not done: no connector is allowed for this action" },
       acts: { revoke_token: "revoke a user's token", block_account: "block an account", "payment.authorize": "make a payment", authorize_payment: "make a payment", "data.export": "export data", export_data: "export data", "api.rate_limit_override": "raise an API limit", override_rate_limit: "raise an API limit" },
       codes: { no_rule_matched: "No rule fits, so the policy does not guess.", no_matching_policy: "No policy covers this action.", no_policy_loaded: "No policy is loaded.", role_conflict: "The models disagree strongly.", default_deny: "No rule allows it.", human_override: "A person allowed it.", llm_unavailable: "A model did not answer.", untrusted_evidence: "The evidence comes only from the agent itself.", kill_switch_active: "The emergency stop is on.", missing: "Evidence is missing: ", rule_error: "A rule could not be computed: " },
     },
@@ -54,7 +55,7 @@
       approved: "Разрешил человек", refused: "Отказал человек", first_approval: "Ждёт второго человека",
       none: "Здесь пока пусто.", noneWaiting: "Никто не ждёт ответа.", choose: "Выберите решение, чтобы увидеть его причину.", back: "Назад к списку",
       wanted: "хотел", unnamed: "Агент", why: "Почему", rule: "Правило", policy: "Политика", evidence: "Улики", selfReported: "со слов отправителя", trusted: "источник:",
-      opinions: "Что сказали модели", opinionNote: "Это только мнения. Решает политика.", risk: "риск", stub: "встроенные правила, модель не подключена",
+      opinions: "Что сказали модели", opinionNote: "Это только мнения. Решает политика.", risk: "риск", stub: "Модели не подключены. Вместо них сработала встроенная заглушка.",
       person: "Кто ответил", execution: "Выполнение", record: "Запись", signature: "Подпись",
       ed25519: "Ed25519: аудитор может проверить открытым ключом", hmac: "Общий ключ (HMAC): проверить может только этот сервер",
       hash: "Хеш улик", policyHash: "Хеш политики", key: "Открытый ключ", unsigned: "Нет подписи",
@@ -74,8 +75,9 @@
       e401: "Войдите заново: перезагрузите страницу.", e403: "Вашему ключу это не разрешено.", e: "Не получилось: ", offline: "Сервер не отвечает.",
       sample: "Пример на вымышленных данных банка. Решения приняла настоящая программа, а кнопки здесь меняют только эту страницу.",
       demoCheck: "Программа проверила журнал, когда записывался этот пример.",
+      because: { "not in the registry": "нет в реестре", "registered without an owner": "в реестре без владельца", "has broad access to company data": "широкий доступ к данным компании", "built to act, not only to answer": "умеет действовать, а не только отвечать", "uses an outside AI provider": "внешний поставщик ИИ" }, places: { proxy_log: "сетевой журнал", saas_audit: "журнал сервисов", code: "код" },
       events: { case_opened: "Запрос получен", evidence_fixed: "Улики зафиксированы", debate_output: "Модель высказалась", decision: "Политика решила", execution_result: "Выполнение записано", human_override: "Человек ответил", kill_switch: "Аварийная остановка" },
-      exec: { OK: "Выполнено", FAILED: "Не выполнено", PARTIAL: "Выполнено частично", DRY_RUN: "Пробный режим: записано, ничего не изменено" },
+      exec: { OK: "Выполнено", FAILED: "Не выполнено", PARTIAL: "Выполнено частично", DRY_RUN: "Пробный режим: записано, ничего не изменено", tool_not_in_allowlist: "Не выполнено: для этого действия нет разрешённого коннектора" },
       acts: { revoke_token: "отозвать токен пользователя", block_account: "заблокировать аккаунт", "payment.authorize": "провести платёж", authorize_payment: "провести платёж", "data.export": "выгрузить данные", export_data: "выгрузить данные", "api.rate_limit_override": "поднять лимит API", override_rate_limit: "поднять лимит API" },
       codes: { no_rule_matched: "Ни одно правило не подошло, политика не угадывает.", no_matching_policy: "Для этого действия нет политики.", no_policy_loaded: "Политики не загружены.", role_conflict: "Модели сильно расходятся.", default_deny: "Ни одно правило это не разрешает.", human_override: "Разрешил человек.", llm_unavailable: "Модель не ответила.", untrusted_evidence: "Улики пришли только от самого агента.", kill_switch_active: "Включена аварийная остановка.", missing: "Не хватает улик: ", rule_error: "Правило не удалось вычислить: " },
     },
@@ -151,6 +153,7 @@
     const all = type => log.filter(e => e.event_type === type), first = all("decision")[0]?.payload || {}, last = all("decision").at(-1)?.payload || {};
     const snapshot = first.policy_snapshot, wait = S.approvals.find(a => a.case_id === S.open), done = all("execution_result").at(-1)?.payload;
     const people = all("human_override").map(e => e.payload);
+    const stub = all("debate_output").every(e => e.payload.model?.name === "stub");
     const facts = (all("evidence_fixed")[0]?.payload.facts || []).flatMap(f => Object.entries(f.value).map(([k, v]) => {
       const path = `${f.type}.${k}`, label = FACTS[path]?.[root.lang === "ru" ? 1 : 0] ?? (k === "raw" ? f.type : path);
       const from = String(f.provenance).startsWith("case") ? t("selfReported") : `${t("trusted")} ${f.provenance}`;
@@ -167,9 +170,9 @@
       h("div", {}, h("h3", {}, t("why")), h("p", {}, reason(first.matched_rule ?? "", snapshot)), first.policy_id && h("p", { class: "dim" }, `${t("policy")} ${first.policy_id} v${first.policy_version}`)),
       people.length > 0 && h("div", {}, h("h3", {}, t("person")), people.map(p => h("p", {}, `${p.reviewer}: ${t(p.stage === "first_approval" ? "first_approval" : p.approved ? "approved" : "refused").toLowerCase()}`, p.reason && h("span", { class: "dim" }, ` (${p.reason})`)))),
       h("div", {}, h("h3", {}, t("evidence")), h("dl", { class: "kv" }, facts)),
-      h("div", {}, h("h3", {}, t("opinions")), h("dl", { class: "kv" }, all("debate_output").map(({ payload: p }) => [h("dt", {}, p.role), h("dd", {}, p.proposed_action, h("span", { class: "dim" }, `, ${t("risk")} ${p.risk_score}`))])),
-        h("p", { class: "dim" }, t("opinionNote"), all("debate_output").every(e => /stub/i.test(JSON.stringify(e.payload.model ?? "stub"))) && ` (${t("stub")})`)),
-      h("div", {}, h("h3", {}, t("record")), h("dl", { class: "kv" }, row("execution", done && within("exec", done.status)), row("signature", algo), row("fingerprint", last.signature && `${last.signature.slice(0, 32)}…`, true),
+      h("div", {}, h("h3", {}, t("opinions")), stub ? h("p", { class: "dim" }, t("stub")) : [h("dl", { class: "kv" }, all("debate_output").map(({ payload: p }) => [h("dt", {}, p.role), h("dd", {}, p.proposed_action, h("span", { class: "dim" }, `, ${t("risk")} ${p.risk_score}`))])),
+        h("p", { class: "dim" }, t("opinionNote"))]),
+      h("div", {}, h("h3", {}, t("record")), h("dl", { class: "kv" }, row("execution", tone(c) !== "wait" && done && within("exec", done.steps?.find(s => T.en.exec[s.output?.error])?.output.error ?? done.status)), row("signature", [algo, last.signature && h("div", {}, h("code", { class: "dim" }, `${last.signature.slice(0, 32)}…`))]),
           row("key", last.public_key, true), row("hash", last.evidence_bundle_hash, true), row("policyHash", last.policy_sha256, true)),
         S.replay && h("p", { class: `v ${S.replay.deterministic ? "ok" : "no"}` }, t(S.replay.deterministic ? "same" : "differs")),
         h("div", { class: "acts" }, h("button", { on: () => act(async () => { S.replay = await api(`/api/cases/${encodeURIComponent(S.open)}/replay`, {}); }) }, t("replay")),
@@ -193,14 +196,14 @@
       h("div", { class: "card check" }, h("div", {}, S.check ? verdict(S.check.valid ? "ok" : "no", t(S.check.valid ? "good" : "bad")) : h("h2", {}, t("check")),
           h("p", { class: "dim" }, S.check && S.check.records != null ? `${S.check.records} ${t("records")}. ` : "", S.check && demo ? t("demoCheck") : t("checkText")), S.check?.head && h("code", { class: "dim" }, S.check.head)),
         h("button", { class: "main", on: async e => { e.target.disabled = true; e.target.textContent = t("checking"); await act(async () => { S.check = await api("/api/journal/verify"); }); } }, t("check"))),
-      h("h2", {}, t("latest")), S.journal && table(["time", "event", "case", "fingerprint"], S.journal.map(e => h("tr", {}, cell("time", when(e.timestamp)), cell("event", within("events", e.event_type)),
+      h("h2", { class: "lead" }, t("latest")), S.journal && table(["time", "event", "case", "fingerprint"], S.journal.map(e => h("tr", {}, cell("time", when(e.timestamp)), cell("event", within("events", e.event_type)),
         cell("case", e.case_id === "system" ? "" : h("a", { href: `#case-${e.case_id}` }, e.case_id.slice(0, 8))), cell("fingerprint", h("code", { title: e.entry_hash }, short(e.entry_hash))))))],
     agents: () => !S.inventory ? [] : !S.inventory.available ? [h("p", { class: "list empty" }, t("noInventory"))] : [
-      h("p", { class: "dim" }, t("inventoryNote")), table(["name", "priority", "registry", "owner", "seen"], S.inventory.agents.map(a => h("tr", {},
-        cell("name", h("strong", {}, a.name), h("div", { class: "dim" }, a.reasons.join("; "))), cell("priority", h("span", { class: `v ${a.priority === "high" ? "no" : a.priority === "low" ? "ok" : "wait"}` }, t(a.priority)), h("div", { class: "dim" }, a.priority_reasons.join("; "))),
-        cell("registry", t(a.registry_status)), cell("owner", a.owner || t("unknown")), cell("seen", a.sources.join(", ")))))],
+      h("p", { class: "dim lead" }, t("inventoryNote")), table(["name", "priority", "registry", "owner", "seen"], S.inventory.agents.map(a => h("tr", {},
+        cell("name", h("strong", {}, a.name), h("div", { class: "dim" }, a.reasons.join("; "))), cell("priority", h("span", { class: `v ${a.priority === "high" ? "no" : a.priority === "low" ? "ok" : "wait"}` }, t(a.priority)), h("div", { class: "dim" }, a.priority_reasons.map(r => within("because", r)).join("; "))),
+        cell("registry", t(a.registry_status)), cell("owner", a.owner || t("unknown")), cell("seen", a.sources.map(s => within("places", s)).join(", ")))))],
   };
-  const split = cases => h("div", { class: `split${S.open ? " open" : ""}` }, list(cases), h("div", {}, S.open && h("a", { class: "btn back", href: `#${S.view}` }, t("back")), card()));
+  const split = cases => h("div", { class: `split${S.open ? " open" : ""}` }, list(cases), h("div", { class: "detail" }, S.open && h("a", { class: "btn back", href: `#${S.view}` }, t("back")), card()));
 
   const draw = () => {
     const focus = document.activeElement?.id, at = focus === "q" ? $("q").selectionStart : 0, note = $("note")?.value, noteFor = $("view").dataset.open;

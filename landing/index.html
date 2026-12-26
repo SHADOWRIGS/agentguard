@@ -46,7 +46,7 @@ button,.btn{font:inherit;cursor:pointer;border:0;border-radius:10px;min-height:4
 .ui{background:#080b10;border:1px solid #273343;border-radius:14px;box-shadow:0 24px 50px -20px #000;overflow:hidden}
 .ui>div{padding:14px 18px;border-top:1px solid #1b2532}.ui>div:first-child{border:0}
 .ui .hd{display:flex;justify-content:space-between;gap:12px;font-weight:620}.kv{display:grid;grid-template-columns:minmax(0,9em) 1fr;gap:6px 14px}.kv span:nth-child(odd){color:var(--dim)}
-.acts{display:flex;gap:10px}.acts i{font-style:normal;font-weight:620;padding:9px 16px;border-radius:8px;background:var(--ok);color:#04140a}.acts i+i{background:#1c2634;color:var(--ink)}
+.acts{display:flex;gap:10px}.acts i{font-style:normal;font-weight:620;padding:9px 16px;border-radius:8px;background:var(--ink);color:#07090d}.acts i+i{background:#1c2634;color:var(--ink)}
 .chain div{display:grid;grid-template-columns:22px 1fr auto;gap:12px;align-items:center}.chain code{font:13px var(--mono);color:var(--dim)}
 .chain div::before{content:"";width:12px;height:12px;border-radius:4px;background:var(--c,var(--blue));justify-self:center}
 .inv div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.inv span:last-child{text-align:right}.inv .en,.inv .ru{text-align:right}.inv b{font-weight:600}
@@ -106,7 +106,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwee
   <h2><span class="en">Control over what agents do, from first sight to proof</span><span class="ru">Контроль над агентами: от обнаружения до доказательства</span></h2>
   <div class="row"><div><span class="st" style="--c:var(--ok)"><span class="en">Working</span><span class="ru">Работает</span></span>
     <h3><span class="en">Block the action, not the conversation</span><span class="ru">Останавливает действие, а не разговор</span></h3>
-    <p class="dim"><span class="en">Policy check before execution, a human approval queue and a kill switch. Two actions run today through a connector for Okta: revoking access and blocking an account.</span><span class="ru">Проверка политики до выполнения, очередь подтверждений человеком и аварийная остановка. Сегодня через коннектор к Okta выполняются два действия: отзыв доступа и блокировка аккаунта.</span></p>
+    <p class="dim"><span class="en">Policy check before execution, a human approval queue and an emergency stop. Two actions run today through a connector for Okta: revoking access and blocking an account.</span><span class="ru">Проверка политики до выполнения, очередь подтверждений человеком и аварийная остановка. Сегодня через коннектор к Okta выполняются два действия: отзыв доступа и блокировка аккаунта.</span></p>
     <a class="btn alt" data-console hidden style="margin-top:22px"><span class="en">Open the console with sample data</span><span class="ru">Открыть консоль на примере</span></a></div>
     <div class="pic"><div class="ui"><div class="hd"><span><span class="en">Waiting for a person</span><span class="ru">Ждёт человека</span></span><span style="color:var(--blue)">ESCALATE</span></div>
       <div class="kv"><span><span class="en">Action</span><span class="ru">Действие</span></span><span>block_account</span><span><span class="en">Policy</span><span class="ru">Политика</span></span><span>POL-IAM-008</span><span><span class="en">Why</span><span class="ru">Почему</span></span><span><span class="en">No rule matched</span><span class="ru">Ни одно правило не подошло</span></span></div>
@@ -174,7 +174,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwee
   // can believe a request was sent when it was not.
   const CONFIG = { product: "marshalix", formEndpoint: "", consoleUrl: "" };
   // The console link stays hidden until there is a console to open.
-  if (CONFIG.consoleUrl) for (const a of document.querySelectorAll("[data-console]")) { a.href = CONFIG.consoleUrl; a.hidden = false; }
+  if (CONFIG.consoleUrl) for (const a of document.querySelectorAll("[data-console]")) { a.href = CONFIG.consoleUrl; a.target = "_blank"; a.rel = "noopener"; a.hidden = false; }
 </script>
 <script>
 {
