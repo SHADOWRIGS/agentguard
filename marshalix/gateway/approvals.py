@@ -83,6 +83,16 @@ def _submitter(vault, case_id: str) -> str | None:
     return None
 
 
+def case_tenant(vault, case_id: str) -> str | None:
+    """Tenant that owns the case (from CASE_OPENED), or None if no such case.
+
+    H7 tenant isolation: used to confirm an approver may act on this case."""
+    for entry in vault.get_by_case(case_id):
+        if entry.event_type == VaultEventType.CASE_OPENED:
+            return entry.payload.get("tenant_id", "default")
+    return None
+
+
 def _case_opened_at(vault, case_id: str) -> datetime | None:
     for entry in vault.get_by_case(case_id):
         if entry.event_type == VaultEventType.DECISION and entry.payload.get(

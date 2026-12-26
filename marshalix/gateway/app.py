@@ -230,7 +230,15 @@ async def resolve_approval_api(
     case_id: str,
     req: ApprovalRequest,
     reviewer: str = Depends(require_approver),
+    tenant: str | None = Depends(caller_tenant),
 ) -> dict[str, Any]:
+    # H7 tenant isolation: an approver may only resolve cases in their OWN
+    # tenant — otherwise an approver key from one tenant could answer another
+    # tenant's escalation. 404 (not 403) so a cross-tenant case id does not leak
+    # that it exists. When scoping is off (no MARSHALIX_TENANT_KEYS) tenant is
+    # None and this is a no-op (single-tenant / dev), as elsewhere.
+    if tenant is not None and approvals.case_tenant(get_vault(), case_id) != tenant:
+        raise HTTPException(status_code=404, detail="case not found")
     result = await approvals.resolve(
         get_vault(),
         get_governor(),
