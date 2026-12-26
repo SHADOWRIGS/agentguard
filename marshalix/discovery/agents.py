@@ -1,14 +1,25 @@
 """Join findings that describe the same agent and order the agents for review.
 
-Findings are joined only on proof: the same account in two exports, or one registry
-entry that lists both. Similar names are never joined, since a wrong guess hides an agent.
+Findings are joined only on proof (see ``correlate``): the same account, app or script
+hash, an IP held at that time, or one registry entry that lists both. Similar names are
+never joined, since a wrong guess hides an agent; they are offered as candidates.
 """
 
 from __future__ import annotations
 
-from marshalix.discovery.models import Agent, Category, Finding, Priority, RegistryStatus, Trait
+from marshalix.discovery.correlate import correlate
+from marshalix.discovery.models import (
+    Agent,
+    CandidateLink,
+    Category,
+    Finding,
+    Priority,
+    RegistryStatus,
+    Trait,
+)
 
 _RANK = {Priority.HIGH: 0, Priority.MEDIUM: 1, Priority.LOW: 2}
+LIKELY = 0.7
 
 
 def identity_key(identity: str) -> str:
@@ -40,40 +51,51 @@ def _priority(agent: Agent) -> None:
     agent.priority_reasons = reasons
 
 
-def _join(group: list[Finding]) -> Agent:
+_CORROBORATION = 0.1
+
+
+def _join(group: list[Finding], linked_by: list[str]) -> Agent:
     best = max(group, key=lambda f: f.confidence)
     starts = [f.first_seen for f in group if f.first_seen]
     ends = [f.last_seen for f in group if f.last_seen]
+    registered = next((f for f in group if f.registered_name), None)
+    reasons = list(dict.fromkeys(r for f in group for r in f.reasons))
+    category, confidence = best.category, best.confidence
+    sources = sorted({f.source for f in group})
+    if len(sources) > 1:
+        # Independent sources that agree make a mistake less likely than any one of them.
+        confidence = round(min(confidence + _CORROBORATION, 0.95), 2)
+        reasons.append(f"seen independently in {len(sources)} kinds of source")
+        if category == Category.POSSIBLE_AGENT and confidence >= LIKELY:
+            category = Category.LIKELY_AGENT
     agent = Agent(
-        name=best.registered_name or best.identity,
-        category=best.category,
-        confidence=best.confidence,
+        name=(registered or best).registered_name or best.identity,
+        category=category,
+        confidence=confidence,
         identities=sorted({f.identity for f in group}),
-        sources=sorted({f.source for f in group}),
-        reasons=list(dict.fromkeys(r for f in group for r in f.reasons)),
+        sources=sources,
+        reasons=reasons,
         traits=sorted({t for f in group for t in f.traits}),
         providers=sorted({p for f in group for p in f.providers}),
         first_seen=min(starts, default=None),
         last_seen=max(ends, default=None),
-        registry_status=best.registry_status,
-        owner=best.owner,
+        registry_status=(registered or best).registry_status,
+        owner=(registered or best).owner,
+        linked_by=linked_by,
     )
     _priority(agent)
     return agent
 
 
+def correlate_findings(findings: list[Finding]) -> tuple[list[Agent], list[CandidateLink]]:
+    """Agents in review order, and pairs that may be one agent but need a person to say so."""
+    people = {i for i, f in enumerate(findings) if f.category == Category.HUMAN_CHAT}
+    result = correlate(findings, skip=people)
+    agents = [_join([findings[i] for i in ids], result.linked_by.get(root, []))
+              for root, ids in result.groups.items()]
+    agents.sort(key=lambda a: (_RANK[a.priority], -a.confidence, a.name))
+    return agents, result.candidates
+
+
 def join_findings(findings: list[Finding]) -> list[Agent]:
-    groups: dict[tuple[str, str], list[Finding]] = {}
-    for n, f in enumerate(findings):
-        if f.category == Category.HUMAN_CHAT:
-            continue
-        if f.registered_name:
-            key = ("registry", f.registered_name)
-        elif f.source == "code":
-            key = ("code", str(n))  # two exports may hold different projects under one path
-        elif f.client_class == "saas_app":
-            key = ("app", identity_key(f.identity))  # an app's display name is not an account
-        else:
-            key = ("account", identity_key(f.identity))
-        groups.setdefault(key, []).append(f)
-    return sorted(map(_join, groups.values()), key=lambda a: (_RANK[a.priority], -a.confidence, a.name))
+    return correlate_findings(findings)[0]
