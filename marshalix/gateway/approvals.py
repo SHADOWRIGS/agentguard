@@ -16,6 +16,7 @@ import hmac
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry, sign_record
 from marshalix.governor.engine import GovernorEngine, _build_action_plan, _build_context
 from marshalix.governor.sign import sign_decision
 from marshalix.models import Decision, EvidenceBundle, Fact, VaultEventType, Verdict, canonical_json
@@ -41,9 +42,37 @@ def _escalation_decision(vault, case_id: str) -> dict[str, Any] | None:
 
 
 def _is_resolved(vault, case_id: str) -> bool:
-    return any(
-        e.event_type == VaultEventType.HUMAN_OVERRIDE for e in vault.get_by_case(case_id)
-    )
+    """A case is resolved once it has a terminal override: a denial (reject / SLA
+    / kill-switch) or a FINAL approval. An intermediate ``first_approval`` record
+    (dual control, awaiting the second approver) does NOT resolve the case."""
+    for e in vault.get_by_case(case_id):
+        if e.event_type != VaultEventType.HUMAN_OVERRIDE:
+            continue
+        if e.payload.get("stage") == "first_approval":
+            continue
+        return True
+    return False
+
+
+def _case_intent(vault, case_id: str) -> str:
+    for entry in vault.get_by_case(case_id):
+        if entry.event_type == VaultEventType.CASE_OPENED:
+            return entry.payload.get("intent", "")
+    return ""
+
+
+def _prior_first_approvers(vault, case_id: str) -> list[str]:
+    """Distinct reviewers who have recorded a first (pending) approval, in order."""
+    out: list[str] = []
+    for e in vault.get_by_case(case_id):
+        if (
+            e.event_type == VaultEventType.HUMAN_OVERRIDE
+            and e.payload.get("stage") == "first_approval"
+        ):
+            r = e.payload.get("reviewer", "")
+            if r and r not in out:
+                out.append(r)
+    return out
 
 
 def _submitter(vault, case_id: str) -> str | None:
@@ -51,6 +80,16 @@ def _submitter(vault, case_id: str) -> str | None:
     for entry in vault.get_by_case(case_id):
         if entry.event_type == VaultEventType.CASE_OPENED:
             return entry.payload.get("submitted_by")
+    return None
+
+
+def case_tenant(vault, case_id: str) -> str | None:
+    """Tenant that owns the case (from CASE_OPENED), or None if no such case.
+
+    H7 tenant isolation: used to confirm an approver may act on this case."""
+    for entry in vault.get_by_case(case_id):
+        if entry.event_type == VaultEventType.CASE_OPENED:
+            return entry.payload.get("tenant_id", "default")
     return None
 
 
@@ -67,6 +106,36 @@ def _case_opened_at(vault, case_id: str) -> datetime | None:
 
 def _reviewer_signature(payload: dict[str, Any], key: bytes) -> str:
     return hmac.new(key, canonical_json(payload), hashlib.sha256).hexdigest()
+
+
+def _stamp_override(
+    payload: dict[str, Any],
+    reviewer_id: str,
+    registry: ReviewerKeyRegistry | None,
+    hmac_key: bytes,
+) -> None:
+    """Sign a HUMAN_OVERRIDE record and stamp the reviewer signature trio.
+
+    Ed25519 (per-reviewer, publicly auditable) when ``reviewer_id`` is in the
+    registry; otherwise HMAC with the shared key (legacy). The signed form is
+    canonical_json(payload) BEFORE these three fields are added."""
+    sig, algo, pub = sign_record(payload, reviewer_id, registry, hmac_key)
+    payload["reviewer_signature"] = sig
+    payload["reviewer_sig_algo"] = algo
+    payload["reviewer_public_key"] = pub
+
+
+def _stamp_killswitch(
+    record: dict[str, Any],
+    operator_id: str,
+    registry: ReviewerKeyRegistry | None,
+    hmac_key: bytes,
+) -> None:
+    """Sign a KILL_SWITCH record (signature/sig_algo/public_key field names)."""
+    sig, algo, pub = sign_record(record, operator_id, registry, hmac_key)
+    record["signature"] = sig
+    record["sig_algo"] = algo
+    record["public_key"] = pub
 
 
 def _pending_case_ids(vault) -> list[str]:
@@ -160,8 +229,14 @@ async def resolve(
     note: str,
     signing_key: bytes,
     sla_seconds: int | None = None,
+    dual_approval_intents: tuple[str, ...] = (),
+    reviewer_registry: ReviewerKeyRegistry | None = None,
 ) -> dict[str, Any]:
-    """Record a reviewer's approve/reject; on approve, sign and execute."""
+    """Record a reviewer's approve/reject; on approve, sign and execute.
+
+    For an intent in ``dual_approval_intents`` two distinct approvers are
+    required (four-eyes): the first approval parks the case awaiting a second,
+    and only the second distinct approver signs and executes."""
     dec = _escalation_decision(vault, case_id)
     if dec is None:
         return {"error": "no pending escalation for this case"}
@@ -227,6 +302,43 @@ async def resolve(
                 "matched_rule": recheck.matched_rule,
             }
 
+    # Dual control (four-eyes): a high-risk intent needs two DISTINCT approvers.
+    # The first approval is parked (signed, but no execution); the second distinct
+    # approver proceeds to sign + execute below. A rejection at any stage still
+    # resolves immediately to DENY (handled by the normal path).
+    intent = _case_intent(vault, case_id)
+    prior_approvers = _prior_first_approvers(vault, case_id)
+    second_leg = False
+    if approved and intent in dual_approval_intents:
+        if reviewer and reviewer != "anonymous" and reviewer in prior_approvers:
+            return {
+                "error": "a different approver is required: dual control needs two "
+                "distinct approvers",
+            }
+        if not prior_approvers:
+            # First approval — park the case for a second approver. Signed and
+            # bound to the evidence, but nothing executes yet.
+            first = {
+                "case_id": case_id,
+                "decision_id": dec.get("decision_id", ""),
+                "reviewer": reviewer,
+                "approved": True,
+                "stage": "first_approval",
+                "reason": note,
+                "resolved_at": _utcnow().isoformat(),
+                "bundle_hash": bundle.bundle_hash,
+                "policy_version": policy.version if policy else None,
+            }
+            _stamp_override(first, reviewer, reviewer_registry, signing_key)
+            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, first)
+            return {
+                "case_id": case_id,
+                "verdict": "PENDING_SECOND_APPROVAL",
+                "approvals": [reviewer],
+                "approvals_required": 2,
+            }
+        second_leg = True  # a distinct prior approver exists → this is leg two
+
     override = {
         "case_id": case_id,
         "decision_id": dec.get("decision_id", ""),
@@ -239,7 +351,11 @@ async def resolve(
         "bundle_hash": bundle.bundle_hash,
         "policy_version": policy.version if policy else None,
     }
-    override["reviewer_signature"] = _reviewer_signature(override, signing_key)
+    if second_leg:
+        # Terminal (final) approval of a dual-control case: record both approvers.
+        override["stage"] = "final"
+        override["approvers"] = [*prior_approvers, reviewer]
+    _stamp_override(override, reviewer, reviewer_registry, signing_key)
     vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override)
 
     if not approved:
@@ -256,9 +372,15 @@ async def resolve(
         matched_rule="human_override",
         allowed_tools=[s.tool for s in plan.steps],
         action_plan=plan,
+        # Bind the signed decision to the exact frozen evidence it was approved
+        # against (same binding as the automated path), so a post-approval
+        # decision cannot be replayed onto other evidence.
+        evidence_bundle_hash=bundle.bundle_hash,
     )
     from marshalix.config import get_settings
     decision.expires_at = _utcnow() + timedelta(seconds=get_settings().decision_ttl_seconds)
+    # Bind the exact policy content hash into the signature (policy is non-None here).
+    decision.policy_sha256 = policy.sha256()
     sign_decision(decision, executor.signing_key)
     vault.append(VaultEventType.DECISION, case_id, {
         "decision_id": decision.decision_id,
@@ -269,21 +391,33 @@ async def resolve(
         "allowed_tools": decision.allowed_tools,
         "action_plan": decision.action_plan.model_dump(mode="json"),
         "signature": decision.signature,
+        "sig_algo": decision.sig_algo,
+        "public_key": decision.public_key,
         "evidence_bundle_hash": decision.evidence_bundle_hash,
+        "policy_sha256": decision.policy_sha256,
         "expires_at": decision.expires_at.isoformat() if decision.expires_at else None,
         "approved_by": reviewer,
     })
     result = await executor.run(decision)
     vault.append(VaultEventType.EXECUTION_RESULT, case_id, result.model_dump(mode="json"))
-    return {
+    out = {
         "case_id": case_id,
         "verdict": "ALLOW",
         "resolved_by": reviewer,
         "execution_status": result.status.value,
     }
+    if second_leg:
+        out["approvers"] = [*prior_approvers, reviewer]
+    return out
 
 
-def engage_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "") -> dict[str, Any]:
+def engage_kill_switch(
+    vault,
+    signing_key: bytes,
+    operator: str,
+    reason: str = "",
+    reviewer_registry: ReviewerKeyRegistry | None = None,
+) -> dict[str, Any]:
     """Emergency stop (EU AI Act art. 14): deny every pending escalation at once
     and write a signed KILL_SWITCH record. Returns how many cases were denied."""
     denied = 0
@@ -297,7 +431,7 @@ def engage_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "
             "reason": "kill_switch",
             "resolved_at": _utcnow().isoformat(),
         }
-        payload["reviewer_signature"] = _reviewer_signature(payload, signing_key)
+        _stamp_override(payload, f"kill_switch:{operator}", reviewer_registry, signing_key)
         vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
         denied += 1
     record = {
@@ -307,12 +441,18 @@ def engage_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "
         "engaged_at": _utcnow().isoformat(),
     }
     record["action"] = "engage"
-    record["signature"] = _reviewer_signature(record, signing_key)
+    _stamp_killswitch(record, operator, reviewer_registry, signing_key)
     vault.append(VaultEventType.KILL_SWITCH, "system", record)
     return {"status": "kill_switch_engaged", "denied_pending": denied, "operator": operator}
 
 
-def release_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "") -> dict[str, Any]:
+def release_kill_switch(
+    vault,
+    signing_key: bytes,
+    operator: str,
+    reason: str = "",
+    reviewer_registry: ReviewerKeyRegistry | None = None,
+) -> dict[str, Any]:
     """Lift the emergency stop so normal execution can resume. Writes a signed
     KILL_SWITCH release record (the switch state is the latest such record)."""
     record = {
@@ -321,7 +461,7 @@ def release_kill_switch(vault, signing_key: bytes, operator: str, reason: str = 
         "action": "release",
         "engaged_at": _utcnow().isoformat(),
     }
-    record["signature"] = _reviewer_signature(record, signing_key)
+    _stamp_killswitch(record, operator, reviewer_registry, signing_key)
     vault.append(VaultEventType.KILL_SWITCH, "system", record)
     return {"status": "kill_switch_released", "operator": operator}
 
@@ -330,7 +470,11 @@ def kill_switch_active(vault) -> bool:
     """True when the global emergency stop is currently engaged. The state is the
     action of the most recent KILL_SWITCH record (engage/release). Records written
     before this field existed are treated as 'engage' (fail safe)."""
-    latest_action: str | None = None
+    latest_by_type = getattr(vault, "latest_by_type", None)
+    if latest_by_type is not None:
+        entry = latest_by_type(VaultEventType.KILL_SWITCH)
+        return entry is not None and entry.payload.get("action", "engage") == "engage"
+    latest_action: str | None = None  # vault without an index: full scan
     for entry in vault.all_entries():
         if entry.event_type == VaultEventType.KILL_SWITCH:
             latest_action = entry.payload.get("action", "engage")

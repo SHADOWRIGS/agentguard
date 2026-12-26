@@ -40,10 +40,14 @@ def case_pdf(vault: VaultStore, case_id: str) -> bytes:
     pdf.set_font("Helvetica", "", 10)
     for k, label in [("verdict", "Verdict"), ("matched_rule", "Rule"),
                      ("policy_id", "Policy"), ("policy_version", "Policy version"),
+                     ("sig_algo", "Signature algorithm"),
+                     ("public_key", "Public key (verify offline)"),
                      ("signature", "Signature")]:
-        v = str(dec.get(k, "-"))
-        if k == "signature" and len(v) > 40:
+        v = str(dec.get(k, "-")) or "-"
+        if k in ("signature", "public_key") and len(v) > 40:
             v = v[:40] + "..."
+        if k == "sig_algo" and v in ("-", ""):
+            v = "hmac (legacy)"
         pdf.cell(0, 6, f"{label}: {v}", new_x="LMARGIN", new_y="NEXT")
     if ovr:
         pdf.cell(0, 6, f"Human override: {ovr.get('reviewer','-')} "

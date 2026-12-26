@@ -75,6 +75,12 @@ cp .env.example .env                         # then edit it
 docker compose up                            # http://localhost:8000
 ```
 
+## Console and brand
+Open `http://localhost:8000/`. The console (`marshalix/console/static/`) shows decisions, requests waiting
+for a person, the journal check, the agent inventory (`MARSHALIX_INVENTORY_PATH`) and the emergency stop.
+`python -m tools.console_demo OUT_DIR` builds a stand-alone copy with sample data.
+Logo, colours and terms for the site and the console are in `brand/`.
+
 ## API
 
 ```bash

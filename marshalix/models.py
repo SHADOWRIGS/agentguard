@@ -81,7 +81,15 @@ class EvidenceBundle(BaseModel):
     bundle_hash: str = ""
 
     def compute_hash(self) -> str:
-        payload = canonical_json([f.model_dump(mode="json") for f in self.facts])
+        # Bind the evidence to its case so a frozen bundle — and anything that
+        # binds its hash (a signed decision's evidence_bundle_hash, a reviewer's
+        # approval) — cannot be replayed onto a DIFFERENT case that happens to
+        # carry byte-identical facts. The case_id is the per-case anti-replay
+        # nonce: two cases with the same facts now produce different hashes.
+        payload = canonical_json({
+            "case_id": self.case_id,
+            "facts": [f.model_dump(mode="json") for f in self.facts],
+        })
         self.bundle_hash = sha256_hex(payload)
         return self.bundle_hash
 
@@ -137,6 +145,17 @@ class Decision(BaseModel):
     allowed_tools: list[str] = Field(default_factory=list)
     action_plan: ActionPlan = Field(default_factory=ActionPlan)
     signature: str = ""
+    # Signing algorithm for `signature`: "ed25519" (production) or "hmac"
+    # (legacy / tests). Empty is read as legacy hmac so older vault records
+    # still verify. Not part of the signed payload — it only selects the verifier.
+    sig_algo: str = ""
+    # Ed25519 public key (hex) the signature can be checked against OFFLINE.
+    # Recorded for auditors; verification always uses a trusted key, never this.
+    public_key: str = ""
+    # SHA-256 of the exact policy text used (content hash, not just id+version).
+    # Bound into the signature so one signature proves the precise policy that
+    # produced the decision — not only the vault hash-chain.
+    policy_sha256: str = ""
     # Hash of the frozen evidence the decision was made on — bound into the
     # signature so a decision can be tied to exactly its evidence (AI Act art 12).
     evidence_bundle_hash: str = ""

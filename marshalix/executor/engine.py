@@ -36,7 +36,7 @@ class ExecutionEngine:
         self,
         allowlist_path: str | None = None,
         dry_run: bool = True,
-        signing_key: bytes = b"marshalix-dev-key",
+        signing_key: object = b"marshalix-dev-key",
     ) -> None:
         self.dry_run = dry_run
         self.signing_key = signing_key

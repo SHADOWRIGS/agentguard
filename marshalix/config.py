@@ -8,11 +8,22 @@ from dataclasses import dataclass, field
 # The built-in signing key. Safe for dry-run/dev only; live mode refuses it.
 DEFAULT_SIGNING_KEY = "marshalix-dev-key"
 
+# Built-in Ed25519 private seed (32-byte hex). Safe for dry-run/dev only; live
+# mode refuses it exactly like DEFAULT_SIGNING_KEY. Generate a real one with:
+#   python -c "import os;print(os.urandom(32).hex())"  (store in env / KMS)
+DEFAULT_ED25519_SEED = "00" * 32
+
 
 @dataclass
 class Settings:
     dry_run: bool = True
     signing_key: str = DEFAULT_SIGNING_KEY
+    # Decision-signing algorithm: "ed25519" (asymmetric, production) or "hmac"
+    # (symmetric, legacy / dev). hmac keeps the historical default behaviour.
+    signing_algo: str = "hmac"
+    # Ed25519 private seed (32-byte hex). SERVER-ONLY — never exported. The
+    # public half is published on each decision / export for offline audit.
+    ed25519_private_key: str = DEFAULT_ED25519_SEED
     policies_dir: str = "policies"
     log_level: str = "INFO"
     role_conflict_threshold: float = 0.5
@@ -26,8 +37,26 @@ class Settings:
     # action" (EU AI Act art 14, segregation of duties). Empty = any valid API
     # key may approve (single-operator dev/pilot).
     approver_keys: tuple[str, ...] = ()
+    # Per-reviewer Ed25519 signing keys: {reviewer_identity: 32-byte-hex-seed}.
+    # When a resolving reviewer's identity is present here, their approval is
+    # signed with that private key (asymmetric, per-identity, publicly auditable)
+    # instead of the shared HMAC key. Empty = HMAC for all (legacy behaviour).
+    # INTERIM hardening only — the server holds these private keys, so this is
+    # NOT non-repudiation against the operator (that needs client-side signing).
+    # These are PRIVATE seeds: never hand this value to an auditor (it would let
+    # them forge approvals). Export PUBLIC keys only, with:
+    #   python -m marshalix.gateway.reviewer_keys
+    #   MARSHALIX_REVIEWER_KEYS="key:ab12cd34=<hex seed>,key:ef56ab78=<hex seed>"
+    reviewer_keys: dict[str, str] = field(default_factory=dict)
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
     approval_sla_seconds: int = 86400
+    # Dual control (four-eyes): intents that require TWO distinct human approvers
+    # before the action executes. The case submitter may be neither approver, and
+    # the two approvers must differ. The first approval parks the case awaiting a
+    # second; only the second distinct approver signs and executes. Empty = off
+    # (single approval), the current behaviour.
+    #   MARSHALIX_DUAL_APPROVAL_INTENTS="revoke_token,block_account,make_payment,modify_policy"
+    dual_approval_intents: tuple[str, ...] = ()
     # Freshness window for a signed decision: it is executable for this long
     # after signing (replay / stale-decision protection).
     decision_ttl_seconds: int = 300
@@ -57,6 +86,21 @@ class Settings:
     # is forced to that tenant (the request body can't claim another). Empty =
     # single-tenant / dev: no scoping (current behaviour).
     tenant_keys: dict[str, str] = field(default_factory=dict)
+    # Agent identity (pre-policy). When MARSHALIX_AGENT_KEYS is set, every /api
+    # case submission must carry X-Agent-Id + X-Agent-Signature — an HMAC-SHA256
+    # of the raw request body made with that agent's shared secret — verified
+    # BEFORE the policy runs. The signature binds the body, so a man-in-the-middle
+    # (or a prompt-injected agent) cannot alter intent/input in flight without
+    # invalidating it. Each agent may additionally be restricted to a set of
+    # intents it is allowed to request. Empty = disabled (dev / back-compat):
+    # no agent identity required.
+    #   MARSHALIX_AGENT_KEYS="soc-bot:s3cret,pay-bot:p4y"
+    #   MARSHALIX_AGENT_INTENTS="soc-bot:revoke_token|block_account,pay-bot:*"
+    agent_keys: dict[str, str] = field(default_factory=dict)
+    agent_intents: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Agent inventory shown in the console: the JSON written by the discovery
+    # module (`--json`). Empty = the console says that no inventory is loaded.
+    inventory_path: str = ""
 
 
 def _split_keys(raw: str) -> tuple[str, ...]:
@@ -78,10 +122,60 @@ def _parse_tenant_keys(raw: str) -> dict[str, str]:
     return mapping
 
 
+def _parse_agent_keys(raw: str) -> dict[str, str]:
+    """Parse "agent1:secret1,agent2:secret2" into {agent_id: secret}. Entries
+    without a colon are ignored."""
+    mapping: dict[str, str] = {}
+    for pair in raw.split(","):
+        pair = pair.strip()
+        if ":" not in pair:
+            continue
+        agent_id, secret = pair.split(":", 1)
+        agent_id, secret = agent_id.strip(), secret.strip()
+        if agent_id and secret:
+            mapping[agent_id] = secret
+    return mapping
+
+
+def _parse_agent_intents(raw: str) -> dict[str, tuple[str, ...]]:
+    """Parse "agent1:intentA|intentB,agent2:*" into {agent_id: (intents,)}.
+    "*" (or an empty intent list) means the agent may request any intent."""
+    mapping: dict[str, tuple[str, ...]] = {}
+    for pair in raw.split(","):
+        pair = pair.strip()
+        if ":" not in pair:
+            continue
+        agent_id, intents = pair.split(":", 1)
+        agent_id = agent_id.strip()
+        parsed = tuple(i.strip() for i in intents.split("|") if i.strip())
+        if agent_id:
+            mapping[agent_id] = parsed
+    return mapping
+
+
+def _parse_reviewer_keys(raw: str) -> dict[str, str]:
+    """Parse "id1=hexseed,id2=hexseed" into {reviewer_id: seed_hex}.
+    "=" separates id from seed because identity labels contain ":"."""
+    mapping: dict[str, str] = {}
+    for pair in raw.split(","):
+        pair = pair.strip()
+        if "=" not in pair:
+            continue
+        reviewer_id, seed = pair.split("=", 1)
+        reviewer_id, seed = reviewer_id.strip(), seed.strip()
+        if reviewer_id and seed:
+            mapping[reviewer_id] = seed
+    return mapping
+
+
 def load_settings() -> Settings:
     return Settings(
         dry_run=os.environ.get("MARSHALIX_DRY_RUN", "true").lower() in ("true", "1", "yes"),
         signing_key=os.environ.get("MARSHALIX_SIGNING_KEY", "marshalix-dev-key"),
+        signing_algo=os.environ.get("MARSHALIX_SIGNING_ALGO", "hmac").lower(),
+        ed25519_private_key=os.environ.get(
+            "MARSHALIX_ED25519_PRIVATE_KEY", DEFAULT_ED25519_SEED
+        ),
         policies_dir=os.environ.get("MARSHALIX_POLICIES_DIR", "policies"),
         log_level=os.environ.get("MARSHALIX_LOG_LEVEL", "INFO"),
         role_conflict_threshold=float(
@@ -90,7 +184,9 @@ def load_settings() -> Settings:
         vault_path=os.environ.get("MARSHALIX_VAULT_PATH", ":memory:"),
         api_keys=_split_keys(os.environ.get("MARSHALIX_API_KEYS", "")),
         approver_keys=_split_keys(os.environ.get("MARSHALIX_APPROVER_KEYS", "")),
+        reviewer_keys=_parse_reviewer_keys(os.environ.get("MARSHALIX_REVIEWER_KEYS", "")),
         approval_sla_seconds=int(os.environ.get("MARSHALIX_APPROVAL_SLA_SECONDS", "86400")),
+        dual_approval_intents=_split_keys(os.environ.get("MARSHALIX_DUAL_APPROVAL_INTENTS", "")),
         decision_ttl_seconds=int(os.environ.get("MARSHALIX_DECISION_TTL_SECONDS", "300")),
         allow_untrusted_evidence=os.environ.get(
             "MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE", "false"
@@ -106,6 +202,9 @@ def load_settings() -> Settings:
         max_input_depth=int(os.environ.get("MARSHALIX_MAX_INPUT_DEPTH", "12")),
         max_input_items=int(os.environ.get("MARSHALIX_MAX_INPUT_ITEMS", "1000")),
         tenant_keys=_parse_tenant_keys(os.environ.get("MARSHALIX_TENANT_KEYS", "")),
+        agent_keys=_parse_agent_keys(os.environ.get("MARSHALIX_AGENT_KEYS", "")),
+        agent_intents=_parse_agent_intents(os.environ.get("MARSHALIX_AGENT_INTENTS", "")),
+        inventory_path=os.environ.get("MARSHALIX_INVENTORY_PATH", ""),
     )
 
 
@@ -125,9 +224,30 @@ def assert_live_mode_secure(settings: Settings) -> None:
     if settings.dry_run:
         return
     problems: list[str] = []
+    if settings.signing_algo == "ed25519":
+        if settings.ed25519_private_key == DEFAULT_ED25519_SEED:
+            problems.append(
+                "MARSHALIX_ED25519_PRIVATE_KEY is the built-in dev seed — set a "
+                "real 32-byte hex private seed (python -c \"import os;"
+                "print(os.urandom(32).hex())\")"
+            )
+        else:
+            try:
+                if len(bytes.fromhex(settings.ed25519_private_key)) != 32:
+                    raise ValueError
+            except ValueError:
+                problems.append(
+                    "MARSHALIX_ED25519_PRIVATE_KEY must be 32 bytes of hex"
+                )
+    # The symmetric signing key is ALWAYS in use — regardless of the decision
+    # signing algorithm it signs human-approval reviewer signatures and
+    # kill-switch records (approvals._reviewer_signature). So the built-in dev
+    # key must be rejected in live mode even when signing_algo == "ed25519";
+    # otherwise those HMACs are forgeable with a publicly-known key.
     if settings.signing_key == DEFAULT_SIGNING_KEY:
         problems.append(
-            "MARSHALIX_SIGNING_KEY is the built-in dev key — set a real secret"
+            "MARSHALIX_SIGNING_KEY is the built-in dev key — set a real secret "
+            "(it signs human-approval and kill-switch records even under ed25519)"
         )
     if not settings.api_keys:
         problems.append(

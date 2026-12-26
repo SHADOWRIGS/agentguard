@@ -6,16 +6,23 @@ import json
 import logging
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from marshalix.config import get_settings
 from marshalix.debate.orchestrator import debate_degraded
 from marshalix.evidence.collector import bundle_is_trusted, redact_pii
 from marshalix.gateway import approvals
+from marshalix.gateway.agent_identity import (
+    AGENT_ID_HEADER,
+    AGENT_SIG_HEADER,
+    assert_intent_allowed,
+    verify_agent,
+)
 from marshalix.gateway.auth import (
     caller_tenant,
     require_api_key,
@@ -30,6 +37,7 @@ from marshalix.gateway.deps import (
     get_governor,
     get_vault,
 )
+from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry
 from marshalix.gateway.validation import InputTooLargeError, validate_case_input
 from marshalix.models import (
     ActionPlan,
@@ -53,11 +61,35 @@ _AUTH = [Depends(require_api_key)]
 _CONSOLE = [Depends(require_console_login)]
 
 
+@app.middleware("http")
+async def refuse_other_sites(request: Request, call_next):
+    """The browser attaches the console login to any request for this address, so a page on
+    another site must not be able to answer an approval or press the emergency stop."""
+    origin = request.headers.get("sec-fetch-site", "none")
+    if request.method not in ("GET", "HEAD") and origin not in ("same-origin", "none"):
+        return JSONResponse({"detail": "Requests from other sites are refused"}, status_code=403)
+    return await call_next(request)
+
+
 def _signing_key() -> bytes:
     return get_settings().signing_key.encode()
 
-_TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "console" / "templates"
-templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
+_CONSOLE_DIR = Path(__file__).resolve().parent.parent / "console" / "static"
+_CONSOLE_HEADERS = {
+    # Case data comes from agents. Even if it reached the page as markup, nothing in it could run.
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+}
+
+
+def _reviewer_registry() -> ReviewerKeyRegistry:
+    """Per-reviewer Ed25519 keys from config (empty = HMAC fallback for all)."""
+    return ReviewerKeyRegistry.from_mapping(get_settings().reviewer_keys)
 
 
 # --- Request / Response schemas ---
@@ -65,6 +97,9 @@ templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 class CaseRequest(BaseModel):
     intent: str
     input: dict[str, Any] = Field(default_factory=dict)
+    # Accepted for back-compat but NOT trusted: the tenant is bound to the
+    # caller's key (MARSHALIX_TENANT_KEYS). Without tenant keys every case is
+    # "default"; this field never selects another tenant's namespace.
     tenant_id: str = "default"
 
 
@@ -83,6 +118,11 @@ class CaseSummary(BaseModel):
     verdict: str
     created_at: str
     tenant_id: str
+    matched_rule: str = ""
+    policy_id: str = ""
+    agent_id: str = ""
+    # What people did with it: "", "waiting", "first_approval", "approved" or "refused".
+    human: str = ""
 
 
 # --- API Endpoints ---
@@ -95,13 +135,32 @@ async def health() -> dict[str, str]:
 @app.post("/api/cases", response_model=CaseResponse)
 async def create_case_api(
     req: CaseRequest,
+    request: Request,
     principal: str = Depends(require_principal),
     tenant: str | None = Depends(caller_tenant),
 ) -> CaseResponse:
-    # H7: a scoped caller's case is forced to their own tenant — the request
-    # body cannot claim another tenant's namespace.
-    tenant_id = tenant if tenant is not None else req.tenant_id
-    return await _process_case(req.intent, req.input, tenant_id, submitted_by=principal)
+    # Agent identity (pre-policy): authenticate the agent behind this case and
+    # check it is allowed this intent BEFORE any evidence/debate/policy runs. The
+    # signature is over the RAW request body, so intent/input cannot be altered
+    # in flight. No-op unless MARSHALIX_AGENT_KEYS is configured.
+    settings = get_settings()
+    raw_body = await request.body()
+    agent_id = verify_agent(
+        settings,
+        request.headers.get(AGENT_ID_HEADER),
+        request.headers.get(AGENT_SIG_HEADER),
+        raw_body,
+    )
+    assert_intent_allowed(settings, agent_id, req.intent)
+    # H7 / anti-spoof: the tenant is the one cryptographically bound to the
+    # caller's key, never a value from the request body. When tenant scoping is
+    # off (no MARSHALIX_TENANT_KEYS) there is no key→tenant binding to trust, so
+    # every case lands in the single "default" namespace and the body's
+    # tenant_id is ignored. Real multi-tenant isolation requires tenant keys.
+    tenant_id = tenant if tenant is not None else "default"
+    return await _process_case(
+        req.intent, req.input, tenant_id, submitted_by=principal, agent_id=agent_id
+    )
 
 
 @app.get("/api/cases", dependencies=_AUTH)
@@ -120,9 +179,22 @@ async def list_cases_api(tenant: str | None = Depends(caller_tenant)) -> list[Ca
                 verdict="PENDING",
                 created_at=entry.timestamp.isoformat(),
                 tenant_id=payload.get("tenant_id", "default"),
+                agent_id=payload.get("agent_id") or "",
             )
-        elif entry.event_type == VaultEventType.DECISION and entry.case_id in cases:
-            cases[entry.case_id].verdict = entry.payload.get("verdict", "UNKNOWN")
+        elif entry.case_id not in cases:
+            continue
+        elif entry.event_type == VaultEventType.DECISION:
+            case = cases[entry.case_id]
+            case.verdict = entry.payload.get("verdict", "UNKNOWN")
+            case.matched_rule = entry.payload.get("matched_rule", "")
+            case.policy_id = entry.payload.get("policy_id", "")
+            if case.verdict == Verdict.ESCALATE.value:
+                case.human = "waiting"
+        elif entry.event_type == VaultEventType.HUMAN_OVERRIDE:
+            if entry.payload.get("stage") == "first_approval":
+                cases[entry.case_id].human = "first_approval"
+            else:
+                cases[entry.case_id].human = "approved" if entry.payload.get("approved") else "refused"
     return list(cases.values())
 
 
@@ -186,9 +258,13 @@ class ApprovalRequest(BaseModel):
 
 
 @app.get("/api/approvals", dependencies=_AUTH)
-async def list_approvals_api() -> list[dict[str, Any]]:
-    settings = get_settings()
-    return approvals.list_pending(get_vault(), settings.approval_sla_seconds, _signing_key())
+async def list_approvals_api(tenant: str | None = Depends(caller_tenant)) -> list[dict[str, Any]]:
+    vault = get_vault()
+    pending = approvals.list_pending(vault, get_settings().approval_sla_seconds, _signing_key())
+    if tenant is None:
+        return pending
+    # H7: the queue carries evidence, so a scoped caller only sees their own tenant's.
+    return [p for p in pending if _case_tenant(vault.get_by_case(p["case_id"])) == tenant]
 
 
 @app.post("/api/approvals/{case_id}")
@@ -196,7 +272,15 @@ async def resolve_approval_api(
     case_id: str,
     req: ApprovalRequest,
     reviewer: str = Depends(require_approver),
+    tenant: str | None = Depends(caller_tenant),
 ) -> dict[str, Any]:
+    # H7 tenant isolation: an approver may only resolve cases in their OWN
+    # tenant — otherwise an approver key from one tenant could answer another
+    # tenant's escalation. 404 (not 403) so a cross-tenant case id does not leak
+    # that it exists. When scoping is off (no MARSHALIX_TENANT_KEYS) tenant is
+    # None and this is a no-op (single-tenant / dev), as elsewhere.
+    if tenant is not None and approvals.case_tenant(get_vault(), case_id) != tenant:
+        raise HTTPException(status_code=404, detail="case not found")
     result = await approvals.resolve(
         get_vault(),
         get_governor(),
@@ -207,27 +291,88 @@ async def resolve_approval_api(
         note=req.note,
         signing_key=_signing_key(),
         sla_seconds=get_settings().approval_sla_seconds,
+        dual_approval_intents=get_settings().dual_approval_intents,
+        reviewer_registry=_reviewer_registry(),
     )
     if "error" in result:
         raise HTTPException(status_code=409, detail=result["error"])
     return result
 
 
-# --- Console (HTML) Endpoints ---
+# --- Journal and inventory (read-only, used by the console) ---
+
+@app.get("/api/journal", dependencies=_AUTH)
+async def journal_api(
+    limit: int = Query(default=100, ge=1, le=500),
+    tenant: str | None = Depends(caller_tenant),
+) -> list[dict[str, Any]]:
+    """Latest vault records, newest first, without their payloads."""
+    entries = get_vault().all_entries()
+    if tenant is not None:
+        own = {
+            e.case_id for e in entries
+            if e.event_type == VaultEventType.CASE_OPENED and e.payload.get("tenant_id", "default") == tenant
+        }
+        entries = [e for e in entries if e.case_id in own]
+    return [e.model_dump(mode="json", exclude={"payload"}) for e in reversed(entries[-limit:])]
+
+
+@app.get("/api/journal/verify", dependencies=_AUTH)
+async def verify_journal_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Recompute every hash in the vault and compare the end with the checkpoint."""
+    vault = get_vault()
+    result: dict[str, Any] = {"valid": vault.verify_chain()}
+    if tenant is None:  # the size and head of a shared vault are not one tenant's business
+        result |= {"records": len(vault), "head": vault.last_hash()}
+    return result
+
+
+@app.get("/api/inventory", dependencies=_AUTH)
+async def inventory_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """The agent inventory written by the discovery module, if one is configured."""
+    path = get_settings().inventory_path
+    if not path or tenant is not None:  # the inventory covers the whole company
+        return {"available": False}
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return {"available": True, "agents": data["agents"], "coverage": data["coverage"]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        logger.warning("inventory %s cannot be read: %s", path, exc)
+        raise HTTPException(status_code=500, detail="The agent inventory file cannot be read") from exc
+
+
+# --- Emergency stop and console ---
 
 class KillSwitchRequest(BaseModel):
-    operator: str
+    # `operator` is a human-readable note only; the operator of record is the
+    # AUTHENTICATED approver identity, never a name taken from the request body.
+    operator: str = ""
     reason: str = ""
 
 
-@app.post("/api/kill-switch", dependencies=_AUTH)
-async def kill_switch_api(req: KillSwitchRequest) -> dict[str, Any]:
-    return approvals.engage_kill_switch(get_vault(), _signing_key(), req.operator, req.reason)
+@app.post("/api/kill-switch")
+async def kill_switch_api(
+    req: KillSwitchRequest, operator: str = Depends(require_approver)
+) -> dict[str, Any]:
+    # Role gate (Strix finding): engaging the emergency stop is an operator
+    # action, not something any API-key holder may trigger — it can deny every
+    # pending escalation (availability impact). Require an approver key.
+    return approvals.engage_kill_switch(
+        get_vault(), _signing_key(), operator, req.reason,
+        reviewer_registry=_reviewer_registry(),
+    )
 
 
-@app.post("/api/kill-switch/release", dependencies=_AUTH)
-async def kill_switch_release_api(req: KillSwitchRequest) -> dict[str, Any]:
-    return approvals.release_kill_switch(get_vault(), _signing_key(), req.operator, req.reason)
+@app.post("/api/kill-switch/release")
+async def kill_switch_release_api(
+    req: KillSwitchRequest, operator: str = Depends(require_approver)
+) -> dict[str, Any]:
+    # Releasing the stop is equally privileged: a low-privilege key must not be
+    # able to undo an operator's emergency stop.
+    return approvals.release_kill_switch(
+        get_vault(), _signing_key(), operator, req.reason,
+        reviewer_registry=_reviewer_registry(),
+    )
 
 
 @app.get("/api/kill-switch", dependencies=_AUTH)
@@ -235,105 +380,21 @@ async def kill_switch_status_api() -> dict[str, Any]:
     return {"active": approvals.kill_switch_active(get_vault())}
 
 
-@app.get("/", response_class=HTMLResponse, dependencies=_CONSOLE)
-async def dashboard(request: Request) -> HTMLResponse:
-    vault = get_vault()
-    cases: list[dict[str, Any]] = []
-    case_map: dict[str, dict[str, Any]] = {}
-
-    for entry in vault.all_entries():
-        if entry.event_type == VaultEventType.CASE_OPENED:
-            payload = entry.payload
-            c = {
-                "case_id": entry.case_id,
-                "intent": payload.get("intent", ""),
-                "verdict": "PENDING",
-                "created_at": entry.timestamp.isoformat(),
-                "tenant_id": payload.get("tenant_id", "default"),
-            }
-            case_map[entry.case_id] = c
-            cases.append(c)
-        elif entry.event_type == VaultEventType.DECISION and entry.case_id in case_map:
-            case_map[entry.case_id]["verdict"] = entry.payload.get("verdict", "UNKNOWN")
-
-    return templates.TemplateResponse(request, "dashboard.html", {"cases": cases})
+@app.get("/", response_class=FileResponse, dependencies=_CONSOLE)
+async def console() -> FileResponse:
+    return FileResponse(_CONSOLE_DIR / "index.html", headers=_CONSOLE_HEADERS)
 
 
-@app.get("/cases/new", response_class=HTMLResponse, dependencies=_CONSOLE)
-async def new_case_form(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "new_case.html", {"error": None})
-
-
-@app.post("/cases", response_model=None)
-async def create_case_form(
-    request: Request,
-    intent: str = Form(...),
-    tenant_id: str = Form("default"),
-    input_json: str = Form("{}"),
-    principal: str = Depends(require_console_login),
-):
-    try:
-        input_data = json.loads(input_json)
-    except json.JSONDecodeError as e:
-        return templates.TemplateResponse(
-            request, "new_case.html", {"error": f"Invalid JSON: {e}"},
-        )
-
-    result = await _process_case(intent, input_data, tenant_id, submitted_by=principal)
-    return RedirectResponse(url=f"/cases/{result.case_id}", status_code=303)
-
-
-@app.get("/cases/{case_id}", response_class=HTMLResponse, dependencies=_CONSOLE)
-async def case_detail(request: Request, case_id: str) -> HTMLResponse:
-    vault = get_vault()
-    entries = vault.get_by_case(case_id)
-    if not entries:
+# Links to the old pages keep working: the case id is checked before it goes into a URL.
+@app.get("/cases/{case_id}", dependencies=_CONSOLE)
+async def case_link(case_id: str) -> RedirectResponse:
+    if not get_vault().get_by_case(case_id):
         raise HTTPException(status_code=404, detail="Case not found")
-
-    timeline = [
-        {
-            "event_type": e.event_type.value,
-            "timestamp": e.timestamp.isoformat(),
-            "entry_hash": e.entry_hash,
-            "payload": e.payload,
-        }
-        for e in entries
-    ]
-
-    return templates.TemplateResponse(
-        request, "case_detail.html",
-        {"case_id": case_id, "timeline": timeline, "replay_result": None},
-    )
+    return RedirectResponse(url=f"/#case-{quote(case_id, safe='')}", status_code=307)
 
 
-@app.post("/cases/{case_id}/replay", response_class=HTMLResponse, dependencies=_CONSOLE)
-async def replay_case_html(request: Request, case_id: str) -> HTMLResponse:
-    vault = get_vault()
-    entries = vault.get_by_case(case_id)
-    if not entries:
-        raise HTTPException(status_code=404, detail="Case not found")
-
-    replay_result = _replay(case_id)
-
-    timeline = [
-        {
-            "event_type": e.event_type.value,
-            "timestamp": e.timestamp.isoformat(),
-            "entry_hash": e.entry_hash,
-            "payload": e.payload,
-        }
-        for e in entries
-    ]
-
-    return templates.TemplateResponse(
-        request, "case_detail.html",
-        {"case_id": case_id, "timeline": timeline, "replay_result": replay_result},
-    )
-
-
-@app.get("/cases/{case_id}/export", dependencies=_CONSOLE)
-async def export_case_html(case_id: str) -> JSONResponse:
-    return _export(case_id)
+# Scripts, styles and the logo only: no data, so no login.
+app.mount("/console", StaticFiles(directory=_CONSOLE_DIR), name="console")
 
 
 # --- Internal helpers ---
@@ -398,6 +459,7 @@ async def _process_case(
     input_data: dict[str, Any],
     tenant_id: str,
     submitted_by: str = "anonymous",
+    agent_id: str | None = None,
 ) -> CaseResponse:
     settings = get_settings()
     # F-09: reject oversized / pathological input with a clean 422 before it
@@ -425,6 +487,10 @@ async def _process_case(
     # Record who submitted the case (authenticated identity) so an approver can
     # never approve their own submission (C3 / audit F-03 self-approval).
     case_opened["submitted_by"] = submitted_by
+    # Record the authenticated agent behind the case (least-privilege audit),
+    # when agent identity is enabled; None otherwise.
+    if agent_id is not None:
+        case_opened["agent_id"] = agent_id
     # H2 / audit #5: redact PII from the stored case input too — not only the
     # evidence bundle — so no raw email/phone/card reaches the vault.
     case_opened["input"], _ = redact_pii(case_opened.get("input", {}))
@@ -472,6 +538,8 @@ async def _process_case(
     from marshalix.governor.sign import sign_decision
     # Stamp a freshness window before signing (replay / stale-decision protection).
     decision.expires_at = datetime.now(UTC) + timedelta(seconds=settings.decision_ttl_seconds)
+    # Bind the exact policy content hash into the signature (not just id+version).
+    decision.policy_sha256 = policy.sha256() if policy is not None else ""
     sign_decision(decision, executor.signing_key)
 
     vault.append(VaultEventType.DECISION, case.case_id, {
@@ -483,12 +551,15 @@ async def _process_case(
         "allowed_tools": decision.allowed_tools,
         "action_plan": decision.action_plan.model_dump(mode="json"),
         "signature": decision.signature,
+        "sig_algo": decision.sig_algo,
+        "public_key": decision.public_key,
         "evidence_bundle_hash": decision.evidence_bundle_hash,
         "expires_at": decision.expires_at.isoformat() if decision.expires_at else None,
         # Snapshot the exact rules used + their content hash (H9 / AI Act art 12),
         # so replay judges against the policy as it stood at decision time.
         "policy_snapshot": policy.snapshot() if policy is not None else None,
-        "policy_sha256": policy.sha256() if policy is not None else None,
+        # Exactly the value bound into the signature above.
+        "policy_sha256": decision.policy_sha256,
     })
 
     exec_result = await executor.run(decision)
