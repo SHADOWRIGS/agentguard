@@ -1,0 +1,6 @@
+stands/
+results/
+__pycache__/
+*.pyc
+*.db
+*.db-*

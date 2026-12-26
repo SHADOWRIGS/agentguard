@@ -121,18 +121,23 @@ def caller_tenant(
     )
 
 
-def require_api_key(x_api_key: str | None = Header(default=None)) -> str:
+def require_api_key(
+    x_api_key: str | None = Header(default=None),
+    credentials: HTTPBasicCredentials | None = Depends(_basic_identity),
+) -> str:
     """FastAPI dependency: accept the request only with a valid API key.
 
     When no keys are configured, the request is allowed (dev mode). When keys
-    are configured, a matching ``X-API-Key`` header is required. Comparison is
-    constant-time to avoid leaking key material through timing.
+    are configured, a matching key is required: in ``X-API-Key``, or as the
+    password of the console's Basic login, as ``require_principal`` accepts it.
+    Comparison is constant-time to avoid leaking key material through timing.
     """
     keys = get_settings().api_keys
     if not keys:
         return "anonymous"
-    if x_api_key and any(hmac.compare_digest(x_api_key, k) for k in keys):
-        return x_api_key
+    presented = _present_key(x_api_key, credentials)
+    if presented and any(hmac.compare_digest(presented.encode(), k.encode()) for k in keys):
+        return presented
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Missing or invalid API key",

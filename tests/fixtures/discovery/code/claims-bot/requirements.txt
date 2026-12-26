@@ -1,0 +1,2 @@
+crewai>=0.80
+openai==1.50

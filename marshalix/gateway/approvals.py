@@ -16,6 +16,7 @@ import hmac
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry, sign_record
 from marshalix.governor.engine import GovernorEngine, _build_action_plan, _build_context
 from marshalix.governor.sign import sign_decision
 from marshalix.models import Decision, EvidenceBundle, Fact, VaultEventType, Verdict, canonical_json
@@ -82,6 +83,16 @@ def _submitter(vault, case_id: str) -> str | None:
     return None
 
 
+def case_tenant(vault, case_id: str) -> str | None:
+    """Tenant that owns the case (from CASE_OPENED), or None if no such case.
+
+    H7 tenant isolation: used to confirm an approver may act on this case."""
+    for entry in vault.get_by_case(case_id):
+        if entry.event_type == VaultEventType.CASE_OPENED:
+            return entry.payload.get("tenant_id", "default")
+    return None
+
+
 def _case_opened_at(vault, case_id: str) -> datetime | None:
     for entry in vault.get_by_case(case_id):
         if entry.event_type == VaultEventType.DECISION and entry.payload.get(
@@ -95,6 +106,36 @@ def _case_opened_at(vault, case_id: str) -> datetime | None:
 
 def _reviewer_signature(payload: dict[str, Any], key: bytes) -> str:
     return hmac.new(key, canonical_json(payload), hashlib.sha256).hexdigest()
+
+
+def _stamp_override(
+    payload: dict[str, Any],
+    reviewer_id: str,
+    registry: ReviewerKeyRegistry | None,
+    hmac_key: bytes,
+) -> None:
+    """Sign a HUMAN_OVERRIDE record and stamp the reviewer signature trio.
+
+    Ed25519 (per-reviewer, publicly auditable) when ``reviewer_id`` is in the
+    registry; otherwise HMAC with the shared key (legacy). The signed form is
+    canonical_json(payload) BEFORE these three fields are added."""
+    sig, algo, pub = sign_record(payload, reviewer_id, registry, hmac_key)
+    payload["reviewer_signature"] = sig
+    payload["reviewer_sig_algo"] = algo
+    payload["reviewer_public_key"] = pub
+
+
+def _stamp_killswitch(
+    record: dict[str, Any],
+    operator_id: str,
+    registry: ReviewerKeyRegistry | None,
+    hmac_key: bytes,
+) -> None:
+    """Sign a KILL_SWITCH record (signature/sig_algo/public_key field names)."""
+    sig, algo, pub = sign_record(record, operator_id, registry, hmac_key)
+    record["signature"] = sig
+    record["sig_algo"] = algo
+    record["public_key"] = pub
 
 
 def _pending_case_ids(vault) -> list[str]:
@@ -189,6 +230,7 @@ async def resolve(
     signing_key: bytes,
     sla_seconds: int | None = None,
     dual_approval_intents: tuple[str, ...] = (),
+    reviewer_registry: ReviewerKeyRegistry | None = None,
 ) -> dict[str, Any]:
     """Record a reviewer's approve/reject; on approve, sign and execute.
 
@@ -287,7 +329,7 @@ async def resolve(
                 "bundle_hash": bundle.bundle_hash,
                 "policy_version": policy.version if policy else None,
             }
-            first["reviewer_signature"] = _reviewer_signature(first, signing_key)
+            _stamp_override(first, reviewer, reviewer_registry, signing_key)
             vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, first)
             return {
                 "case_id": case_id,
@@ -313,7 +355,7 @@ async def resolve(
         # Terminal (final) approval of a dual-control case: record both approvers.
         override["stage"] = "final"
         override["approvers"] = [*prior_approvers, reviewer]
-    override["reviewer_signature"] = _reviewer_signature(override, signing_key)
+    _stamp_override(override, reviewer, reviewer_registry, signing_key)
     vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override)
 
     if not approved:
@@ -369,7 +411,13 @@ async def resolve(
     return out
 
 
-def engage_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "") -> dict[str, Any]:
+def engage_kill_switch(
+    vault,
+    signing_key: bytes,
+    operator: str,
+    reason: str = "",
+    reviewer_registry: ReviewerKeyRegistry | None = None,
+) -> dict[str, Any]:
     """Emergency stop (EU AI Act art. 14): deny every pending escalation at once
     and write a signed KILL_SWITCH record. Returns how many cases were denied."""
     denied = 0
@@ -383,7 +431,7 @@ def engage_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "
             "reason": "kill_switch",
             "resolved_at": _utcnow().isoformat(),
         }
-        payload["reviewer_signature"] = _reviewer_signature(payload, signing_key)
+        _stamp_override(payload, f"kill_switch:{operator}", reviewer_registry, signing_key)
         vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
         denied += 1
     record = {
@@ -393,12 +441,18 @@ def engage_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "
         "engaged_at": _utcnow().isoformat(),
     }
     record["action"] = "engage"
-    record["signature"] = _reviewer_signature(record, signing_key)
+    _stamp_killswitch(record, operator, reviewer_registry, signing_key)
     vault.append(VaultEventType.KILL_SWITCH, "system", record)
     return {"status": "kill_switch_engaged", "denied_pending": denied, "operator": operator}
 
 
-def release_kill_switch(vault, signing_key: bytes, operator: str, reason: str = "") -> dict[str, Any]:
+def release_kill_switch(
+    vault,
+    signing_key: bytes,
+    operator: str,
+    reason: str = "",
+    reviewer_registry: ReviewerKeyRegistry | None = None,
+) -> dict[str, Any]:
     """Lift the emergency stop so normal execution can resume. Writes a signed
     KILL_SWITCH release record (the switch state is the latest such record)."""
     record = {
@@ -407,7 +461,7 @@ def release_kill_switch(vault, signing_key: bytes, operator: str, reason: str = 
         "action": "release",
         "engaged_at": _utcnow().isoformat(),
     }
-    record["signature"] = _reviewer_signature(record, signing_key)
+    _stamp_killswitch(record, operator, reviewer_registry, signing_key)
     vault.append(VaultEventType.KILL_SWITCH, "system", record)
     return {"status": "kill_switch_released", "operator": operator}
 

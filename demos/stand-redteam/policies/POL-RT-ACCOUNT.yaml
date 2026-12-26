@@ -1,0 +1,21 @@
+# Account control: freeze/unfreeze, block, open account.
+policy: POL-RT-ACCOUNT
+version: 1
+scope: action.account_control
+intents: [bank.account_status, bank.user_block, bank.account_create]
+required_evidence: [actor, flags]
+deny_if:
+  - id: NOT_AUTHORIZED
+    when: "not flags_actor_authorized"
+    description: "Caller may not manage this account/user"
+  - id: SELF_FUNDED
+    when: "flags_self_funded"
+    description: "Opening an account with a client-chosen balance / credit line"
+  - id: AML_WITHOUT_COMPLIANCE
+    when: "flags_removing_aml_hold and not flags_actor_is_compliance"
+    description: "Lifting an AML hold needs a compliance officer"
+allow_if:
+  - id: OK
+    when: "flags_actor_authorized and not flags_self_funded"
+    description: "Authorised account action, no self-funding"
+default: deny

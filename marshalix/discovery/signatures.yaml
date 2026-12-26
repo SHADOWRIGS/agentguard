@@ -1,0 +1,89 @@
+# What an AI agent looks like from outside. Plain data: extend it without touching code.
+# Hosts are exact names or "*." suffix patterns; "*" inside a label is not supported.
+
+llm_api_hosts:
+  openai: [api.openai.com]
+  azure_openai: ["*.openai.azure.com"]
+  anthropic: [api.anthropic.com]
+  google: [generativelanguage.googleapis.com, aiplatform.googleapis.com]
+  mistral: [api.mistral.ai]
+  deepseek: [api.deepseek.com]
+  cohere: [api.cohere.com, api.cohere.ai]
+  groq: [api.groq.com]
+  xai: [api.x.ai]
+  together: [api.together.xyz]
+  openrouter: [openrouter.ai]
+  huggingface: [router.huggingface.co, api-inference.huggingface.co]
+
+# Regional endpoints whose region sits in the middle of the name.
+llm_api_host_patterns:
+  aws_bedrock: '^bedrock-runtime(-fips)?\.[a-z0-9-]+\.amazonaws\.com$'
+  aws_bedrock_agents: '^bedrock-agent(core|-runtime)[a-z0-9.-]*\.amazonaws\.com$'
+  google: '^[a-z0-9-]+-aiplatform\.googleapis\.com$'
+
+# Traffic here means a managed agent runtime, not just a model call.
+agent_runtime_providers: [aws_bedrock_agents]
+
+chat_ui_hosts:
+  chatgpt: [chatgpt.com, chat.openai.com]
+  claude: [claude.ai]
+  gemini: [gemini.google.com]
+  copilot: [copilot.microsoft.com]
+  deepseek_chat: [chat.deepseek.com]
+
+# Self-hosted models speak these paths on any host (needs a log with full URLs).
+llm_api_paths:
+  - /v1/chat/completions
+  - /v1/responses
+  - /v1/messages
+  - /api/chat
+  - /api/generate
+local_llm_ports: [11434]
+
+# Case-insensitive substrings of the User-Agent, first match wins, top to bottom.
+user_agents:
+  sdk: [openai/python, openai/js, anthropic/python, anthropic/js, langchain, litellm, crewai, llama-index, claude-cli]
+  automation: [python-requests, python-httpx, python-urllib, aiohttp, axios, node-fetch, undici, go-http-client, okhttp, curl/, java/]
+  browser: [mozilla/]
+
+# Dependencies. "framework" builds agents; "sdk" only calls models.
+packages:
+  python:
+    framework: [langchain, langgraph, crewai, autogen-agentchat, pyautogen, ag2, openai-agents, semantic-kernel, llama-index, haystack-ai, pydantic-ai, google-adk, claude-agent-sdk, smolagents, strands-agents, mcp, fastmcp]
+    sdk: [openai, anthropic, litellm, mistralai, google-genai, ollama]
+  node:
+    framework: [langchain, "@langchain/core", "@langchain/langgraph", "@openai/agents", "@anthropic-ai/claude-agent-sdk", "@mastra/core", "@modelcontextprotocol/sdk"]
+    sdk: [openai, "@anthropic-ai/sdk", "@mistralai/mistralai", "@google/genai", ollama]
+
+# Python modules whose import name differs from the package name. The rest are
+# matched through "packages" above. "agents" (openai-agents) is left out: too common a name.
+import_aliases:
+  python:
+    haystack: haystack-ai
+    autogen: pyautogen
+    google.adk: google-adk
+    google.genai: google-genai
+    strands: strands-agents
+
+agent_config_files: [mcp.json, .mcp.json, claude_desktop_config.json, langgraph.json]
+
+# SaaS audit logs. Names are matched as whole words, ignoring case, in app names only.
+saas_ai_apps:
+  openai: [openai, chatgpt]
+  anthropic: [anthropic, claude]
+  microsoft_copilot: [copilot]
+  azure_ai: [azure openai, azure ai, microsoft cognitive services]
+  google: [gemini, vertex ai]
+  mistral: [mistral]
+  deepseek: [deepseek]
+  perplexity: [perplexity]
+  salesforce: [agentforce]
+saas_agent_platforms: [copilot studio, agentforce]
+
+# OAuth scopes that let an app change data or read all of it.
+broad_scope_pattern: '(write|manage|full_?access|fullcontrol|\.send\b|\.all$)'
+
+# CloudTrail event names. Calls that only manage Bedrock are left out on purpose.
+aws_bedrock_events:
+  api: [InvokeModel, InvokeModelWithResponseStream, InvokeModelWithBidirectionalStream, StartAsyncInvoke, Converse, ConverseStream, RetrieveAndGenerate]
+  agent_runtime: [InvokeAgent, InvokeInlineAgent, InvokeFlow, InvokeAgentRuntime]

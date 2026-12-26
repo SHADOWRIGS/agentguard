@@ -10,3 +10,6 @@ build/
 .ruff_cache/
 .pytest_cache/
 .mypy_cache/
+
+# relay: расход токенов и стоп-файл эстафеты
+.relay/
