@@ -16,6 +16,7 @@ import pytest
 from marshalix.gateway.reviewer_keys import (
     EMPTY_REGISTRY,
     ReviewerKeyRegistry,
+    public_registry,
     sign_record,
     verify_record,
 )
@@ -113,6 +114,34 @@ def test_hmac_wrong_key_fails():
     body = {"case_id": "c1", "reviewer": R1, "approved": True}
     sig, algo, _ = sign_record(body, R1, None, HMAC_KEY)
     assert verify_record(body, sig, algo, R1, None, b"other-secret") is False
+
+
+# --- public-key export (auditor's trusted source) ---------------------------
+
+def test_public_registry_emits_public_not_private():
+    pub = public_registry({R1: SEED1})
+    reg = _registry()
+    assert pub[R1] == reg.public_hex_for(R1)
+    # the private seed must never appear in the exported material
+    assert SEED1 not in pub.values()
+    assert pub[R1] != SEED1
+    # the exported public key verifies real signatures (it IS the right key)
+    body = {"case_id": "c1", "reviewer": R1, "approved": True}
+    sig, algo, _ = sign_record(body, R1, reg, HMAC_KEY)
+    verifier = ReviewerKeyRegistry.from_mapping({R1: SEED1})
+    assert verify_record(body, sig, algo, R1, verifier, HMAC_KEY) is True
+    assert pub[R1] == verifier.public_hex_for(R1)
+
+
+def test_export_cli_prints_id_equals_public(monkeypatch, capsys):
+    from marshalix.gateway.reviewer_keys import _main
+
+    monkeypatch.setenv("MARSHALIX_REVIEWER_KEYS", f"{R1}={SEED1}")
+    assert _main([]) == 0
+    line = capsys.readouterr().out.strip()
+    reg = _registry()
+    assert line == f"{R1}={reg.public_hex_for(R1)}"
+    assert SEED1 not in line  # no private seed in output
 
 
 # --- end-to-end through the gateway -----------------------------------------

@@ -35,6 +35,14 @@ simply embed their own. Verification therefore uses the public key from a
 reviewer), never the one copied into the record. The embedded public key is a
 convenience/audit breadcrumb only.
 
+``MARSHALIX_REVIEWER_KEYS`` is NOT that trusted source — it holds the PRIVATE
+seeds, and anyone who receives it can forge every reviewer's approval. Auditors
+must be given PUBLIC keys only. Derive them without exposing any private seed:
+
+    python -m marshalix.gateway.reviewer_keys   # prints reviewer_id=PUBLIC_HEX
+
+Each line feeds the offline verifier as ``--reviewer-key <reviewer_id>=<hex>``.
+
 Backward compatibility
 -----------------------
 If a reviewer is absent from the registry (or the registry is empty), signing
@@ -158,3 +166,36 @@ def verify_record(
     # "" (legacy) or "hmac": symmetric check with the shared key.
     expected = hmac.new(hmac_key, data, hashlib.sha256).hexdigest()
     return hmac.compare_digest(expected, signature_hex)
+
+
+def public_registry(mapping: dict[str, str]) -> dict[str, str]:
+    """From {reviewer_id: PRIVATE 32-byte-hex seed} return {reviewer_id: PUBLIC
+    key hex}. Only public material — safe to hand to an external auditor.
+
+    WHY THIS EXISTS: ``MARSHALIX_REVIEWER_KEYS`` contains PRIVATE seeds. It must
+    NEVER be given to an auditor — whoever holds it can forge every reviewer's
+    approval. Auditors need the PUBLIC half only; this derives it so the private
+    seeds never leave the server."""
+    reg = ReviewerKeyRegistry.from_mapping(mapping)
+    return {rid: reg.public_hex_for(rid) for rid in mapping}
+
+
+def _main(argv: list[str] | None = None) -> int:
+    """Print ``reviewer_id=PUBLIC_HEX`` lines (one per reviewer) for the registry
+    in ``MARSHALIX_REVIEWER_KEYS``. Output is safe to share: it contains public
+    keys only. Each line is ready to pass to the offline verifier as
+    ``--reviewer-key <reviewer_id>=<PUBLIC_HEX>``.
+
+    Usage: ``python -m marshalix.gateway.reviewer_keys``"""
+    import os
+
+    from marshalix.config import _parse_reviewer_keys
+
+    mapping = _parse_reviewer_keys(os.environ.get("MARSHALIX_REVIEWER_KEYS", ""))
+    for reviewer_id, pub in public_registry(mapping).items():
+        print(f"{reviewer_id}={pub}")
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(_main())

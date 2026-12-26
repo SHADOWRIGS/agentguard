@@ -43,6 +43,9 @@ class Settings:
     # instead of the shared HMAC key. Empty = HMAC for all (legacy behaviour).
     # INTERIM hardening only — the server holds these private keys, so this is
     # NOT non-repudiation against the operator (that needs client-side signing).
+    # These are PRIVATE seeds: never hand this value to an auditor (it would let
+    # them forge approvals). Export PUBLIC keys only, with:
+    #   python -m marshalix.gateway.reviewer_keys
     #   MARSHALIX_REVIEWER_KEYS="key:ab12cd34=<hex seed>,key:ef56ab78=<hex seed>"
     reviewer_keys: dict[str, str] = field(default_factory=dict)
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
