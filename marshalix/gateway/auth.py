@@ -22,14 +22,18 @@ logger = logging.getLogger(__name__)
 _basic_identity = HTTPBasic(auto_error=False)
 
 
-def _identity(x_api_key: str | None, credentials: HTTPBasicCredentials | None) -> str:
-    """A stable, non-secret label for the authenticated principal. Used for the
-    audit trail (who submitted / who approved) instead of a caller-supplied name.
-    The raw key is never stored — only a short digest."""
-    if credentials and credentials.username:
-        return credentials.username
-    if x_api_key:
-        return "key:" + hashlib.sha256(x_api_key.encode()).hexdigest()[:8]
+def _key_identity(presented: str | None) -> str:
+    """A stable, non-secret identity label derived ONLY from the presented key.
+
+    This is the identity of record for every authorization decision — who
+    submitted a case, who approved it, dual-control distinctness. It is bound to
+    the *key* (a cryptographic secret the caller proved possession of), never to
+    a caller-supplied name: an HTTP Basic *username* is attacker-chosen, so one
+    key behind two usernames must not read as two distinct principals (that
+    would defeat four-eyes and the submitter≠approver rule). The raw key is
+    never stored — only a short digest."""
+    if presented:
+        return "key:" + hashlib.sha256(presented.encode()).hexdigest()[:8]
     return "anonymous"
 
 
@@ -46,12 +50,13 @@ def require_principal(
     credentials: HTTPBasicCredentials | None = Depends(_basic_identity),
 ) -> str:
     """Authenticate (like require_api_key) and return the principal's identity
-    label — never a name taken from the request body."""
+    label — bound to the key, never a name taken from the request body or the
+    Basic-auth username."""
     settings = get_settings()
-    ident = _identity(x_api_key, credentials)
+    presented = _present_key(x_api_key, credentials)
+    ident = _key_identity(presented)
     if not settings.api_keys:
         return ident  # dev mode: open, everyone is "anonymous"
-    presented = _present_key(x_api_key, credentials)
     if presented and any(hmac.compare_digest(presented, k) for k in settings.api_keys):
         return ident
     raise HTTPException(
@@ -67,10 +72,12 @@ def require_approver(
 ) -> str:
     """Authorize an approver and return their identity label. When
     MARSHALIX_APPROVER_KEYS is set, the presented key must be one of them
-    (segregation of duties); otherwise any valid API key may approve."""
+    (segregation of duties); otherwise any valid API key may approve. The
+    returned identity is bound to the key, so dual-control distinctness and the
+    submitter≠approver rule cannot be spoofed with a chosen Basic username."""
     settings = get_settings()
-    ident = _identity(x_api_key, credentials)
     presented = _present_key(x_api_key, credentials)
+    ident = _key_identity(presented)
     if settings.approver_keys:
         if presented and any(hmac.compare_digest(presented, k) for k in settings.approver_keys):
             return ident
@@ -114,18 +121,23 @@ def caller_tenant(
     )
 
 
-def require_api_key(x_api_key: str | None = Header(default=None)) -> str:
+def require_api_key(
+    x_api_key: str | None = Header(default=None),
+    credentials: HTTPBasicCredentials | None = Depends(_basic_identity),
+) -> str:
     """FastAPI dependency: accept the request only with a valid API key.
 
     When no keys are configured, the request is allowed (dev mode). When keys
-    are configured, a matching ``X-API-Key`` header is required. Comparison is
-    constant-time to avoid leaking key material through timing.
+    are configured, a matching key is required: in ``X-API-Key``, or as the
+    password of the console's Basic login, as ``require_principal`` accepts it.
+    Comparison is constant-time to avoid leaking key material through timing.
     """
     keys = get_settings().api_keys
     if not keys:
         return "anonymous"
-    if x_api_key and any(hmac.compare_digest(x_api_key, k) for k in keys):
-        return x_api_key
+    presented = _present_key(x_api_key, credentials)
+    if presented and any(hmac.compare_digest(presented.encode(), k.encode()) for k in keys):
+        return presented
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Missing or invalid API key",

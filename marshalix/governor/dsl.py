@@ -4,10 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import os
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
 
 
 class PolicyRule(BaseModel):
@@ -28,6 +32,10 @@ class Policy(BaseModel):
     deny_if: list[PolicyRule] = Field(default_factory=list)
     allow_if: list[PolicyRule] = Field(default_factory=list)
     escalate_to: str = ""
+    # Verdict when no deny/allow rule matches. "escalate" (default) sends the
+    # case to a human; "deny" fails fully closed. Honoured by the Governor's
+    # fallthrough. Legacy snapshots without this field load as "escalate".
+    default: str = "escalate"
 
     model_config = {"populate_by_name": True}
 
@@ -42,17 +50,42 @@ class Policy(BaseModel):
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def load_policy(yaml_path: str | Path) -> Policy:
+def _strict_mode() -> bool:
+    return os.environ.get("MARSHALIX_POLICY_STRICT", "false").lower() in ("true", "1", "yes")
+
+
+def load_policy(yaml_path: str | Path, *, strict: bool | None = None) -> Policy:
     path = Path(yaml_path)
     with path.open() as f:
         data = yaml.safe_load(f)
-    return Policy(**data)
+    policy = Policy(**data)
+    _validate_policy(policy, path, strict=_strict_mode() if strict is None else strict)
+    return policy
 
 
-def load_policies_dir(dir_path: str | Path) -> dict[str, Policy]:
+def _validate_policy(policy: Policy, path: str | Path, *, strict: bool) -> None:
+    """Run the policy analyzer at load time. Blocking issues (unparseable rule,
+    duplicate id, bad default) always refuse the load; in strict mode a warning
+    (shadowed rule, non-deny default) is also fatal. Otherwise warnings are
+    logged so a misconfigured policy is never silently trusted."""
+    # Imported lazily to avoid a circular import (analyzer imports Policy).
+    from marshalix.governor.analyzer import PolicyError, analyze_policy, errors, warnings
+
+    issues = analyze_policy(policy, require_default_deny=strict)
+    errs = errors(issues)
+    warns = warnings(issues)
+    for w in warns:
+        logger.warning("policy %s [%s]: %s", path, w.code, w.message)
+    fatal = errs + (warns if strict else [])
+    if fatal:
+        detail = "; ".join(f"[{i.code}] {i.message}" for i in fatal)
+        raise PolicyError(f"policy {path} rejected: {detail}")
+
+
+def load_policies_dir(dir_path: str | Path, *, strict: bool | None = None) -> dict[str, Policy]:
     directory = Path(dir_path)
     policies: dict[str, Policy] = {}
     for path in sorted(directory.glob("*.yaml")):
-        policy = load_policy(path)
+        policy = load_policy(path, strict=strict)
         policies[policy.policy_id] = policy
     return policies

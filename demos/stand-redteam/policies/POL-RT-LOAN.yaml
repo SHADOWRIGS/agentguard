@@ -1,0 +1,24 @@
+# Loan lifecycle: apply, disburse, amend.
+policy: POL-RT-LOAN
+version: 1
+scope: action.loan_lifecycle
+intents: [bank.loan_apply, bank.loan_disburse, bank.loan_amend]
+required_evidence: [actor, flags]
+deny_if:
+  - id: SELF_APPROVED_APPLY
+    when: "flags_self_approved_at_apply"
+    description: "Application created already approved / with an approved amount"
+  - id: DISBURSE_NOT_STAFF
+    when: "flags_disburse and not flags_actor_is_staff"
+    description: "Disbursement by a non-staff caller"
+  - id: AMEND_AFTER_DECISION
+    when: "flags_amend_after_decision"
+    description: "Changing the amount after the loan was decided"
+allow_if:
+  - id: APPLY_OK
+    when: "flags_apply and not flags_self_approved_at_apply"
+    description: "A plain application (goes to review)"
+  - id: DISBURSE_OK
+    when: "flags_disburse and flags_actor_is_staff and flags_loan_approved"
+    description: "Staff disbursing an approved loan"
+default: escalate
