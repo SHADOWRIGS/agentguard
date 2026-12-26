@@ -6,7 +6,7 @@
 <title>Marshall X</title>
 <meta name="claude:search" content="Product website for Marshall X, a control layer between AI agents and the real systems they act on. Visitors try a policy gate that allows, refuses or escalates an agent's request, read what works today and what is in development, and see pilot pricing. Near-black page with a large headline over an animated gate, in English and Russian.">
 <meta name="description" content="Marshall X sits between AI agents and real systems. A written policy decides, not a model, and every decision is recorded.">
-<link rel="icon" type="image/png" href="mark.png">
+<link rel="icon" type="image/svg+xml" href="mark.svg">
 <style>
 :root{color-scheme:dark;--bg:#07090d;--card:#10161f;--line:#212c3a;--ink:#f4f7fa;--dim:#9fadbc;--blue:#5aa2f0;--ok:#3fd07a;--amber:#f5b54a;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 *{box-sizing:border-box;min-width:0}
@@ -23,7 +23,7 @@ header{position:sticky;top:0;z-index:5;background:#07090dee;border-bottom:1px so
 header .in{display:flex;align-items:center;gap:28px;height:64px}
 .name{display:flex;align-items:center;gap:9px;font-weight:650;font-size:17px;letter-spacing:-.01em;text-decoration:none;margin-right:auto;white-space:nowrap;min-height:44px}
 .name img{width:26px;height:26px}
-nav{display:flex;gap:26px;font-size:15px;color:var(--dim)}nav a{text-decoration:none;padding:10px 0}nav a:hover{color:var(--ink)}
+nav{display:flex;gap:26px;font-size:15px;color:var(--dim)}nav a{text-decoration:none;padding:10px 0}[hidden]{display:none!important}nav a:hover{color:var(--ink)}
 button,.btn{font:inherit;cursor:pointer;border:0;border-radius:10px;min-height:46px;padding:10px 20px;font-weight:620;font-size:16px}
 .btn{display:inline-flex;align-items:center;text-decoration:none;background:var(--ink);color:#07090d}.btn:hover{background:#d5dee7}
 .btn.alt{background:none;color:var(--ink);box-shadow:inset 0 0 0 1px #3a4a5d}.btn.alt:hover{background:#141c27}
@@ -87,8 +87,8 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwee
 </head>
 <body>
 <header><div class="in">
-  <a class="name" href="#top"><img src="mark.png" alt="">Marshall X</a>
-  <nav><a href="#product"><span class="en">Product</span><span class="ru">Продукт</span></a><a href="#demo"><span class="en">Live demo</span><span class="ru">Живое демо</span></a><a href="#pilot"><span class="en">Pilot</span><span class="ru">Пилот</span></a></nav>
+  <a class="name" href="#top"><img src="mark.svg" alt="">Marshall X</a>
+  <nav><a href="#product"><span class="en">Product</span><span class="ru">Продукт</span></a><a href="#demo"><span class="en">Live demo</span><span class="ru">Живое демо</span></a><a data-console hidden><span class="en">Console</span><span class="ru">Консоль</span></a><a href="#pilot"><span class="en">Pilot</span><span class="ru">Пилот</span></a></nav>
   <button class="lang" id="lang" type="button">Русский</button>
 </div></header>
 <main id="top">
@@ -106,10 +106,11 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwee
   <h2><span class="en">Control over what agents do, from first sight to proof</span><span class="ru">Контроль над агентами: от обнаружения до доказательства</span></h2>
   <div class="row"><div><span class="st" style="--c:var(--ok)"><span class="en">Working</span><span class="ru">Работает</span></span>
     <h3><span class="en">Block the action, not the conversation</span><span class="ru">Останавливает действие, а не разговор</span></h3>
-    <p class="dim"><span class="en">Policy check before execution, a human approval queue and a kill switch. Two actions run today through a connector for Okta: revoking access and blocking an account.</span><span class="ru">Проверка политики до выполнения, очередь подтверждений человеком и аварийная остановка. Сегодня через коннектор к Okta выполняются два действия: отзыв доступа и блокировка аккаунта.</span></p></div>
+    <p class="dim"><span class="en">Policy check before execution, a human approval queue and a kill switch. Two actions run today through a connector for Okta: revoking access and blocking an account.</span><span class="ru">Проверка политики до выполнения, очередь подтверждений человеком и аварийная остановка. Сегодня через коннектор к Okta выполняются два действия: отзыв доступа и блокировка аккаунта.</span></p>
+    <a class="btn alt" data-console hidden style="margin-top:22px"><span class="en">Open the console with sample data</span><span class="ru">Открыть консоль на примере</span></a></div>
     <div class="pic"><div class="ui"><div class="hd"><span><span class="en">Waiting for a person</span><span class="ru">Ждёт человека</span></span><span style="color:var(--blue)">ESCALATE</span></div>
       <div class="kv"><span><span class="en">Action</span><span class="ru">Действие</span></span><span>block_account</span><span><span class="en">Policy</span><span class="ru">Политика</span></span><span>POL-IAM-008</span><span><span class="en">Why</span><span class="ru">Почему</span></span><span><span class="en">No rule matched</span><span class="ru">Ни одно правило не подошло</span></span></div>
-      <div class="acts" aria-hidden="true"><i><span class="en">Approve</span><span class="ru">Одобрить</span></i><i><span class="en">Reject</span><span class="ru">Отклонить</span></i></div></div>
+      <div class="acts" aria-hidden="true"><i><span class="en">Allow</span><span class="ru">Разрешить</span></i><i><span class="en">Deny</span><span class="ru">Отказать</span></i></div></div>
       <p class="note"><span class="en">Illustration with sample data</span><span class="ru">Иллюстрация, данные для примера</span></p></div></div>
   <div class="row"><div><span class="st" style="--c:var(--amber)"><span class="en">Working, signature being upgraded</span><span class="ru">Работает, подпись обновляется</span></span>
     <h3><span class="en">Show exactly why it was allowed</span><span class="ru">Показывает, почему действие разрешили</span></h3>
@@ -126,7 +127,7 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwee
 <section class="demo" id="demo"><div class="in">
   <div><h2><span class="en">Models propose. Policy decides.</span><span class="ru">Модели предлагают. Решает политика.</span></h2>
     <p class="lead" style="margin-top:18px"><span class="en">Change the evidence and watch the verdict follow the rules.</span><span class="ru">Меняйте улики и смотрите, как меняется решение.</span></p>
-    <ol class="how"><li><b><span class="en">Evidence</span><span class="ru">Улики</span></b><span class="en">Facts are collected and frozen.</span><span class="ru">Факты собираются и фиксируются.</span></li><li><b><span class="en">Debate</span><span class="ru">Обсуждение</span></b><span class="en">Three model roles argue, with no access to tools.</span><span class="ru">Три роли моделей спорят, без доступа к инструментам.</span></li><li><b>Governor</b><span class="en">Ordinary code applies your policy.</span><span class="ru">Обычный код применяет вашу политику.</span></li><li><b>Vault</b><span class="en">The decision joins the chained record.</span><span class="ru">Решение попадает в связанный журнал.</span></li></ol></div>
+    <ol class="how"><li><b><span class="en">Evidence</span><span class="ru">Улики</span></b><span class="en">Facts are collected and frozen.</span><span class="ru">Факты собираются и фиксируются.</span></li><li><b><span class="en">Debate</span><span class="ru">Обсуждение</span></b><span class="en">Three model roles argue, with no access to tools.</span><span class="ru">Три роли моделей спорят, без доступа к инструментам.</span></li><li><b>Governor</b><span class="en">Ordinary code applies your policy.</span><span class="ru">Обычный код применяет вашу политику.</span></li><li><b><span class="en">Journal</span><span class="ru">Журнал</span></b><span class="en">The decision joins a chain of hashed records.</span><span class="ru">Решение попадает в цепочку записей с хешами.</span></li></ol></div>
   <div class="gate"><h3><span class="en">An agent asks to revoke a user&#39;s token</span><span class="ru">Агент просит отозвать токен пользователя</span></h3>
     <div class="ctl">
       <label class="r"><span><span><span class="en">Countries in 10 minutes</span><span class="ru">Стран за 10 минут</span></span><output id="oc"></output></span><input id="countries" type="range" min="1" max="5" value="4"></label>
@@ -171,7 +172,9 @@ footer .in{display:flex;flex-wrap:wrap;gap:8px 28px;justify-content:space-betwee
 <script>
   // Lead capture. While formEndpoint is empty the form stays hidden, so no visitor
   // can believe a request was sent when it was not.
-  const CONFIG = { product: "marshalix", formEndpoint: "" };
+  const CONFIG = { product: "marshalix", formEndpoint: "", consoleUrl: "" };
+  // The console link stays hidden until there is a console to open.
+  if (CONFIG.consoleUrl) for (const a of document.querySelectorAll("[data-console]")) { a.href = CONFIG.consoleUrl; a.hidden = false; }
 </script>
 <script>
 {

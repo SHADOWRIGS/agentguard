@@ -76,6 +76,9 @@ class Settings:
     #   MARSHALIX_AGENT_INTENTS="soc-bot:revoke_token|block_account,pay-bot:*"
     agent_keys: dict[str, str] = field(default_factory=dict)
     agent_intents: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Agent inventory shown in the console: the JSON written by the discovery
+    # module (`--json`). Empty = the console says that no inventory is loaded.
+    inventory_path: str = ""
 
 
 def _split_keys(raw: str) -> tuple[str, ...]:
@@ -159,6 +162,7 @@ def load_settings() -> Settings:
         tenant_keys=_parse_tenant_keys(os.environ.get("MARSHALIX_TENANT_KEYS", "")),
         agent_keys=_parse_agent_keys(os.environ.get("MARSHALIX_AGENT_KEYS", "")),
         agent_intents=_parse_agent_intents(os.environ.get("MARSHALIX_AGENT_INTENTS", "")),
+        inventory_path=os.environ.get("MARSHALIX_INVENTORY_PATH", ""),
     )
 
 
