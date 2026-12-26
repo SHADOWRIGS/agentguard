@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marshall X console</title>
+<meta name="claude:search" content="Working console of Marshall X, where people watch what AI agents ask to do. It lists allowed, denied and waiting requests, opens one decision with its evidence, policy rule and signature, checks the record chain, shows the agent inventory and has an emergency stop. Near-black interface with a small shield logo, in English and Russian.">
+<link rel="icon" type="image/svg+xml" href="console/mark.svg">
+<link rel="stylesheet" href="console/console.css">
+</head>
+<body>
+<aside>
+  <a class="name" href="#decisions"><img src="console/mark.svg" alt="">Marshall X</a>
+  <nav id="nav"></nav>
+  <button class="quiet" id="lang" type="button"></button>
+</aside>
+<main>
+  <p class="bar" id="notice" role="status" hidden></p>
+  <header><h1 id="title"></h1><button id="stop" type="button"></button></header>
+  <div id="view"></div>
+</main>
+<dialog id="ask"><form method="dialog"><h2 id="ask-title"></h2><p id="ask-text"></p>
+  <label for="ask-reason" id="ask-label"></label><input id="ask-reason" maxlength="300" autocomplete="off">
+  <div class="acts"><button value="yes" class="main" id="ask-yes"></button><button value="no" id="ask-no"></button></div></form></dialog>
+<script src="console/console.js"></script>
+</body>
+</html>

@@ -6,10 +6,11 @@ import json
 import logging
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, Response
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from marshalix.config import get_settings
@@ -60,16 +61,35 @@ _AUTH = [Depends(require_api_key)]
 _CONSOLE = [Depends(require_console_login)]
 
 
+@app.middleware("http")
+async def refuse_other_sites(request: Request, call_next):
+    """The browser attaches the console login to any request for this address, so a page on
+    another site must not be able to answer an approval or press the emergency stop."""
+    origin = request.headers.get("sec-fetch-site", "none")
+    if request.method not in ("GET", "HEAD") and origin not in ("same-origin", "none"):
+        return JSONResponse({"detail": "Requests from other sites are refused"}, status_code=403)
+    return await call_next(request)
+
+
 def _signing_key() -> bytes:
     return get_settings().signing_key.encode()
+
+_CONSOLE_DIR = Path(__file__).resolve().parent.parent / "console" / "static"
+_CONSOLE_HEADERS = {
+    # Case data comes from agents. Even if it reached the page as markup, nothing in it could run.
+    "Content-Security-Policy": (
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+        "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-store",
+}
 
 
 def _reviewer_registry() -> ReviewerKeyRegistry:
     """Per-reviewer Ed25519 keys from config (empty = HMAC fallback for all)."""
     return ReviewerKeyRegistry.from_mapping(get_settings().reviewer_keys)
-
-_TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "console" / "templates"
-templates = Jinja2Templates(directory=str(_TEMPLATES_DIR))
 
 
 # --- Request / Response schemas ---
@@ -98,6 +118,11 @@ class CaseSummary(BaseModel):
     verdict: str
     created_at: str
     tenant_id: str
+    matched_rule: str = ""
+    policy_id: str = ""
+    agent_id: str = ""
+    # What people did with it: "", "waiting", "first_approval", "approved" or "refused".
+    human: str = ""
 
 
 # --- API Endpoints ---
@@ -154,9 +179,22 @@ async def list_cases_api(tenant: str | None = Depends(caller_tenant)) -> list[Ca
                 verdict="PENDING",
                 created_at=entry.timestamp.isoformat(),
                 tenant_id=payload.get("tenant_id", "default"),
+                agent_id=payload.get("agent_id") or "",
             )
-        elif entry.event_type == VaultEventType.DECISION and entry.case_id in cases:
-            cases[entry.case_id].verdict = entry.payload.get("verdict", "UNKNOWN")
+        elif entry.case_id not in cases:
+            continue
+        elif entry.event_type == VaultEventType.DECISION:
+            case = cases[entry.case_id]
+            case.verdict = entry.payload.get("verdict", "UNKNOWN")
+            case.matched_rule = entry.payload.get("matched_rule", "")
+            case.policy_id = entry.payload.get("policy_id", "")
+            if case.verdict == Verdict.ESCALATE.value:
+                case.human = "waiting"
+        elif entry.event_type == VaultEventType.HUMAN_OVERRIDE:
+            if entry.payload.get("stage") == "first_approval":
+                cases[entry.case_id].human = "first_approval"
+            else:
+                cases[entry.case_id].human = "approved" if entry.payload.get("approved") else "refused"
     return list(cases.values())
 
 
@@ -220,9 +258,13 @@ class ApprovalRequest(BaseModel):
 
 
 @app.get("/api/approvals", dependencies=_AUTH)
-async def list_approvals_api() -> list[dict[str, Any]]:
-    settings = get_settings()
-    return approvals.list_pending(get_vault(), settings.approval_sla_seconds, _signing_key())
+async def list_approvals_api(tenant: str | None = Depends(caller_tenant)) -> list[dict[str, Any]]:
+    vault = get_vault()
+    pending = approvals.list_pending(vault, get_settings().approval_sla_seconds, _signing_key())
+    if tenant is None:
+        return pending
+    # H7: the queue carries evidence, so a scoped caller only sees their own tenant's.
+    return [p for p in pending if _case_tenant(vault.get_by_case(p["case_id"])) == tenant]
 
 
 @app.post("/api/approvals/{case_id}")
@@ -257,7 +299,49 @@ async def resolve_approval_api(
     return result
 
 
-# --- Console (HTML) Endpoints ---
+# --- Journal and inventory (read-only, used by the console) ---
+
+@app.get("/api/journal", dependencies=_AUTH)
+async def journal_api(
+    limit: int = Query(default=100, ge=1, le=500),
+    tenant: str | None = Depends(caller_tenant),
+) -> list[dict[str, Any]]:
+    """Latest vault records, newest first, without their payloads."""
+    entries = get_vault().all_entries()
+    if tenant is not None:
+        own = {
+            e.case_id for e in entries
+            if e.event_type == VaultEventType.CASE_OPENED and e.payload.get("tenant_id", "default") == tenant
+        }
+        entries = [e for e in entries if e.case_id in own]
+    return [e.model_dump(mode="json", exclude={"payload"}) for e in reversed(entries[-limit:])]
+
+
+@app.get("/api/journal/verify", dependencies=_AUTH)
+async def verify_journal_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Recompute every hash in the vault and compare the end with the checkpoint."""
+    vault = get_vault()
+    result: dict[str, Any] = {"valid": vault.verify_chain()}
+    if tenant is None:  # the size and head of a shared vault are not one tenant's business
+        result |= {"records": len(vault), "head": vault.last_hash()}
+    return result
+
+
+@app.get("/api/inventory", dependencies=_AUTH)
+async def inventory_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """The agent inventory written by the discovery module, if one is configured."""
+    path = get_settings().inventory_path
+    if not path or tenant is not None:  # the inventory covers the whole company
+        return {"available": False}
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return {"available": True, "agents": data["agents"], "coverage": data["coverage"]}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        logger.warning("inventory %s cannot be read: %s", path, exc)
+        raise HTTPException(status_code=500, detail="The agent inventory file cannot be read") from exc
+
+
+# --- Emergency stop and console ---
 
 class KillSwitchRequest(BaseModel):
     # `operator` is a human-readable note only; the operator of record is the
@@ -296,105 +380,21 @@ async def kill_switch_status_api() -> dict[str, Any]:
     return {"active": approvals.kill_switch_active(get_vault())}
 
 
-@app.get("/", response_class=HTMLResponse, dependencies=_CONSOLE)
-async def dashboard(request: Request) -> HTMLResponse:
-    vault = get_vault()
-    cases: list[dict[str, Any]] = []
-    case_map: dict[str, dict[str, Any]] = {}
-
-    for entry in vault.all_entries():
-        if entry.event_type == VaultEventType.CASE_OPENED:
-            payload = entry.payload
-            c = {
-                "case_id": entry.case_id,
-                "intent": payload.get("intent", ""),
-                "verdict": "PENDING",
-                "created_at": entry.timestamp.isoformat(),
-                "tenant_id": payload.get("tenant_id", "default"),
-            }
-            case_map[entry.case_id] = c
-            cases.append(c)
-        elif entry.event_type == VaultEventType.DECISION and entry.case_id in case_map:
-            case_map[entry.case_id]["verdict"] = entry.payload.get("verdict", "UNKNOWN")
-
-    return templates.TemplateResponse(request, "dashboard.html", {"cases": cases})
+@app.get("/", response_class=FileResponse, dependencies=_CONSOLE)
+async def console() -> FileResponse:
+    return FileResponse(_CONSOLE_DIR / "index.html", headers=_CONSOLE_HEADERS)
 
 
-@app.get("/cases/new", response_class=HTMLResponse, dependencies=_CONSOLE)
-async def new_case_form(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "new_case.html", {"error": None})
-
-
-@app.post("/cases", response_model=None)
-async def create_case_form(
-    request: Request,
-    intent: str = Form(...),
-    tenant_id: str = Form("default"),
-    input_json: str = Form("{}"),
-    principal: str = Depends(require_console_login),
-):
-    try:
-        input_data = json.loads(input_json)
-    except json.JSONDecodeError as e:
-        return templates.TemplateResponse(
-            request, "new_case.html", {"error": f"Invalid JSON: {e}"},
-        )
-
-    result = await _process_case(intent, input_data, tenant_id, submitted_by=principal)
-    return RedirectResponse(url=f"/cases/{result.case_id}", status_code=303)
-
-
-@app.get("/cases/{case_id}", response_class=HTMLResponse, dependencies=_CONSOLE)
-async def case_detail(request: Request, case_id: str) -> HTMLResponse:
-    vault = get_vault()
-    entries = vault.get_by_case(case_id)
-    if not entries:
+# Links to the old pages keep working: the case id is checked before it goes into a URL.
+@app.get("/cases/{case_id}", dependencies=_CONSOLE)
+async def case_link(case_id: str) -> RedirectResponse:
+    if not get_vault().get_by_case(case_id):
         raise HTTPException(status_code=404, detail="Case not found")
-
-    timeline = [
-        {
-            "event_type": e.event_type.value,
-            "timestamp": e.timestamp.isoformat(),
-            "entry_hash": e.entry_hash,
-            "payload": e.payload,
-        }
-        for e in entries
-    ]
-
-    return templates.TemplateResponse(
-        request, "case_detail.html",
-        {"case_id": case_id, "timeline": timeline, "replay_result": None},
-    )
+    return RedirectResponse(url=f"/#case-{quote(case_id, safe='')}", status_code=307)
 
 
-@app.post("/cases/{case_id}/replay", response_class=HTMLResponse, dependencies=_CONSOLE)
-async def replay_case_html(request: Request, case_id: str) -> HTMLResponse:
-    vault = get_vault()
-    entries = vault.get_by_case(case_id)
-    if not entries:
-        raise HTTPException(status_code=404, detail="Case not found")
-
-    replay_result = _replay(case_id)
-
-    timeline = [
-        {
-            "event_type": e.event_type.value,
-            "timestamp": e.timestamp.isoformat(),
-            "entry_hash": e.entry_hash,
-            "payload": e.payload,
-        }
-        for e in entries
-    ]
-
-    return templates.TemplateResponse(
-        request, "case_detail.html",
-        {"case_id": case_id, "timeline": timeline, "replay_result": replay_result},
-    )
-
-
-@app.get("/cases/{case_id}/export", dependencies=_CONSOLE)
-async def export_case_html(case_id: str) -> JSONResponse:
-    return _export(case_id)
+# Scripts, styles and the logo only: no data, so no login.
+app.mount("/console", StaticFiles(directory=_CONSOLE_DIR), name="console")
 
 
 # --- Internal helpers ---
