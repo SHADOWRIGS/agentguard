@@ -500,6 +500,124 @@ async def verify_case_signature_api(case_id: str, tenant: str | None = Depends(c
             "valid": bool(results) and all(r["valid"] for r in results)}
 
 
+# --- Agent activity, behaviour drift and policies (used by the console) ---
+
+_DRIFT_WINDOW = 20         # latest decisions per agent compared with everything before
+_DRIFT_STOP_RATE = 0.25    # rise in the share of stopped actions that counts as drift
+
+
+def _top(d: dict[str, int]) -> list[dict[str, Any]]:
+    return [{"name": k, "count": v} for k, v in sorted(d.items(), key=lambda kv: -kv[1])[:5]]
+
+
+def _outcome(verdict: str, human: str) -> str:
+    if human == "refused" or (verdict == Verdict.DENY.value and not human):
+        return "denied"
+    if human == "approved" or (verdict == Verdict.ALLOW.value and not human):
+        return "allowed"
+    return "waiting"
+
+
+def _cases_by_agent(tenant: str | None) -> dict[str, list[dict[str, Any]]]:
+    """Every case of every agent, oldest first, with what was decided on it."""
+    cases: dict[str, dict[str, Any]] = {}
+    for e in get_vault().all_entries():
+        if e.event_type == VaultEventType.CASE_OPENED:
+            if tenant is None or e.payload.get("tenant_id", "default") == tenant:
+                cases[e.case_id] = {"agent": e.payload.get("agent_id") or "", "intent": e.payload.get("intent", ""),
+                                    "at": e.timestamp.isoformat(), "verdict": "PENDING", "rule": "", "tools": [], "human": ""}
+        elif e.case_id not in cases:
+            continue
+        elif e.event_type == VaultEventType.DECISION and "first_rule" not in cases[e.case_id]:
+            c = cases[e.case_id]
+            c.update(verdict=e.payload.get("verdict", ""), rule=e.payload.get("matched_rule", ""), first_rule=True,
+                     tools=[s.get("tool", "") for s in (e.payload.get("action_plan") or {}).get("steps", [])])
+        elif e.event_type == VaultEventType.HUMAN_OVERRIDE:
+            stage = e.payload.get("stage")
+            cases[e.case_id]["human"] = stage or ("approved" if e.payload.get("approved") else "refused")
+    by_agent: dict[str, list[dict[str, Any]]] = {}
+    for c in cases.values():
+        by_agent.setdefault(c["agent"], []).append(c)
+    return by_agent
+
+
+def _drift(history: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deterministic, explainable drift signals: the agent's latest decisions against
+    its own earlier ones. Nothing here blocks anything; it tells a person where to look."""
+    if len(history) < 2 * _DRIFT_WINDOW:
+        return []
+    before, recent = history[:-_DRIFT_WINDOW], history[-_DRIFT_WINDOW:]
+    out: list[dict[str, Any]] = []
+    seen_intents = {c["intent"] for c in before}
+    new_intents = sorted({c["intent"] for c in recent} - seen_intents)
+    if new_intents:
+        out.append({"kind": "new_intent", "items": new_intents})
+    seen_tools = {t for c in before for t in c["tools"]}
+    new_tools = sorted({t for c in recent for t in c["tools"]} - seen_tools - {""})
+    if new_tools:
+        out.append({"kind": "new_tool", "items": new_tools})
+
+    def stopped(cs: list[dict[str, Any]]) -> float:
+        return sum(1 for c in cs if c["verdict"] != Verdict.ALLOW.value) / len(cs)
+
+    was, now = stopped(before), stopped(recent)
+    if now - was >= _DRIFT_STOP_RATE:
+        out.append({"kind": "stop_rate_up", "before": round(was, 2), "now": round(now, 2)})
+    return out
+
+
+@app.get("/api/activity", dependencies=_AUTH)
+async def activity_api(tenant: str | None = Depends(caller_tenant)) -> list[dict[str, Any]]:
+    """What each agent asked for and what happened, plus behaviour drift."""
+    out = []
+    for agent, history in _cases_by_agent(tenant).items():
+        counts = {"allowed": 0, "denied": 0, "waiting": 0}
+        intents: dict[str, int] = {}
+        rules: dict[str, int] = {}
+        for c in history:
+            counts[_outcome(c["verdict"], c["human"])] += 1
+            intents[c["intent"]] = intents.get(c["intent"], 0) + 1
+            if c["verdict"] != Verdict.ALLOW.value and c["rule"]:
+                rules[c["rule"]] = rules.get(c["rule"], 0) + 1
+        out.append({
+            "agent_id": agent, "cases": len(history), **counts,
+            "first_seen": history[0]["at"], "last_seen": history[-1]["at"],
+            "intents": _top(intents), "stopped_by": _top(rules),
+            "tools": sorted({t for c in history for t in c["tools"] if t}),
+            "drift": _drift(history),
+        })
+    return sorted(out, key=lambda a: (not a["drift"], -a["cases"]))
+
+
+@app.get("/api/policies", dependencies=_AUTH)
+async def policies_api(tenant: str | None = Depends(caller_tenant)) -> list[dict[str, Any]]:
+    """Loaded policies, their mode and rules, and how often each rule decided a case."""
+    counts: dict[tuple[str, str], int] = {}
+    own = None if tenant is None else {
+        e.case_id for e in get_vault().all_entries()
+        if e.event_type == VaultEventType.CASE_OPENED and e.payload.get("tenant_id", "default") == tenant
+    }
+    for e in get_vault().all_entries():
+        if e.event_type == VaultEventType.DECISION and (own is None or e.case_id in own):
+            key = (e.payload.get("policy_id", ""), str(e.payload.get("matched_rule", "")).removeprefix("mode_confirm:"))
+            counts[key] = counts.get(key, 0) + 1
+    def rules(pid: str, kind: str, items: list) -> list[dict[str, Any]]:
+        return [{"id": r.id, "kind": kind, "description": r.description, "when": r.when,
+                 "decided": counts.get((pid, r.id), 0)} for r in items]
+
+    out = []
+    for policy in get_governor().policies.values():
+        out.append({
+            "policy_id": policy.policy_id, "version": policy.version, "scope": policy.scope,
+            "mode": policy.mode, "guide_to": policy.guide_to,
+            "default": policy.default, "escalate_to": policy.escalate_to,
+            "required_evidence": policy.required_evidence,
+            "rules": rules(policy.policy_id, "deny", policy.deny_if) + rules(policy.policy_id, "allow", policy.allow_if),
+            "fallthrough": counts.get((policy.policy_id, "no_rule_matched"), 0),
+        })
+    return out
+
+
 # --- Emergency stop and console ---
 
 class KillSwitchRequest(BaseModel):
