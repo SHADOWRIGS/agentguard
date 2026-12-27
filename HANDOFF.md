@@ -15,10 +15,11 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 
 ## Следующий шаг
 
-Внешний якорь журнала: в marshalix/vault/ ввести интерфейс AnchorProvider (метод publish(checkpoint) и verify(checkpoint)), перенести текущий sidecar-файл в FileAnchor, добавить WebhookAnchor (POST чекпойнта на URL из MARSHALIX_ANCHOR_URL) и заготовку S3ObjectLockAnchor; VaultStore берёт провайдер из конфига, по умолчанию FileAnchor. Плюс тесты в tests/test_anchor_provider.py.
+export-dora CLI: подписанный ZIP для аудитора (отчёт под EU AI Act ст. 12/14 и DORA одним пакетом), либо Splunk-коннектор / PostgreSQL-бэкенд журнала (см. «Ещё открыто» ниже).
 
 ## Сделано
 
+- 2026-12-27 [gemini] Внешний якорь журнала (ветка `gemini/anchor-provider`): `AnchorProvider`, `FileAnchor`, `WebhookAnchor` (`MARSHALIX_ANCHOR_URL`), `S3ObjectLockAnchor`, выбор провайдера через `config.py` в `VaultStore`, тесты в `tests/test_anchor_provider.py`.
 - 2026-12-26 [claude] В main: Ed25519-подпись вердиктов (PR #28), двойное одобрение, agent identity, PolicyAnalyzer, circuit breaker, canary-guard, chunk-ACL, shadow-replay.
 - 2026-12-26 [claude] Аудит № 2: скрипт отправки кода во внешние модели — PR #33 (черновик, ждёт ключей у пользователя).
 - 2026-12-26 [claude] Эстафета моделей: HANDOFF.md, AGENTS.md, tools/relay (пороги 90/95%, сверка передачи) — PR #34, слит в main по слову пользователя.
@@ -26,7 +27,6 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 
 ## Ещё открыто
 
-- Внешний WORM-якорь журнала (AnchorProvider) — следующий шаг.
 - Splunk-коннектор (сейчас мок).
 - PostgreSQL-бэкенд журнала.
 - export-dora CLI: подписанный ZIP для аудитора.
@@ -76,3 +76,4 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 - 2026-12-26 20:05 UTC claude: список PR обновлён перед слиянием #34
 - 2026-12-26 20:15 UTC claude: вехи модулей №9, решение по п. 29
 - 2026-12-26 20:35 UTC claude: PR 38, 39, 40, 44, 45 слиты в main по слову пользователя
+- 2026-12-27 04:41 UTC gemini: реализован AnchorProvider (FileAnchor, WebhookAnchor, S3ObjectLockAnchor) в ветке gemini/anchor-provider
