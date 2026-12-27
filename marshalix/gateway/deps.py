@@ -18,6 +18,7 @@ _evidence: EvidenceCollector | None = None
 _debate: DebateOrchestrator | None = None
 _governor: GovernorEngine | None = None
 _executor: ExecutionEngine | None = None
+_velocity = None
 
 
 def _policies_dir() -> str:
@@ -84,5 +85,21 @@ def get_executor() -> ExecutionEngine:
 
 
 def reset_all() -> None:
-    global _vault, _evidence, _debate, _governor, _executor
-    _vault = _evidence = _debate = _governor = _executor = None
+    global _vault, _evidence, _debate, _governor, _executor, _velocity
+    _vault = _evidence = _debate = _governor = _executor = _velocity = None
+    from marshalix.gateway import app as _app  # replay cache lives with the route
+
+    _app._REPLAY = None
+
+
+def get_velocity():
+    """Velocity guard singleton, or None when no rules are configured."""
+    global _velocity
+    rules = get_settings().velocity_rules
+    if not rules:
+        return None
+    if _velocity is None:
+        from marshalix.guards import VelocityGuard, parse_velocity_rules
+
+        _velocity = VelocityGuard(parse_velocity_rules(rules))
+    return _velocity

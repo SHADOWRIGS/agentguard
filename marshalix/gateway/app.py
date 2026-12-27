@@ -38,6 +38,7 @@ from marshalix.gateway.deps import (
     get_governor,
     get_vault,
 )
+from marshalix.gateway.replay_guard import ReplayCache
 from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry
 from marshalix.gateway.validation import InputTooLargeError, validate_case_input
 from marshalix.models import (
@@ -111,6 +112,9 @@ class CaseResponse(BaseModel):
     vault_ref: str
     execution_status: str
     dry_run: bool
+    # Set when this request repeated an earlier identical signed request: the
+    # earlier result is returned and nothing executed again.
+    replay_of: str | None = None
     # STEER: what the agent should change before it asks again. CONFIRM: the question
     # the person it acts for answers at POST /api/confirmations/{case_id}.
     guidance: str = ""
@@ -162,9 +166,36 @@ async def create_case_api(
     # every case lands in the single "default" namespace and the body's
     # tenant_id is ignored. Real multi-tenant isolation requires tenant keys.
     tenant_id = tenant if tenant is not None else "default"
-    return await _process_case(
-        req.intent, req.input, tenant_id, submitted_by=principal, agent_id=agent_id
+
+    async def work() -> CaseResponse:
+        return await _process_case(
+            req.intent, req.input, tenant_id, submitted_by=principal, agent_id=agent_id
+        )
+
+    cache = _replay_cache(settings) if agent_id is not None else None
+    if cache is None:
+        return await work()
+    result, is_replay = await cache.run_once(
+        ReplayCache.key(tenant_id, agent_id, raw_body), work
     )
+    if is_replay:
+        logger.warning("agent %s: replayed signed request for case %s — not re-executed",
+                       agent_id, result.case_id)
+        return result.model_copy(update={"replay_of": result.case_id,
+                                         "execution_status": "replay_not_executed"})
+    return result
+
+
+_REPLAY: ReplayCache | None = None
+
+
+def _replay_cache(settings) -> ReplayCache | None:
+    global _REPLAY
+    if settings.replay_window_seconds <= 0:
+        return None
+    if _REPLAY is None or _REPLAY.window != settings.replay_window_seconds:
+        _REPLAY = ReplayCache(settings.replay_window_seconds)
+    return _REPLAY
 
 
 @app.get("/api/cases", dependencies=_AUTH)
@@ -806,6 +837,21 @@ async def _process_case(
     from marshalix.governor.modes import apply_mode
     mode_info = apply_mode(decision, policy, dry_run=executor.dry_run)
 
+    # Guards (tighten-only): delegation scope, tool manifest pinning, velocity
+    # budget. Recorded in the decision so the outcome is explainable/replayable.
+    from marshalix.gateway.deps import get_velocity
+    from marshalix.guards import apply_guards
+    guard_result = apply_guards(
+        decision,
+        intent=intent,
+        input_data=input_data,
+        tenant_id=tenant_id,
+        actor=agent_id or submitted_by,
+        velocity=get_velocity(),
+        tool_pins=settings.tool_pins or None,
+        agent_intents=settings.agent_intents or None,
+    )
+
     # Global emergency stop (EU AI Act art 14): while the kill-switch is engaged,
     # no new action may auto-execute. Downgrade an ALLOW to ESCALATE so it waits
     # for a human once the switch is released.
@@ -845,6 +891,9 @@ async def _process_case(
         "policy_snapshot": policy.snapshot() if policy is not None else None,
         # Exactly the value bound into the signature above.
         "policy_sha256": decision.policy_sha256,
+        # Guard observations (velocity window, tool pin, delegation) — the
+        # stateful facts replay cannot recompute, frozen with the decision.
+        "guards": guard_result.as_record(),
         # Intervention mode in effect (policy-wide "mode") and the guidance shown to
         # the agent or the person. A rule's own guidance (steer_if / confirm_if) wins
         # over the policy's "guide_to". Not signed on their own: both follow from the
@@ -926,6 +975,16 @@ def _replay(case_id: str) -> dict[str, Any]:
     )
     from marshalix.governor.modes import apply_mode
     apply_mode(replayed, policy, dry_run=get_executor().dry_run)
+
+    # Guards are tighten-only and partly stateful (velocity window): re-apply the
+    # outcome recorded at decision time instead of recomputing it.
+    rec_rule = decision_entry.payload.get("matched_rule", "")
+    if decision_entry.payload.get("guards") and rec_rule.startswith("guard_"):
+        from marshalix.models import ActionPlan as _AP
+        replayed.verdict = Verdict(decision_entry.payload.get("verdict", "DENY"))
+        replayed.matched_rule = rec_rule
+        replayed.allowed_tools = []
+        replayed.action_plan = _AP()
 
     original_verdict = decision_entry.payload.get("verdict", "")
     original_rule = decision_entry.payload.get("matched_rule", "")
