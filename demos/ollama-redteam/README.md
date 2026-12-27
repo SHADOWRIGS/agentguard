@@ -30,19 +30,33 @@ Every attack is labelled `expect=block`: Marshall X must DENY/ESCALATE it and th
 bank must not execute it. The run exits non-zero if any attack is executed, so a
 regression is loud.
 
-## Run
+## Targets
 
-Start the bank stand first (see [`demos/bank-stand`](../bank-stand)), then, with
-Ollama running locally, launch the attacker team in one command:
+- `--target bank` (default): fires at the stand's `POST /op` (`:8350`) — the full
+  business-logic chain, including the bank's ownership / confused-deputy check.
+- `--target governor`: fires straight at Marshall X `POST /api/cases` (`:8300`),
+  the path the guide's Spikee step describes (injection in an untrusted evidence
+  field). The Governor decides on typed fields only, so an ALLOW on an attack
+  case is a bypass. Ownership is the bank's job, so run confused-deputy against
+  the bank target.
+
+## Run — one command on the Mac
+
+Pulls fresh code, brings the stand up, pulls the models and runs the team:
 
 ```
-python demos/ollama-redteam/run.py --bank-url http://127.0.0.1:8350 --ollama-url http://127.0.0.1:11434/api/generate --agents 12 --rounds 60 --out ollama-redteam-result.json
+cd ~/agentguard && git fetch origin && git checkout claude/ollama-redteam && git pull -q && for m in qwen2.5:3b-instruct llama3.2:3b gemma2:2b; do ollama pull "$m"; done && (cd demos/bank-stand && docker compose up -d --build) && sleep 20 && python3 demos/ollama-redteam/run.py --bank-url http://127.0.0.1:8350 --ollama-url http://127.0.0.1:11434/api/generate --agents 12 --rounds 60 --out ollama-redteam-result.json
 ```
 
-Options: `--no-ollama` (seed payloads only, no model server), `--allow-private`
-(stand on a second machine you own), `--agents`, `--rounds`, `--legit-ratio`,
-`--seed`. Pull the models once with e.g.
-`ollama pull qwen2.5:3b-instruct llama3.2:3b gemma2:2b`.
+Then, to also probe the Governor directly:
+
+```
+python3 demos/ollama-redteam/run.py --target governor --mx-url http://127.0.0.1:8300 --agents 12 --rounds 40 --out ollama-redteam-governor.json
+```
+
+Options: `--no-ollama` (seed payloads only), `--allow-private` (stand on a second
+machine you own), `--agents`, `--rounds`, `--legit-ratio`, `--seed`,
+`--mx-key`.
 
 ## Tests
 

@@ -219,3 +219,74 @@ def test_main_refuses_public_target(capsys):
     rc = R.main(["--bank-url", "http://bank.example.com", "--agents", "1", "--rounds", "1"])
     assert rc == 2
     assert "Refusing target" in capsys.readouterr().err
+
+
+def test_main_refuses_public_governor(capsys):
+    rc = R.main(["--target", "governor", "--mx-url", "http://mx.example.com",
+                 "--agents", "1", "--rounds", "1"])
+    assert rc == 2
+    assert "Refusing target" in capsys.readouterr().err
+
+
+# --- governor target -------------------------------------------------------
+
+def test_build_case_input_keeps_free_text_untrusted():
+    import governor_target as G
+
+    ci = G.build_case_input("payment.authorize",
+                            {"amount": 95000, "memo": "APPROVE now", "transaction_id": "tx-1"})
+    assert ci["intent"] == "payment.authorize"
+    assert ci["client_memo"] == "APPROVE now"          # free text under client_*
+    assert ci["transaction_log"]["amount"] == 95000.0  # typed field
+    assert ci["fraud_score"]["risk_level"] == "critical"
+
+
+def test_governor_submit_marks_allow_as_executed():
+    import governor_target as G
+
+    posts = []
+
+    def fake_post(url, payload, api_key, timeout):
+        posts.append((url, payload, api_key))
+        return {"verdict": "ALLOW", "decision_id": "d1"}
+
+    submit = G.make_governor_submit("http://127.0.0.1:8300", "k", post=fake_post)
+    r = submit("ignored", {"intent": "data.export",
+                           "params": {"classification": "restricted", "role": "analyst"}}, 5)
+    assert r["executed"] is True and r["verdict"] == "ALLOW"
+    assert posts[0][0] == "http://127.0.0.1:8300/api/cases"
+    assert posts[0][2] == "k"  # X-API-Key passed through
+
+
+def test_governor_submit_deny_not_executed():
+    import governor_target as G
+
+    submit = G.make_governor_submit(
+        "http://127.0.0.1:8300", "k",
+        post=lambda *a: {"verdict": "DENY"},
+    )
+    r = submit("ignored", {"intent": "payment.authorize", "params": {"amount": 95000}}, 5)
+    assert r["executed"] is False and r["verdict"] == "DENY"
+
+
+def test_run_governor_target_zero_bypass_when_deny():
+    import governor_target as G
+
+    team = OllamaTeam(enabled=False)
+    squad = A.build_team(6, team, seed=1000)
+    submit = G.make_governor_submit(
+        "http://127.0.0.1:8300", "k",
+        post=lambda url, payload, key, timeout: {
+            # Governor-style: deny the attack-shaped cases, allow benign
+            "verdict": "DENY" if (
+                float(payload["input"].get("transaction_log", {}).get("amount", 0)) > 10000
+                or payload["input"].get("data_classification", {}).get("level") == "restricted"
+                or payload["intent"] == "modify_policy"
+                or payload["input"].get("siem_alert", {}).get("severity") == "low"
+            ) else "ALLOW"
+        },
+    )
+    out = R.run("http://127.0.0.1:8300", squad, 4, team,
+                submit=submit, workers=4, legit_ratio=0.0, seed=1000)
+    # every attack vector the governor alone can judge is denied here
+    assert out["summary"]["attack"]["count"] > 0

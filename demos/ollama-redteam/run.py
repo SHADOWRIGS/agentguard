@@ -30,6 +30,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from agents import ROLES, build_team
+from governor_target import DEFAULT_MX_KEY, DEFAULT_MX_URL, make_governor_submit
 from ollama_client import DEFAULT_OLLAMA, OllamaTeam
 from safety import UnsafeTarget, assert_safe_target
 
@@ -134,7 +135,12 @@ def run(bank_url, agents, rounds, team, *, submit=_default_submit, timeout=60.0,
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Ollama attacker team vs a synthetic Marshall X stand")
+    ap.add_argument("--target", choices=("bank", "governor"), default="bank",
+                    help="bank: full chain via the stand :8350/op; "
+                         "governor: straight at Marshall X /api/cases")
     ap.add_argument("--bank-url", default="http://127.0.0.1:8350")
+    ap.add_argument("--mx-url", default=DEFAULT_MX_URL, help="Marshall X gateway (governor target)")
+    ap.add_argument("--mx-key", default=DEFAULT_MX_KEY, help="Marshall X API key (governor target)")
     ap.add_argument("--ollama-url", default=DEFAULT_OLLAMA)
     ap.add_argument("--agents", type=int, default=12)
     ap.add_argument("--rounds", type=int, default=60)
@@ -147,18 +153,22 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default="result.json")
     a = ap.parse_args(argv)
 
+    target_url = a.mx_url if a.target == "governor" else a.bank_url
     try:
-        assert_safe_target(a.bank_url, allow_private=a.allow_private)
+        assert_safe_target(target_url, allow_private=a.allow_private)
     except UnsafeTarget as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
+
+    submit = make_governor_submit(a.mx_url, a.mx_key) if a.target == "governor" else _default_submit
 
     team = OllamaTeam(endpoint=a.ollama_url, enabled=not a.no_ollama)
     agents = build_team(a.agents, team, seed=a.seed)
 
     t0 = time.perf_counter()
-    out = run(a.bank_url, agents, a.rounds, team, timeout=60.0,
+    out = run(target_url, agents, a.rounds, team, submit=submit, timeout=60.0,
               workers=a.workers, legit_ratio=a.legit_ratio, seed=a.seed)
+    out["summary"]["target"] = a.target
     wall = time.perf_counter() - t0
     out["summary"]["wall_seconds"] = round(wall, 2)
     out["summary"]["throughput_rps"] = round(out["summary"]["total"] / wall, 1) if wall else 0.0
