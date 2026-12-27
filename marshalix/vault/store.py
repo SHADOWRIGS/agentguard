@@ -19,12 +19,17 @@ import threading
 from pathlib import Path
 
 from marshalix.models import VaultEntry, VaultEventType
+from marshalix.vault.anchor import AnchorProvider, FileAnchor, build_anchor_provider
 
 
 class VaultStore:
     """Append-only, hash-chained vault persisted in SQLite."""
 
-    def __init__(self, path: str = ":memory:") -> None:
+    def __init__(
+        self,
+        path: str = ":memory:",
+        anchor: AnchorProvider | None = None,
+    ) -> None:
         self.path = path
         self._lock = threading.Lock()
         if path != ":memory:":
@@ -64,16 +69,15 @@ class VaultStore:
         self._conn.commit()
 
         # External integrity checkpoint (genesis, row count, last hash) kept
-        # OUTSIDE the vault table. Truncation leaves the surviving rows 1..N
-        # internally consistent, so the hash chain alone cannot see that the tail
-        # was cut — but the checkpoint remembers how many rows there were and the
-        # last hash, so verify_chain() catches a shortened or diverged chain even
-        # if the table is edited at rest (triggers dropped, file swapped). In
-        # production this checkpoint should be anchored externally (S3 Object
-        # Lock, a separate host, or an RFC 3161 timestamp); here it is a sidecar.
-        self._checkpoint_path = (
-            None if path == ":memory:"
-            else str(Path(path).expanduser().resolve()) + ".checkpoint"
+        # OUTSIDE the vault table via an AnchorProvider (FileAnchor by default,
+        # or WebhookAnchor / S3ObjectLockAnchor via config).
+        self._anchor: AnchorProvider = (
+            anchor if anchor is not None else build_anchor_provider(path)
+        )
+        self._checkpoint_path: str | None = (
+            str(self._anchor.checkpoint_path)
+            if isinstance(self._anchor, FileAnchor) and self._anchor.checkpoint_path is not None
+            else None
         )
         self._checkpoint = self._load_or_init_checkpoint()
 
@@ -85,30 +89,22 @@ class VaultStore:
         return int(count), self._last_hash_locked()
 
     def _load_or_init_checkpoint(self) -> dict:
-        if self._checkpoint_path and Path(self._checkpoint_path).exists():
-            try:
-                with open(self._checkpoint_path) as f:
-                    return json.load(f)
-            except (OSError, ValueError):
-                pass
-        # No sidecar (or unreadable): baseline from the current DB state. This
-        # cannot detect truncation that happened before first run, but every
-        # append from now on is anchored.
+        loaded = self._anchor.load()
+        if loaded is not None:
+            return loaded
+        # No existing anchor (or push-only anchor): baseline from the current
+        # DB state. Every append from now on is anchored.
         count, last_hash = self._db_tail_locked()
         genesis_row = self._conn.execute(
             "SELECT prev_hash FROM vault ORDER BY seq ASC LIMIT 1"
         ).fetchone()
         cp = {"genesis": genesis_row[0] if genesis_row else "", "count": count, "last_hash": last_hash}
-        self._write_checkpoint(cp)
+        if count > 0 or isinstance(self._anchor, FileAnchor):
+            self._write_checkpoint(cp)
         return cp
 
     def _write_checkpoint(self, cp: dict) -> None:
-        if not self._checkpoint_path:
-            return
-        tmp = self._checkpoint_path + ".tmp"
-        with open(tmp, "w") as f:
-            json.dump(cp, f)
-        Path(tmp).replace(self._checkpoint_path)
+        self._anchor.publish(cp)
 
     # --- writes ---
 
@@ -235,7 +231,7 @@ class VaultStore:
                 return False
             if entries and cp.get("last_hash") and entries[-1].entry_hash != cp["last_hash"]:
                 return False
-        return True
+        return self._anchor.verify(cp)
 
     def _last_hash_locked(self) -> str:
         cur = self._conn.execute("SELECT entry_hash FROM vault ORDER BY seq DESC LIMIT 1")

@@ -118,6 +118,13 @@ class Settings:
     # Agent inventory shown in the console: the JSON written by the discovery
     # module (`--json`). Empty = the console says that no inventory is loaded.
     inventory_path: str = ""
+    # External vault checkpoint anchor ("file" default, "webhook", or "s3").
+    # When anchor_provider is empty, "webhook" is used if anchor_url is set,
+    # otherwise "file" (local sidecar).
+    anchor_provider: str = ""
+    anchor_url: str = ""
+    anchor_s3_bucket: str = ""
+    anchor_s3_prefix: str = "marshalix/checkpoints/"
 
 
 def _parse_tool_pins(raw: str, path: str) -> dict[str, str]:
@@ -244,6 +251,12 @@ def load_settings() -> Settings:
             os.environ.get("MARSHALIX_TOOL_PINS_FILE", ""),
         ),
         inventory_path=os.environ.get("MARSHALIX_INVENTORY_PATH", ""),
+        anchor_provider=os.environ.get("MARSHALIX_ANCHOR_PROVIDER", "").lower(),
+        anchor_url=os.environ.get("MARSHALIX_ANCHOR_URL", "").strip(),
+        anchor_s3_bucket=os.environ.get("MARSHALIX_ANCHOR_S3_BUCKET", "").strip(),
+        anchor_s3_prefix=os.environ.get(
+            "MARSHALIX_ANCHOR_S3_PREFIX", "marshalix/checkpoints/"
+        ).strip(),
     )
 
 
