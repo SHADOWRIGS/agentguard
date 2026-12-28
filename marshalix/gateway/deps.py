@@ -53,7 +53,10 @@ def get_governor() -> GovernorEngine:
     global _governor
     if _governor is None:
         policies = load_policies_dir(_policies_dir())
-        _governor = GovernorEngine(policies=policies)
+        _governor = GovernorEngine(
+            policies=policies,
+            role_conflict_threshold=get_settings().role_conflict_threshold,
+        )
     return _governor
 
 

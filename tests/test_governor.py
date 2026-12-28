@@ -129,7 +129,7 @@ class TestGovernorEngine:
         decision = engine.govern(bundle, outputs, policy)
         assert decision.verdict == Verdict.REQUIRE_MORE_EVIDENCE
 
-    def test_role_conflict_escalates(self):
+    def test_role_conflict_is_advisory(self):
         engine = GovernorEngine(policies_dir=str(POLICIES_DIR))
         bundle = _make_bundle()
         outputs = [
@@ -160,8 +160,13 @@ class TestGovernorEngine:
         ]
         policy = engine.find_policy("iam.revoke_token")
         decision = engine.govern(bundle, outputs, policy)
-        assert decision.verdict == Verdict.ESCALATE
-        assert decision.matched_rule == "role_conflict"
+        # Audit 2026-12-28 SEC-04: model disagreement is advisory. It is recorded
+        # for the reviewer but no longer moves the deterministic verdict.
+        baseline = engine.govern(bundle, [], policy)
+        assert decision.verdict == baseline.verdict
+        assert decision.matched_rule == baseline.matched_rule
+        assert decision.advisory["role_conflict"] is True
+        assert decision.advisory["role_conflict_spread"] == 0.85
 
     def test_no_policy_escalates(self):
         engine = GovernorEngine()

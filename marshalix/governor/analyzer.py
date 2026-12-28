@@ -47,6 +47,25 @@ def _parses(expr: str) -> bool:
         return False
 
 
+_ADVISORY_ROLE_PREFIXES = ("analyst_", "adversary_", "compliance_")
+_ADVISORY_ROLE_SUFFIXES = ("_risk_score", "_confidence", "_proposed_action")
+
+
+def is_advisory_name(name: str) -> bool:
+    """True for context names produced by the debate models, never by evidence."""
+    if name.startswith("claim_") or "_risk_flag_" in name:
+        return True
+    return name.startswith(_ADVISORY_ROLE_PREFIXES) and name.endswith(_ADVISORY_ROLE_SUFFIXES)
+
+
+def _names(expr: str) -> set[str]:
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError:
+        return set()
+    return {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+
+
 def _norm(expr: str) -> str:
     """Normalize a rule expression for shadow comparison (whitespace only — we
     deliberately do NOT reorder operands, to avoid false positives)."""
@@ -98,6 +117,19 @@ def analyze_policy(policy: Policy, *, require_default_deny: bool = False) -> lis
             "warning", "unreachable_confirm",
             "confirm_if rules are checked only after an allow rule matched, and this policy has none",
         ))
+
+    # 3c. rules may read evidence only (audit 2026-12-28 SEC-04). Names that
+    #     come from the debate models (risk scores, flags, claims, proposed
+    #     actions) are advisory: a rule built on them would let a manipulated or
+    #     prompt-injected model change a security verdict.
+    for list_name, rule in all_rules:
+        for name in sorted(_names(rule.when)):
+            if is_advisory_name(name):
+                issues.append(PolicyIssue(
+                    "error", "advisory_signal_in_rule",
+                    f"{list_name} rule {rule.id!r} reads {name!r}, a model-produced "
+                    "advisory signal; rules may only read evidence",
+                ))
 
     # 4. shadowing / unreachability.
     #    - deny is evaluated before allow, so an allow rule whose expression is

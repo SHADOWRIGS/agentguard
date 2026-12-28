@@ -908,6 +908,9 @@ async def _process_case(
         # Guard observations (velocity window, tool pin, delegation) — the
         # stateful facts replay cannot recompute, frozen with the decision.
         "guards": guard_result.as_record(),
+        # What the debate models said (incl. role_conflict). Advisory only: shown
+        # to reviewers, never used by a rule (SEC-04).
+        "advisory": decision.advisory,
         # Intervention mode in effect (policy-wide "mode") and the guidance shown to
         # the agent or the person. A rule's own guidance (steer_if / confirm_if) wins
         # over the policy's "guide_to". Not signed on their own: both follow from the
