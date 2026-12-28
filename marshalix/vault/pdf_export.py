@@ -49,9 +49,15 @@ def case_pdf(vault: VaultStore, case_id: str) -> bytes:
         if k == "sig_algo" and v in ("-", ""):
             v = "hmac (legacy)"
         pdf.cell(0, 6, f"{label}: {v}", new_x="LMARGIN", new_y="NEXT")
-    if ovr:
-        pdf.cell(0, 6, f"Human override: {ovr.get('reviewer','-')} "
-                       f"approved={ovr.get('approved','-')}", new_x="LMARGIN", new_y="NEXT")
+    del ovr
+    for i, d in enumerate(pkg.get("decisions") or [], 1):
+        if d is not dec:
+            pdf.cell(0, 6, f"Earlier decision {i}: {d.get('verdict', '-')} "
+                           f"({d.get('matched_rule', '-')})", new_x="LMARGIN", new_y="NEXT")
+    for o in pkg.get("human_overrides") or []:
+        stage = o.get("stage") or ("final" if o.get("approved") else "refusal")
+        pdf.cell(0, 6, f"Human answer ({stage}): {o.get('reviewer', '-')} "
+                       f"approved={o.get('approved', '-')}", new_x="LMARGIN", new_y="NEXT")
 
     pdf.ln(2)
     pdf.set_font("Helvetica", "B", 12)
