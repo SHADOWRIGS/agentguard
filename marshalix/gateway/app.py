@@ -304,6 +304,10 @@ class ApprovalRequest(BaseModel):
     # `reviewer` is ignored if sent: the reviewer identity comes from the
     # authenticated principal, never from the request body (C3 / audit F-03).
     reviewer: str = ""
+    # Reviewer's own Ed25519 signature over approvals.approval_statement(...),
+    # made on their device (SEC-05). Required for approvals when
+    # MARSHALIX_REVIEWER_PUBLIC_KEYS is configured.
+    client_signature: str = ""
 
 
 @app.get("/api/approvals", dependencies=_AUTH)
@@ -344,6 +348,8 @@ async def resolve_approval_api(
         sla_seconds=get_settings().approval_sla_seconds,
         dual_approval_intents=get_settings().dual_approval_intents,
         reviewer_registry=_reviewer_registry(),
+        client_signature=req.client_signature,
+        reviewer_public_keys=get_settings().reviewer_public_keys,
         confirm_ttl_seconds=get_settings().confirm_ttl_seconds,
     )
     if "error" in result:
@@ -378,6 +384,8 @@ async def confirm_case_api(
         sla_seconds=settings.approval_sla_seconds,
         dual_approval_intents=settings.dual_approval_intents,
         reviewer_registry=_reviewer_registry(),
+        client_signature=req.client_signature,
+        reviewer_public_keys=get_settings().reviewer_public_keys,
         confirm_only=True,
         confirm_ttl_seconds=settings.confirm_ttl_seconds,
     )
