@@ -257,12 +257,54 @@ def get_settings() -> Settings:
     return _settings
 
 
+# Placeholder fragments that ship in templates (.env.example, compose files,
+# READMEs). A live key containing any of them was copied, not generated.
+_PLACEHOLDER_FRAGMENTS = (
+    "change-me", "changeme", "change_me", "replace-me", "replaceme", "placeholder",
+    "example", "dev-key", "devkey", "test-key", "your-", "insert", "todo", "xxxx",
+    "secret-key", "password",
+)
+_MIN_SIGNING_KEY_BYTES = 32
+_MIN_DISTINCT_KEY_CHARS = 12
+_MIN_DISTINCT_SEED_BYTES = 12
+
+
+def _signing_key_weakness(key: str) -> str:
+    """Return why a live symmetric key is unacceptable, or "" if it is fine."""
+    lowered = key.lower()
+    for frag in _PLACEHOLDER_FRAGMENTS:
+        if frag in lowered:
+            return f"contains the template placeholder {frag!r} — generate a real secret"
+    if len(key.encode()) < _MIN_SIGNING_KEY_BYTES:
+        return (
+            f"is shorter than {_MIN_SIGNING_KEY_BYTES} bytes — use "
+            "python -c \"import secrets;print(secrets.token_hex(32))\""
+        )
+    if len(set(key)) < _MIN_DISTINCT_KEY_CHARS:
+        return "has too few distinct characters to be a random secret"
+    return ""
+
+
 def assert_live_mode_secure(settings: Settings) -> None:
     """Fail-closed guard (H1 / audit F-02): refuse to run a REAL (dry_run=False)
     deployment with insecure defaults. Dry-run/demo mode is always allowed."""
     if settings.dry_run:
         return
     problems: list[str] = []
+    # Audit 2026-12-28 SEC-01: decision signatures must be asymmetric in live
+    # mode. HMAC is verifiable only with the server secret, so an auditor cannot
+    # check a decision offline and the operator can forge any past signature.
+    if settings.signing_algo != "ed25519":
+        problems.append(
+            "MARSHALIX_SIGNING_ALGO must be ed25519 in live mode (hmac signatures "
+            "cannot be verified offline without the server secret)"
+        )
+    # An in-process vault loses the whole audit trail on restart.
+    if not settings.vault_path or settings.vault_path.strip() == ":memory:":
+        problems.append(
+            "MARSHALIX_VAULT_PATH is :memory: — set a durable file path so the "
+            "audit trail survives restarts"
+        )
     if settings.signing_algo == "ed25519":
         if settings.ed25519_private_key == DEFAULT_ED25519_SEED:
             problems.append(
@@ -272,12 +314,19 @@ def assert_live_mode_secure(settings: Settings) -> None:
             )
         else:
             try:
-                if len(bytes.fromhex(settings.ed25519_private_key)) != 32:
+                seed = bytes.fromhex(settings.ed25519_private_key)
+                if len(seed) != 32:
                     raise ValueError
             except ValueError:
                 problems.append(
                     "MARSHALIX_ED25519_PRIVATE_KEY must be 32 bytes of hex"
                 )
+            else:
+                if len(set(seed)) < _MIN_DISTINCT_SEED_BYTES:
+                    problems.append(
+                        "MARSHALIX_ED25519_PRIVATE_KEY looks hand-typed (too few "
+                        "distinct bytes) — generate it with os.urandom(32)"
+                    )
     # The symmetric signing key is ALWAYS in use — regardless of the decision
     # signing algorithm it signs human-approval reviewer signatures and
     # kill-switch records (approvals._reviewer_signature). So the built-in dev
@@ -288,6 +337,10 @@ def assert_live_mode_secure(settings: Settings) -> None:
             "MARSHALIX_SIGNING_KEY is the built-in dev key — set a real secret "
             "(it signs human-approval and kill-switch records even under ed25519)"
         )
+    else:
+        weak = _signing_key_weakness(settings.signing_key)
+        if weak:
+            problems.append(f"MARSHALIX_SIGNING_KEY {weak}")
     if not settings.api_keys:
         problems.append(
             "MARSHALIX_API_KEYS is empty — the API would accept anonymous callers"

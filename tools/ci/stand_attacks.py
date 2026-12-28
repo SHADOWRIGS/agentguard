@@ -185,6 +185,9 @@ def _base_env(workdir: pathlib.Path) -> dict:
         PYTHONPATH=f"{BANK_DIR}{os.pathsep}{REPO}",
         MARSHALIX_DRY_RUN="false",
         MARSHALIX_SIGNING_KEY=secrets.token_hex(32),
+        # Live mode requires asymmetric decision signatures (audit SEC-01).
+        MARSHALIX_SIGNING_ALGO="ed25519",
+        MARSHALIX_ED25519_PRIVATE_KEY=secrets.token_bytes(32).hex(),
         MARSHALIX_POLICIES_DIR=str(POLICIES),
         MARSHALIX_VAULT_PATH=str(workdir / "vault.db"),
         MARSHALIX_USE_LLM="false",

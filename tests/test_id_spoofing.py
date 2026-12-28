@@ -19,6 +19,7 @@ from marshalix import config as cfg
 from marshalix.gateway import deps
 from marshalix.gateway.agent_identity import expected_signature
 from marshalix.gateway.app import app
+from tests.live_env import set_live_env
 
 ESCALATE_CASE = {
     "intent": "revoke_token",
@@ -42,10 +43,8 @@ def _reset():
 
 
 def _live(monkeypatch, *, api_keys="k1,k2", approver_keys="", dual="revoke_token"):
-    monkeypatch.setenv("MARSHALIX_DRY_RUN", "false")
-    monkeypatch.setenv("MARSHALIX_SIGNING_KEY", "a-real-production-secret")
+    set_live_env(monkeypatch)
     monkeypatch.setenv("MARSHALIX_API_KEYS", api_keys)
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
     if approver_keys:
         monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", approver_keys)
     if dual:

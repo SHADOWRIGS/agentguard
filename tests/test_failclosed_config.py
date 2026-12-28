@@ -8,6 +8,7 @@ import pytest
 from marshalix import config as cfg
 from marshalix.config import DEFAULT_SIGNING_KEY, Settings, assert_live_mode_secure
 from marshalix.gateway import deps
+from tests.live_env import live_settings
 
 # --- the fail-closed guard ---
 
@@ -30,9 +31,45 @@ def test_live_empty_api_keys_refused():
 
 
 def test_live_secure_config_ok():
-    assert_live_mode_secure(
-        Settings(dry_run=False, signing_key="real-secret", api_keys=("k",))
-    )
+    assert_live_mode_secure(live_settings())  # no raise
+
+
+# --- audit 2026-12-28 SEC-01: template keys, hmac and :memory: in live mode ---
+
+@pytest.mark.parametrize("key", [
+    "change-me-in-production",                              # .env.example / compose
+    "CHANGE-ME-strong-prod-signing-key-0123456789abcdef",   # bank-stand compose
+    "replace-me-with-a-long-random-value-0123456789",
+    "a-real-production-secret",                             # < 32 bytes
+    "a" * 64,                                               # not random
+])
+def test_live_weak_or_template_signing_key_refused(key):
+    with pytest.raises(RuntimeError, match="MARSHALIX_SIGNING_KEY"):
+        assert_live_mode_secure(live_settings(signing_key=key))
+
+
+def test_live_hmac_decision_signing_refused():
+    with pytest.raises(RuntimeError, match="ed25519"):
+        assert_live_mode_secure(live_settings(signing_algo="hmac"))
+
+
+@pytest.mark.parametrize("path", [":memory:", "", "  :memory:  "])
+def test_live_memory_vault_refused(path):
+    with pytest.raises(RuntimeError, match="VAULT_PATH"):
+        assert_live_mode_secure(live_settings(vault_path=path))
+
+
+def test_live_low_entropy_ed25519_seed_refused():
+    with pytest.raises(RuntimeError, match="hand-typed"):
+        assert_live_mode_secure(live_settings(ed25519_private_key="11" * 32))
+
+
+def test_live_each_problem_is_reported():
+    with pytest.raises(RuntimeError) as exc:
+        assert_live_mode_secure(Settings(dry_run=False, api_keys=("k",)))
+    msg = str(exc.value)
+    for needle in ("ed25519", "VAULT_PATH", "dev key"):
+        assert needle in msg
 
 
 # --- executor wiring ---

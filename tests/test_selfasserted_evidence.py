@@ -18,6 +18,7 @@ from marshalix.evidence.collector import EvidenceCollector
 from marshalix.gateway import deps
 from marshalix.gateway.app import app
 from marshalix.models import Case, Verdict
+from tests.live_env import set_live_env
 
 # --- 1. Approval fields are dropped from untrusted case input ---
 
@@ -84,10 +85,8 @@ _LIVE_HDR = {"X-API-Key": "live-key"}
 
 
 def _set_live(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_DRY_RUN", "false")
-    monkeypatch.setenv("MARSHALIX_SIGNING_KEY", "a-real-production-secret")
+    set_live_env(monkeypatch)
     monkeypatch.setenv("MARSHALIX_API_KEYS", "live-key")
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
 
