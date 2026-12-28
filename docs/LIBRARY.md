@@ -8,11 +8,11 @@
 | Роль | Где | Для чего |
 |---|---|---|
 | Аналитик, противник, комплаенс | `marshalix/debate/roles/{analyst,adversary,compliance}.md` | совет моделей перед решением Governor; их мнение только советует |
-| Продуктовая команда: builder, docs, factory, ops, reviewer, sales, support, tester | `marshalix/agents/` | агенты разработки и сопровождения |
-| Go-to-market: scout, generator, content, monetizer, distributor, analyst, coordinator | `agent_factory/agents/` | разведка, тексты, распространение; держим lean (п. 9, 33 лога C) |
+| Продуктовая команда: builder, docs, factory, ops, reviewer, sales, support, tester | `business/team_agents/` | агенты разработки и сопровождения |
+| Go-to-market: scout, generator, content, monetizer, distributor, analyst, coordinator | `business/agent_factory/agents/` | разведка, тексты, распространение; держим lean (п. 9, 33 лога C) |
 | Красная команда | `audit/redteam.py` | атакует только наш стенд: `python -m audit.redteam` |
 | Правила для любой модели в репозитории | `AGENTS.md`, `HANDOFF.md` | с чего начинать, что нельзя, как передавать работу |
-| Старые системные промпты PROJECT ONE | `docs/archive/AGENT_PROMPTS.md` | архив, в работе не используются |
+| Старые системные промпты PROJECT ONE | `business/archive/AGENT_PROMPTS.md` | архив, в работе не используются |
 
 ## Промпты для внешних помощников (документ № 11)
 

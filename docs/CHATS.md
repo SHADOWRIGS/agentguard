@@ -34,7 +34,7 @@
 
 ## ChatGPT
 
-Восстановленные материалы лежат в `docs/archive/chatgpt/`.
+Восстановленные материалы лежат в `business/archive/chatgpt/`.
 
 ## Grok, Perplexity, Qwen
 

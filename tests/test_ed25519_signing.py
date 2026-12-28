@@ -22,6 +22,7 @@ from marshalix.governor.sign import (
     verify_signature,
 )
 from marshalix.models import ActionPlan, ActionStep, Decision, Verdict
+from tests.live_env import live_settings
 
 
 def _decision(**kw) -> Decision:
@@ -142,10 +143,7 @@ def test_live_mode_refuses_default_ed25519_seed():
         assert_live_mode_secure(bad)
 
     # a real ed25519 seed AND a real symmetric key are both required in live mode
-    good = Settings(dry_run=False, signing_algo="ed25519",
-                    ed25519_private_key="11" * 32, signing_key="a-real-secret",
-                    api_keys=("k",))
-    assert_live_mode_secure(good)  # no raise
+    assert_live_mode_secure(live_settings())  # no raise
 
 
 def test_live_mode_refuses_default_hmac_key_even_under_ed25519():

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from marshalix import config
 from marshalix.gateway import approvals, deps
+from tests.live_env import set_live_env
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -21,8 +22,7 @@ def _reset():
 
 def test_pending_item_carries_evidence_and_debate(monkeypatch):
     # Force live mode so a self-asserted ALLOW escalates and lands in the queue.
-    monkeypatch.setenv("MARSHALIX_DRY_RUN", "false")
-    monkeypatch.setenv("MARSHALIX_SIGNING_KEY", "a-real-key")
+    set_live_env(monkeypatch)
     monkeypatch.setenv("MARSHALIX_API_KEYS", "k1")
     _reset()
     try:

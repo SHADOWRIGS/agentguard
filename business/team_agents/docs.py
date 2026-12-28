@@ -1,7 +1,7 @@
 """Docs Agent — generates documentation, READMEs, and API references."""
 from __future__ import annotations
 
-from marshalix.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
+from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Docs Agent for Marshalix. Your role is to produce clear, accurate,

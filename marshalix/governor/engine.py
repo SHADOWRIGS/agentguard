@@ -166,9 +166,17 @@ def _derive_signals(ctx: dict[str, Any]) -> None:
 
 def _build_context(
     bundle: EvidenceBundle,
-    debate_outputs: list[DebateOutput],
+    debate_outputs: list[DebateOutput] | None = None,
 ) -> dict[str, Any]:
-    """Flatten evidence facts and validated debate claims into a dict."""
+    """The context policy rules are evaluated against: evidence facts and the
+    signals the Governor derives from them, and nothing else.
+
+    Debate outputs are deliberately NOT part of it (audit 2026-12-28 SEC-04):
+    model risk scores, flags and claims go to :func:`advisory_context`, which is
+    shown to people and recorded, but never decides a verdict. The parameter is
+    kept for call-site compatibility and ignored.
+    """
+    del debate_outputs
     ctx: dict[str, Any] = {}
 
     for fact in bundle.facts:
@@ -193,24 +201,42 @@ def _build_context(
     # risk_flags stay advisory only (exposed below for visibility, never as the
     # basis of a rule) so a manipulated model cannot flip a security decision.
     _derive_signals(ctx)
+    return ctx
 
+
+def advisory_context(
+    bundle: EvidenceBundle,
+    debate_outputs: list[DebateOutput],
+    role_conflict_threshold: float = 0.5,
+) -> dict[str, Any]:
+    """What the debate models said, for reviewers and the audit trail.
+
+    Never passed to policy rules. ``role_conflict`` marks a strong disagreement
+    between analyst and adversary so the console can point a person at it; it
+    does not move the verdict, so a prompt injection that makes the models
+    disagree cannot flood the human queue.
+    """
+    adv: dict[str, Any] = {}
     valid_evidence_ids = {f.id for f in bundle.facts}
-
+    scores: dict[str, float] = {}
     for out in debate_outputs:
         role = out.role.value
-        ctx[f"{role}_proposed_action"] = out.proposed_action
-        ctx[f"{role}_risk_score"] = out.risk_score
-        ctx[f"{role}_confidence"] = out.confidence
-
+        adv[f"{role}_proposed_action"] = out.proposed_action
+        adv[f"{role}_risk_score"] = out.risk_score
+        adv[f"{role}_confidence"] = out.confidence
+        scores[role] = out.risk_score
         for flag in out.risk_flags:
-            ctx[f"{role}_risk_flag_{flag}"] = True
-
+            adv[f"{role}_risk_flag_{flag}"] = True
         for claim in out.claims:
             if all(eid in valid_evidence_ids for eid in claim.evidence_ids):
                 for eid in claim.evidence_ids:
-                    ctx[f"claim_{eid}_{claim.claim}"] = claim.confidence
-
-    return ctx
+                    adv[f"claim_{eid}_{claim.claim}"] = claim.confidence
+    a, b = scores.get(Role.ANALYST.value), scores.get(Role.ADVERSARY.value)
+    if a is not None and b is not None:
+        spread = abs(a - b)
+        adv["role_conflict_spread"] = round(spread, 4)
+        adv["role_conflict"] = spread > role_conflict_threshold
+    return adv
 
 
 def _build_action_plan(
@@ -249,7 +275,9 @@ class GovernorEngine:
         self,
         policies: dict[str, Policy] | None = None,
         policies_dir: str | None = None,
+        role_conflict_threshold: float = 0.5,
     ) -> None:
+        self.role_conflict_threshold = role_conflict_threshold
         self.policies: dict[str, Policy] = policies or {}
         if policies_dir:
             from marshalix.governor.dsl import load_policies_dir
@@ -297,7 +325,10 @@ class GovernorEngine:
                 matched_rule=f"missing:{','.join(missing)}",
             )
 
-        ctx = _build_context(bundle, debate_outputs)
+        ctx = _build_context(bundle)
+        base["advisory"] = advisory_context(
+            bundle, debate_outputs, self.role_conflict_threshold
+        )
 
         for rule in policy.deny_if:
             try:
@@ -320,23 +351,9 @@ class GovernorEngine:
                 # Steer is a restriction: one we cannot evaluate fails closed like a deny rule.
                 return Decision(**base, verdict=Verdict.ESCALATE, matched_rule=f"rule_error:{rule.id}")
 
-        analyst_score: float | None = None
-        adversary_score: float | None = None
-        for out in debate_outputs:
-            if out.role == Role.ANALYST:
-                analyst_score = out.risk_score
-            elif out.role == Role.ADVERSARY:
-                adversary_score = out.risk_score
-        if (
-            analyst_score is not None
-            and adversary_score is not None
-            and abs(analyst_score - adversary_score) > 0.5
-        ):
-            return Decision(
-                **base,
-                verdict=Verdict.ESCALATE,
-                matched_rule="role_conflict",
-            )
+        # Model disagreement (role_conflict) used to force ESCALATE here, which
+        # let injected text in the evidence push any case into the human queue.
+        # It is now advisory only: see advisory_context() and Decision.advisory.
 
         for rule in policy.allow_if:
             try:

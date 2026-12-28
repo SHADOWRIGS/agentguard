@@ -27,18 +27,18 @@ class TestOrchestrator:
         }
 
     def test_run_day_1(self, orchestrator):
-        result = asyncio.get_event_loop().run_until_complete(orchestrator.run_day(1))
+        result = asyncio.run(orchestrator.run_day(1))
         assert result["day"] == 1
         assert result["tasks_run"] == 2
         assert result["completed"] == 2
 
     def test_run_day_3(self, orchestrator):
-        result = asyncio.get_event_loop().run_until_complete(orchestrator.run_day(3))
+        result = asyncio.run(orchestrator.run_day(3))
         assert result["tasks_run"] == 2
         assert result["completed"] == 2
 
     def test_status(self, orchestrator):
-        asyncio.get_event_loop().run_until_complete(orchestrator.run_day(1))
+        asyncio.run(orchestrator.run_day(1))
         status = orchestrator.status()
         assert status["total_tasks"] >= 2
         assert status["completed"] >= 2
@@ -51,7 +51,7 @@ class TestGenerator:
             assigned_to=AgentRole.GENERATOR,
             priority=TaskPriority.CRITICAL,
         )
-        result = asyncio.get_event_loop().run_until_complete(orchestrator.run_task(task))
+        result = asyncio.run(orchestrator.run_task(task))
         assert result.status == TaskStatus.DONE
         assert "product" in result.output
         assert "pack_content" in result.output
@@ -63,7 +63,7 @@ class TestScout:
             title="Scout 30 EU fintechs using AI agents",
             assigned_to=AgentRole.SCOUT,
         )
-        result = asyncio.get_event_loop().run_until_complete(orchestrator.run_task(task))
+        result = asyncio.run(orchestrator.run_task(task))
         assert result.status == TaskStatus.DONE
         assert "search_criteria" in result.output
         assert "scoring_model" in result.output
@@ -75,7 +75,7 @@ class TestContent:
             title="Draft outreach emails",
             assigned_to=AgentRole.CONTENT,
         )
-        result = asyncio.get_event_loop().run_until_complete(orchestrator.run_task(task))
+        result = asyncio.run(orchestrator.run_task(task))
         assert result.status == TaskStatus.DONE
         assert len(result.output["templates"]) == 3
 
@@ -84,7 +84,7 @@ class TestContent:
             title="Create LinkedIn post",
             assigned_to=AgentRole.CONTENT,
         )
-        result = asyncio.get_event_loop().run_until_complete(orchestrator.run_task(task))
+        result = asyncio.run(orchestrator.run_task(task))
         assert result.status == TaskStatus.DONE
         assert "post" in result.output
 
@@ -95,7 +95,7 @@ class TestMonetizer:
             title="Create Gumroad product listing",
             assigned_to=AgentRole.MONETIZER,
         )
-        result = asyncio.get_event_loop().run_until_complete(orchestrator.run_task(task))
+        result = asyncio.run(orchestrator.run_task(task))
         assert result.status == TaskStatus.DONE
         assert result.output["listing"]["price"] == "EUR 79"
 
@@ -104,7 +104,7 @@ class TestMonetizer:
             title="Define pricing tiers",
             assigned_to=AgentRole.MONETIZER,
         )
-        result = asyncio.get_event_loop().run_until_complete(orchestrator.run_task(task))
+        result = asyncio.run(orchestrator.run_task(task))
         assert result.status == TaskStatus.DONE
         assert len(result.output["pricing_tiers"]) == 3
 
@@ -115,6 +115,6 @@ class TestAnalyst:
             title="Weekly report",
             assigned_to=AgentRole.ANALYST,
         )
-        result = asyncio.get_event_loop().run_until_complete(orchestrator.run_task(task))
+        result = asyncio.run(orchestrator.run_task(task))
         assert result.status == TaskStatus.DONE
         assert "kpi_framework" in result.output

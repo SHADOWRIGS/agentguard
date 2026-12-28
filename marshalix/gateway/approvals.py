@@ -16,10 +16,16 @@ import hmac
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry, sign_record
+from marshalix.gateway.reviewer_keys import (
+    ReviewerKeyRegistry,
+    approval_statement,
+    sign_record,
+    verify_statement,
+)
 from marshalix.governor.engine import GovernorEngine, _build_action_plan, _build_context
 from marshalix.governor.sign import sign_decision
 from marshalix.models import Decision, EvidenceBundle, Fact, VaultEventType, Verdict, canonical_json
+from marshalix.vault.store import ClaimTaken
 
 # Decisions that wait for a person: ESCALATE (a reviewer judges it) and CONFIRM (the
 # requester confirms the exact plan the Governor already allowed).
@@ -37,6 +43,17 @@ def _ttl(dec: dict[str, Any], sla_seconds: int, confirm_ttl_seconds: int | None)
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def _resolved_claim(case_id: str) -> str:
+    """One-shot key for the terminal human record of a case (approve / reject /
+    SLA / kill-switch). Taken atomically with that record, so concurrent
+    resolutions of one case get exactly one winner (audit 2026-12-28 SEC-03)."""
+    return f"{case_id}:resolved"
+
+
+def _first_approval_claim(case_id: str) -> str:
+    return f"{case_id}:first_approval"
 
 
 def _parse_ts(ts: str) -> datetime:
@@ -185,7 +202,11 @@ def expire_overdue(
                 "resolved_at": now.isoformat(),
             }
             payload["reviewer_signature"] = _reviewer_signature(payload, signing_key)
-            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
+            try:
+                vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload,
+                             claim=_resolved_claim(case_id))
+            except ClaimTaken:
+                continue  # resolved by someone else a moment ago
             expired += 1
     return expired
 
@@ -239,6 +260,13 @@ def list_pending(
             "evidence": evidence,
             "evidence_bundle_hash": evidence_bundle_hash,
             "recommendations": recommendations,
+            # What a reviewer signs on their own device (SEC-05), minus their
+            # identity and answer: see reviewer_keys.approval_statement.
+            "sign_with": {
+                "case_id": case_id,
+                "decision_id": dec.get("decision_id", ""),
+                "evidence_bundle_hash": evidence_bundle_hash,
+            },
         })
     return out
 
@@ -257,8 +285,15 @@ async def resolve(
     reviewer_registry: ReviewerKeyRegistry | None = None,
     confirm_only: bool = False,
     confirm_ttl_seconds: int | None = None,
+    client_signature: str = "",
+    reviewer_public_keys: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Record a reviewer's approve/reject; on approve, sign and execute.
+
+    With ``reviewer_public_keys`` configured (SEC-05) an approval must carry
+    ``client_signature``: the reviewer's own Ed25519 signature, made on their
+    device, over :func:`approval_statement` for this exact case, decision and
+    frozen evidence. The server holds public keys only and cannot forge it.
 
     For an intent in ``dual_approval_intents`` two distinct approvers are
     required (four-eyes): the first approval parks the case awaiting a second,
@@ -301,7 +336,11 @@ async def resolve(
                 "resolved_at": _utcnow().isoformat(),
             }
             payload["reviewer_signature"] = _reviewer_signature(payload, signing_key)
-            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
+            try:
+                vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload,
+                             claim=_resolved_claim(case_id))
+            except ClaimTaken:
+                return {"error": "case already resolved"}
             return {"case_id": case_id, "verdict": "DENY", "reason": "sla_timeout"}
 
     # Approving something no policy covers would execute nothing; refuse up front
@@ -335,6 +374,33 @@ async def resolve(
                 "matched_rule": recheck.matched_rule,
             }
 
+    # Client-side reviewer signature (audit 2026-12-28 SEC-05).
+    client_fields: dict[str, Any] = {}
+    pubkeys = reviewer_public_keys or {}
+    if pubkeys:
+        statement = approval_statement(
+            case_id, dec.get("decision_id", ""), bundle.bundle_hash, approved, reviewer
+        )
+        pub = pubkeys.get(reviewer)
+        if pub is None:
+            if approved:
+                return {"error": "this reviewer has no registered public key; an "
+                        "approval must be signed on the reviewer's own device"}
+        elif not client_signature:
+            if approved:
+                return {"error": "approval must carry the reviewer's client signature",
+                        "statement": statement}
+        elif not verify_statement(statement, client_signature, pub):
+            return {"error": "client signature does not match this case, decision, "
+                    "evidence and answer", "statement": statement}
+        else:
+            client_fields = {
+                "client_statement": statement,
+                "client_signature": client_signature,
+                "client_sig_algo": "ed25519",
+                "client_public_key": pub,
+            }
+
     # Dual control (four-eyes): a high-risk intent needs two DISTINCT approvers.
     # The first approval is parked (signed, but no execution); the second distinct
     # approver proceeds to sign + execute below. A rejection at any stage still
@@ -361,9 +427,17 @@ async def resolve(
                 "resolved_at": _utcnow().isoformat(),
                 "bundle_hash": bundle.bundle_hash,
                 "policy_version": policy.version if policy else None,
+                **client_fields,
             }
             _stamp_override(first, reviewer, reviewer_registry, signing_key)
-            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, first)
+            try:
+                vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, first,
+                             claim=_first_approval_claim(case_id))
+            except ClaimTaken:
+                return {
+                    "error": "another first approval was recorded at the same moment; "
+                    "reload the case and approve again as the second approver",
+                }
             return {
                 "case_id": case_id,
                 "verdict": "PENDING_SECOND_APPROVAL",
@@ -383,6 +457,7 @@ async def resolve(
         # against, so it cannot be replayed against other evidence.
         "bundle_hash": bundle.bundle_hash,
         "policy_version": policy.version if policy else None,
+        **client_fields,
     }
     if second_leg:
         # Terminal (final) approval of a dual-control case: record both approvers.
@@ -392,7 +467,14 @@ async def resolve(
         # Signed with the rest: the record says a requester confirmed, not a reviewer judged.
         override["kind"] = "confirmation"
     _stamp_override(override, reviewer, reviewer_registry, signing_key)
-    vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override)
+    # The pre-check above (_is_resolved) is only a fast path: two requests can
+    # both pass it. The claim makes "check resolved + write the override" one
+    # atomic step, so only one approval can ever reach the executor below.
+    try:
+        vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override,
+                     claim=_resolved_claim(case_id))
+    except ClaimTaken:
+        return {"error": "case already resolved"}
 
     if not approved:
         return {"case_id": case_id, "verdict": "DENY", "resolved_by": reviewer}
@@ -468,7 +550,11 @@ def engage_kill_switch(
             "resolved_at": _utcnow().isoformat(),
         }
         _stamp_override(payload, f"kill_switch:{operator}", reviewer_registry, signing_key)
-        vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
+        try:
+            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload,
+                         claim=_resolved_claim(case_id))
+        except ClaimTaken:
+            continue  # resolved concurrently; nothing left to deny
         denied += 1
     record = {
         "operator": operator,

@@ -48,6 +48,14 @@ class Settings:
     #   python -m marshalix.gateway.reviewer_keys
     #   MARSHALIX_REVIEWER_KEYS="key:ab12cd34=<hex seed>,key:ef56ab78=<hex seed>"
     reviewer_keys: dict[str, str] = field(default_factory=dict)
+    # Client-side signing (audit 2026-12-28 SEC-05): {reviewer_identity: PUBLIC
+    # Ed25519 key hex}. Reviewers keep their own seeds and sign each answer on
+    # their device (python -m marshalix.gateway.reviewer_keys sign ...). When
+    # this is set, an APPROVAL needs a valid client signature from a registered
+    # key; the server never holds a private reviewer key. Live mode refuses
+    # MARSHALIX_REVIEWER_KEYS (server-held private seeds) altogether.
+    #   MARSHALIX_REVIEWER_PUBLIC_KEYS="key:ab12cd34=<pub hex>,key:ef56ab78=<pub hex>"
+    reviewer_public_keys: dict[str, str] = field(default_factory=dict)
     # Human-approval SLA for ESCALATE: overdue approvals resolve to DENY.
     approval_sla_seconds: int = 86400
     # CONFIRM (intervention mode): keys of the people agents act for, who may confirm
@@ -216,6 +224,9 @@ def load_settings() -> Settings:
         api_keys=_split_keys(os.environ.get("MARSHALIX_API_KEYS", "")),
         approver_keys=_split_keys(os.environ.get("MARSHALIX_APPROVER_KEYS", "")),
         reviewer_keys=_parse_reviewer_keys(os.environ.get("MARSHALIX_REVIEWER_KEYS", "")),
+        reviewer_public_keys=_parse_reviewer_keys(
+            os.environ.get("MARSHALIX_REVIEWER_PUBLIC_KEYS", "")
+        ),
         approval_sla_seconds=int(os.environ.get("MARSHALIX_APPROVAL_SLA_SECONDS", "86400")),
         confirm_keys=_split_keys(os.environ.get("MARSHALIX_CONFIRM_KEYS", "")),
         confirm_ttl_seconds=int(os.environ.get("MARSHALIX_CONFIRM_TTL_SECONDS", "900")),
@@ -257,12 +268,54 @@ def get_settings() -> Settings:
     return _settings
 
 
+# Placeholder fragments that ship in templates (.env.example, compose files,
+# READMEs). A live key containing any of them was copied, not generated.
+_PLACEHOLDER_FRAGMENTS = (
+    "change-me", "changeme", "change_me", "replace-me", "replaceme", "placeholder",
+    "example", "dev-key", "devkey", "test-key", "your-", "insert", "todo", "xxxx",
+    "secret-key", "password",
+)
+_MIN_SIGNING_KEY_BYTES = 32
+_MIN_DISTINCT_KEY_CHARS = 12
+_MIN_DISTINCT_SEED_BYTES = 12
+
+
+def _signing_key_weakness(key: str) -> str:
+    """Return why a live symmetric key is unacceptable, or "" if it is fine."""
+    lowered = key.lower()
+    for frag in _PLACEHOLDER_FRAGMENTS:
+        if frag in lowered:
+            return f"contains the template placeholder {frag!r} — generate a real secret"
+    if len(key.encode()) < _MIN_SIGNING_KEY_BYTES:
+        return (
+            f"is shorter than {_MIN_SIGNING_KEY_BYTES} bytes — use "
+            "python -c \"import secrets;print(secrets.token_hex(32))\""
+        )
+    if len(set(key)) < _MIN_DISTINCT_KEY_CHARS:
+        return "has too few distinct characters to be a random secret"
+    return ""
+
+
 def assert_live_mode_secure(settings: Settings) -> None:
     """Fail-closed guard (H1 / audit F-02): refuse to run a REAL (dry_run=False)
     deployment with insecure defaults. Dry-run/demo mode is always allowed."""
     if settings.dry_run:
         return
     problems: list[str] = []
+    # Audit 2026-12-28 SEC-01: decision signatures must be asymmetric in live
+    # mode. HMAC is verifiable only with the server secret, so an auditor cannot
+    # check a decision offline and the operator can forge any past signature.
+    if settings.signing_algo != "ed25519":
+        problems.append(
+            "MARSHALIX_SIGNING_ALGO must be ed25519 in live mode (hmac signatures "
+            "cannot be verified offline without the server secret)"
+        )
+    # An in-process vault loses the whole audit trail on restart.
+    if not settings.vault_path or settings.vault_path.strip() == ":memory:":
+        problems.append(
+            "MARSHALIX_VAULT_PATH is :memory: — set a durable file path so the "
+            "audit trail survives restarts"
+        )
     if settings.signing_algo == "ed25519":
         if settings.ed25519_private_key == DEFAULT_ED25519_SEED:
             problems.append(
@@ -272,12 +325,19 @@ def assert_live_mode_secure(settings: Settings) -> None:
             )
         else:
             try:
-                if len(bytes.fromhex(settings.ed25519_private_key)) != 32:
+                seed = bytes.fromhex(settings.ed25519_private_key)
+                if len(seed) != 32:
                     raise ValueError
             except ValueError:
                 problems.append(
                     "MARSHALIX_ED25519_PRIVATE_KEY must be 32 bytes of hex"
                 )
+            else:
+                if len(set(seed)) < _MIN_DISTINCT_SEED_BYTES:
+                    problems.append(
+                        "MARSHALIX_ED25519_PRIVATE_KEY looks hand-typed (too few "
+                        "distinct bytes) — generate it with os.urandom(32)"
+                    )
     # The symmetric signing key is ALWAYS in use — regardless of the decision
     # signing algorithm it signs human-approval reviewer signatures and
     # kill-switch records (approvals._reviewer_signature). So the built-in dev
@@ -288,10 +348,28 @@ def assert_live_mode_secure(settings: Settings) -> None:
             "MARSHALIX_SIGNING_KEY is the built-in dev key — set a real secret "
             "(it signs human-approval and kill-switch records even under ed25519)"
         )
+    else:
+        weak = _signing_key_weakness(settings.signing_key)
+        if weak:
+            problems.append(f"MARSHALIX_SIGNING_KEY {weak}")
     if not settings.api_keys:
         problems.append(
             "MARSHALIX_API_KEYS is empty — the API would accept anonymous callers"
         )
+    # SEC-05: private reviewer seeds on the server let whoever controls the
+    # server forge any reviewer's approval, four-eyes included.
+    if settings.reviewer_keys:
+        problems.append(
+            "MARSHALIX_REVIEWER_KEYS holds reviewers' PRIVATE seeds on the server — "
+            "in live mode reviewers sign on their own devices: configure "
+            "MARSHALIX_REVIEWER_PUBLIC_KEYS instead"
+        )
+    for rid, pub in settings.reviewer_public_keys.items():
+        try:
+            if len(bytes.fromhex(pub)) != 32:
+                raise ValueError
+        except ValueError:
+            problems.append(f"MARSHALIX_REVIEWER_PUBLIC_KEYS entry {rid!r} is not 32 bytes of hex")
     if problems:
         raise RuntimeError(
             "Refusing to start in live mode (MARSHALIX_DRY_RUN=false): "

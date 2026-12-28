@@ -37,10 +37,11 @@ class ExecutionEngine:
         allowlist_path: str | None = None,
         dry_run: bool = True,
         signing_key: object = b"marshalix-dev-key",
+        idempotency_path: str | None = None,
     ) -> None:
         self.dry_run = dry_run
         self.signing_key = signing_key
-        self.idempotency = IdempotencyStore()
+        self.idempotency = IdempotencyStore(idempotency_path)
         self._allowlist: dict[str, dict[str, Any]] = {}
         self._adapters: dict[str, BaseAdapter] = {}
 

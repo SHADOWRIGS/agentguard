@@ -38,7 +38,7 @@ from marshalix.gateway.deps import (
     get_governor,
     get_vault,
 )
-from marshalix.gateway.replay_guard import ReplayCache
+from marshalix.gateway.replay_guard import ReplayCache, ReplayInFlight
 from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry
 from marshalix.gateway.validation import InputTooLargeError, validate_case_input
 from marshalix.models import (
@@ -175,9 +175,15 @@ async def create_case_api(
     cache = _replay_cache(settings) if agent_id is not None else None
     if cache is None:
         return await work()
-    result, is_replay = await cache.run_once(
-        ReplayCache.key(tenant_id, agent_id, raw_body), work
-    )
+    try:
+        result, is_replay = await cache.run_once(
+            ReplayCache.key(tenant_id, agent_id, raw_body), work
+        )
+    except ReplayInFlight:
+        raise HTTPException(
+            status_code=409,
+            detail="the same signed request is already being processed",
+        ) from None
     if is_replay:
         logger.warning("agent %s: replayed signed request for case %s — not re-executed",
                        agent_id, result.case_id)
@@ -194,7 +200,15 @@ def _replay_cache(settings) -> ReplayCache | None:
     if settings.replay_window_seconds <= 0:
         return None
     if _REPLAY is None or _REPLAY.window != settings.replay_window_seconds:
-        _REPLAY = ReplayCache(settings.replay_window_seconds)
+        # Kept beside a durable vault so a restart or a second replica does not
+        # forget which signed bodies were already processed (SEC-03).
+        durable = settings.vault_path not in ("", ":memory:")
+        _REPLAY = ReplayCache(
+            settings.replay_window_seconds,
+            path=settings.vault_path + ".replay" if durable else None,
+            encode=lambda r: r.model_dump_json(),
+            decode=CaseResponse.model_validate_json,
+        )
     return _REPLAY
 
 
@@ -290,6 +304,10 @@ class ApprovalRequest(BaseModel):
     # `reviewer` is ignored if sent: the reviewer identity comes from the
     # authenticated principal, never from the request body (C3 / audit F-03).
     reviewer: str = ""
+    # Reviewer's own Ed25519 signature over approvals.approval_statement(...),
+    # made on their device (SEC-05). Required for approvals when
+    # MARSHALIX_REVIEWER_PUBLIC_KEYS is configured.
+    client_signature: str = ""
 
 
 @app.get("/api/approvals", dependencies=_AUTH)
@@ -330,6 +348,8 @@ async def resolve_approval_api(
         sla_seconds=get_settings().approval_sla_seconds,
         dual_approval_intents=get_settings().dual_approval_intents,
         reviewer_registry=_reviewer_registry(),
+        client_signature=req.client_signature,
+        reviewer_public_keys=get_settings().reviewer_public_keys,
         confirm_ttl_seconds=get_settings().confirm_ttl_seconds,
     )
     if "error" in result:
@@ -364,6 +384,8 @@ async def confirm_case_api(
         sla_seconds=settings.approval_sla_seconds,
         dual_approval_intents=settings.dual_approval_intents,
         reviewer_registry=_reviewer_registry(),
+        client_signature=req.client_signature,
+        reviewer_public_keys=get_settings().reviewer_public_keys,
         confirm_only=True,
         confirm_ttl_seconds=settings.confirm_ttl_seconds,
     )
@@ -894,6 +916,9 @@ async def _process_case(
         # Guard observations (velocity window, tool pin, delegation) — the
         # stateful facts replay cannot recompute, frozen with the decision.
         "guards": guard_result.as_record(),
+        # What the debate models said (incl. role_conflict). Advisory only: shown
+        # to reviewers, never used by a rule (SEC-04).
+        "advisory": decision.advisory,
         # Intervention mode in effect (policy-wide "mode") and the guidance shown to
         # the agent or the person. A rule's own guidance (steer_if / confirm_if) wins
         # over the policy's "guide_to". Not signed on their own: both follow from the

@@ -1,7 +1,7 @@
 """Reviewer Agent — performs code review and security analysis."""
 from __future__ import annotations
 
-from marshalix.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
+from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Reviewer Agent for Marshalix. Your role is to review code for correctness,

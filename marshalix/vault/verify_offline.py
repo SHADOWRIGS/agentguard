@@ -81,8 +81,30 @@ def check_decision(case_id: str, decision: dict[str, Any], key: Ed25519PublicKey
     return ""
 
 
+def _check_client_signed(record: dict[str, Any], who: str, keys: dict[str, Ed25519PublicKey]) -> str:
+    """A reviewer signed on their own device (SEC-05): the signature is over the
+    statement, and the statement must say what the record says."""
+    stmt = record.get("client_statement")
+    if not isinstance(stmt, dict):
+        return "client signature without the statement it signs"
+    if who not in keys:
+        return "no trusted key was given for this person"
+    expected = {"case_id": record.get("case_id"), "decision_id": record.get("decision_id"),
+                "evidence_bundle_hash": record.get("bundle_hash"),
+                "approved": record.get("approved"), "reviewer": who}
+    if any(stmt.get(k) != v for k, v in expected.items()):
+        return "the signed statement says something other than the record"
+    try:
+        keys[who].verify(bytes.fromhex(str(record["client_signature"])), _canonical(stmt))
+    except (InvalidSignature, ValueError, TypeError):
+        return "client signature does not match: the record was changed or signed with another key"
+    return ""
+
+
 def check_person(record: dict[str, Any], who: str, meta: tuple[str, str, str], keys: dict[str, Ed25519PublicKey]) -> str:
     """Return "" when ``who`` signed the record, otherwise the reason this is not proven."""
+    if record.get("client_signature"):
+        return _check_client_signed(record, who, keys)
     signature, algo, _ = (record.get(name) for name in meta)
     if algo != "ed25519":
         return "signed with the shared server secret, so it does not prove who made it"

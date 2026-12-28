@@ -1,7 +1,7 @@
 """Ops Agent — handles deployment, monitoring, and infrastructure operations."""
 from __future__ import annotations
 
-from marshalix.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
+from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Ops Agent for Marshalix. Your role is to manage deployment, monitoring,

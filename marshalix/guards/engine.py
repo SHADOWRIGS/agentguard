@@ -5,14 +5,22 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
+from marshalix.governor.engine import _STRICTNESS
 from marshalix.models import ActionPlan, Decision, Verdict
 
 logger = logging.getLogger(__name__)
 
-_RANK = {Verdict.ALLOW: 0, Verdict.ESCALATE: 1, Verdict.DENY: 2}
+# One strictness order for every verdict, shared with the Governor (audit
+# 2026-12-28 SEC-07). The old local map knew only ALLOW/ESCALATE/DENY and read
+# CONFIRM, STEER and REQUIRE_MORE_EVIDENCE as DENY, so a guard that fired on a
+# CONFIRM (tool definition changed, delegation exceeded) left it as CONFIRM and
+# the person was asked to confirm a poisoned tool. Higher = stricter.
+_RANK = {v: len(_STRICTNESS) - i for i, v in enumerate(_STRICTNESS)}
+_UNKNOWN_RANK = len(_STRICTNESS) + 1  # an unknown verdict is treated as strictest
 
 
 @dataclass
@@ -34,32 +42,48 @@ def manifest_sha256(manifest: dict[str, Any]) -> str:
 
 
 def _tighten(decision: Decision, verdict: Verdict, rule: str) -> None:
-    if _RANK.get(verdict, 2) <= _RANK.get(decision.verdict, 2):
+    if _RANK.get(verdict, _UNKNOWN_RANK) <= _RANK.get(decision.verdict, _UNKNOWN_RANK):
         return
     decision.verdict = verdict
     decision.matched_rule = rule
     decision.allowed_tools = []
     decision.action_plan = ActionPlan()
+    decision.guidance = ""  # CONFIRM/STEER text no longer describes the outcome
+
+
+def _raw_amounts(decision: Decision, input_data: dict[str, Any]) -> list[Any]:
+    """Every amount the case carries: the action plan's args and the input."""
+    out: list[Any] = [s.args["amount"] for s in decision.action_plan.steps if "amount" in s.args]
+    tl = input_data.get("transaction_log")
+    if isinstance(tl, dict) and "amount" in tl:
+        out.append(tl["amount"])
+    if "amount" in input_data:
+        out.append(input_data["amount"])
+    return out
+
+
+def _valid_amount(raw: Any) -> bool:
+    """A finite, non-negative number. NaN passes every ``>`` check as False and
+    a negative amount shrinks a budget window (audit 2026-12-28 SEC-08)."""
+    if isinstance(raw, bool):
+        return False
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(val) and val >= 0
 
 
 def _amount(decision: Decision, input_data: dict[str, Any]) -> float:
     """Amount that would actually move: the action plan's ``amount`` arg (what the
-    executor runs), else the case input (``amount`` / ``transaction_log.amount``)."""
-    raw: Any = 0
-    for step in decision.action_plan.steps:
-        if "amount" in step.args:
-            raw = step.args["amount"]
-            break
-    else:
-        tl = input_data.get("transaction_log")
-        if isinstance(tl, dict) and "amount" in tl:
-            raw = tl["amount"]
-        elif "amount" in input_data:
-            raw = input_data["amount"]
-    try:
-        return float(raw) if not isinstance(raw, bool) else 0.0
-    except (TypeError, ValueError):
-        return float("inf")  # unparseable amount must not slip under a budget
+    executor runs), else the case input (``amount`` / ``transaction_log.amount``).
+    Anything that is not a finite, non-negative number reads as infinite, so it
+    can never slip under a budget."""
+    raws = _raw_amounts(decision, input_data)
+    if not raws:
+        return 0.0
+    raw = raws[0]
+    return float(raw) if _valid_amount(raw) else float("inf")
 
 
 def apply_guards(
@@ -114,7 +138,14 @@ def apply_guards(
                 _tighten(decision, Verdict.DENY, "guard_tool_manifest_changed")
                 break
 
-    # 3. Velocity / session budget — last, and only if still ALLOW, so a blocked
+    # 3. Amount sanity (SEC-08): an amount that is NaN, infinite, negative or
+    #    not a number cannot be judged by any limit, so a person looks at it.
+    bad = [repr(a) for a in _raw_amounts(decision, input_data) if not _valid_amount(a)]
+    if bad:
+        res.fired.append({"guard": "amount", "reason": "invalid_amount", "values": bad[:3]})
+        _tighten(decision, Verdict.ESCALATE, "guard_amount_invalid")
+
+    # 4. Velocity / session budget — last, and only if still ALLOW, so a blocked
     #    action never consumes budget.
     if velocity is not None and decision.verdict == Verdict.ALLOW:
         ok, observed = velocity.check_and_reserve(tenant_id, actor, intent, _amount(decision, input_data))

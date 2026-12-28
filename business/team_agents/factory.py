@@ -1,14 +1,14 @@
 """Agent Factory — orchestrates all 7 agents for building, testing, and selling Marshalix."""
 from __future__ import annotations
 
-from marshalix.agents.base import AgentResult, AgentRole, BaseAgent
-from marshalix.agents.builder import BuilderAgent
-from marshalix.agents.docs import DocsAgent
-from marshalix.agents.ops import OpsAgent
-from marshalix.agents.reviewer import ReviewerAgent
-from marshalix.agents.sales import SalesAgent
-from marshalix.agents.support import SupportAgent
-from marshalix.agents.tester import TesterAgent
+from team_agents.base import AgentResult, AgentRole, BaseAgent
+from team_agents.builder import BuilderAgent
+from team_agents.docs import DocsAgent
+from team_agents.ops import OpsAgent
+from team_agents.reviewer import ReviewerAgent
+from team_agents.sales import SalesAgent
+from team_agents.support import SupportAgent
+from team_agents.tester import TesterAgent
 
 
 class AgentFactory:

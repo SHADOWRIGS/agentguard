@@ -171,6 +171,10 @@ class Decision(BaseModel):
     # policy author, never taken from evidence or a model, so an injected prompt cannot
     # put words here. Not signed on its own: it follows from matched_rule and policy_sha256.
     guidance: str = ""
+    # What the debate models said (scores, flags, role_conflict), for reviewers and
+    # the audit trail. Never read by policy rules and never changes the verdict
+    # (audit 2026-12-28 SEC-04). Not signed: it is commentary, not the decision.
+    advisory: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime = Field(default_factory=_utcnow)
 
 
