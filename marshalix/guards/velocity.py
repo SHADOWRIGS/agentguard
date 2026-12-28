@@ -12,11 +12,15 @@ exceeded. Rule syntax (env ``MARSHALIX_VELOCITY_RULES``)::
 
 Only actions that would actually execute (ALLOW) consume budget. State is
 in-process (restart resets the window — documented limitation; a shared store
-is the Postgres backlog item).
+is the Postgres backlog item). The number of tracked windows is capped
+(``max_windows``): expired windows are dropped first, and once the cap is
+reached a NEW actor is refused (fail closed) rather than evicting someone's
+live window, which would reset their budget (audit 2026-12-28 SEC-08).
 """
 
 from __future__ import annotations
 
+import math
 import threading
 import time
 from collections import deque
@@ -61,11 +65,23 @@ class _Window:
 
 
 class VelocityGuard:
-    def __init__(self, rules: dict[str, VelocityRule], clock=time.monotonic) -> None:
+    def __init__(
+        self, rules: dict[str, VelocityRule], clock=time.monotonic, max_windows: int = 100_000,
+    ) -> None:
         self.rules = rules
         self._clock = clock
+        self.max_windows = max_windows
         self._lock = threading.Lock()
         self._windows: dict[tuple[str, str, str], _Window] = {}
+
+    def _prune_locked(self, now: float) -> None:
+        for k in [k for k, w in self._windows.items()
+                  if not w.events or now - w.events[-1][0] > self._horizon(k[2])]:
+            del self._windows[k]
+
+    def _horizon(self, intent: str) -> float:
+        rule = self.rules.get(intent)
+        return max(rule.count_window, rule.sum_window) if rule else 0.0
 
     def check_and_reserve(
         self, tenant: str, actor: str, intent: str, amount: float
@@ -75,10 +91,17 @@ class VelocityGuard:
         rule = self.rules.get(intent)
         if rule is None:
             return True, {}
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)) \
+                or not math.isfinite(amount) or amount < 0:
+            return False, {"amount": repr(amount), "limit": "invalid_amount"}
         key = (tenant, actor, intent)
         now = self._clock()
         horizon = max(rule.count_window, rule.sum_window)
         with self._lock:
+            if key not in self._windows and len(self._windows) >= self.max_windows:
+                self._prune_locked(now)
+                if len(self._windows) >= self.max_windows:
+                    return False, {"amount": amount, "limit": "too_many_windows"}
             w = self._windows.setdefault(key, _Window())
             while w.events and now - w.events[0][0] > horizon:
                 w.events.popleft()
