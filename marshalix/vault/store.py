@@ -21,11 +21,23 @@ from pathlib import Path
 from marshalix.models import VaultEntry, VaultEventType
 
 
+class VaultIntegrityError(RuntimeError):
+    """The vault cannot prove its own integrity and refuses to open."""
+
+
 class VaultStore:
     """Append-only, hash-chained vault persisted in SQLite."""
 
-    def __init__(self, path: str = ":memory:") -> None:
+    def __init__(self, path: str = ":memory:", *, rebaseline: bool = False) -> None:
+        """Open (or create) the vault.
+
+        ``rebaseline=True`` is an explicit operator action for a vault whose
+        checkpoint was lost: it trusts the database as it is now and writes a new
+        checkpoint. Never set it automatically — doing so is exactly how a cut
+        tail would be accepted as the whole trail (audit 2026-12-28 SEC-02).
+        """
         self.path = path
+        self._rebaseline = rebaseline
         self._lock = threading.Lock()
         if path != ":memory:":
             Path(path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
@@ -84,21 +96,53 @@ class VaultStore:
         count, _maxseq = cur.fetchone()
         return int(count), self._last_hash_locked()
 
+    @staticmethod
+    def _valid_checkpoint(cp: object) -> bool:
+        return (
+            isinstance(cp, dict)
+            and isinstance(cp.get("count"), int)
+            and not isinstance(cp.get("count"), bool)
+            and cp["count"] >= 0
+            and isinstance(cp.get("last_hash"), str)
+            and isinstance(cp.get("genesis"), str)
+        )
+
+    def _read_checkpoint_file(self) -> dict | None:
+        """The sidecar as stored, or None if it is missing, unreadable or malformed."""
+        if not self._checkpoint_path or not Path(self._checkpoint_path).exists():
+            return None
+        try:
+            with open(self._checkpoint_path) as f:
+                cp = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return cp if self._valid_checkpoint(cp) else None
+
     def _load_or_init_checkpoint(self) -> dict:
-        if self._checkpoint_path and Path(self._checkpoint_path).exists():
-            try:
-                with open(self._checkpoint_path) as f:
-                    return json.load(f)
-            except (OSError, ValueError):
-                pass
-        # No sidecar (or unreadable): baseline from the current DB state. This
-        # cannot detect truncation that happened before first run, but every
-        # append from now on is anchored.
+        cp = self._read_checkpoint_file()
+        if cp is not None:
+            return cp
         count, last_hash = self._db_tail_locked()
+        # Fail closed: a non-empty file vault with no valid checkpoint cannot
+        # prove that its tail was not cut. Silently re-baselining here would
+        # accept a truncated trail as complete, so refuse to open instead.
+        if self._checkpoint_path and count > 0 and not self._rebaseline:
+            raise VaultIntegrityError(
+                f"vault {self.path} has {count} records but its integrity checkpoint "
+                f"({self._checkpoint_path}) is missing or unreadable, so truncation "
+                "cannot be ruled out. Restore the checkpoint from its external copy. "
+                "Only if you have verified the trail by other means, re-baseline "
+                "explicitly: python -m marshalix.vault.store --rebaseline <path>"
+            )
+        # Empty or brand-new vault (or an explicit operator re-baseline).
         genesis_row = self._conn.execute(
             "SELECT prev_hash FROM vault ORDER BY seq ASC LIMIT 1"
         ).fetchone()
         cp = {"genesis": genesis_row[0] if genesis_row else "", "count": count, "last_hash": last_hash}
+        if self._rebaseline and count > 0:
+            from datetime import UTC, datetime
+
+            cp["rebaselined_at"] = datetime.now(UTC).isoformat()
         self._write_checkpoint(cp)
         return cp
 
@@ -230,6 +274,14 @@ class VaultStore:
         # count and last hash, so a shortened, lengthened or diverged chain is
         # caught even when the table was edited at rest.
         cp = self._checkpoint
+        if self._checkpoint_path:
+            # The sidecar on disk is the authority: it must still exist and be
+            # well-formed. Deleting or corrupting it at rest is tampering, and a
+            # vault that cannot show its checkpoint cannot prove its length.
+            on_disk = self._read_checkpoint_file()
+            if on_disk is None:
+                return False
+            cp = on_disk
         if cp.get("count", 0):
             if len(entries) != cp["count"]:
                 return False
@@ -250,3 +302,30 @@ class VaultStore:
         with self._lock:
             cur = self._conn.execute("SELECT COUNT(*) FROM vault")
             return int(cur.fetchone()[0])
+
+
+def _main(argv: list[str] | None = None) -> int:
+    """Operator CLI. Re-baselining is deliberate, logged and never automatic."""
+    import argparse
+
+    ap = argparse.ArgumentParser(prog="python -m marshalix.vault.store")
+    ap.add_argument("path", help="vault database file")
+    ap.add_argument(
+        "--rebaseline", action="store_true",
+        help="trust the database as it is now and write a new checkpoint "
+             "(only after verifying the trail against an external copy)",
+    )
+    args = ap.parse_args(argv)
+    try:
+        store = VaultStore(args.path, rebaseline=args.rebaseline)
+    except VaultIntegrityError as exc:
+        print(f"REFUSED: {exc}")
+        return 2
+    ok = store.verify_chain()
+    print(f"records={len(store)} chain_ok={ok}"
+          + (" (re-baselined)" if args.rebaseline else ""))
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(_main())
