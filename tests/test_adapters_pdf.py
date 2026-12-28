@@ -15,7 +15,7 @@ def test_iam_revoke_mock_when_unconfigured(monkeypatch):
     monkeypatch.delenv("MARSHALIX_OKTA_URL", raising=False)
     from marshalix import config as cfg
     cfg._settings = None
-    out = asyncio.get_event_loop().run_until_complete(
+    out = asyncio.run(
         IAMRevokeTokenAdapter().call({"user_id": "u1", "token_id": "t1"})
     )
     assert out["status"] == "revoked"
@@ -34,12 +34,14 @@ def test_iam_block_uses_okta_when_configured(monkeypatch):
     class FakeResp:
         status_code = 204
 
-    async def fake_post(self, url, **kw):
+    async def fake_request(self, method, url, **kw):
         calls["url"] = url
         return FakeResp()
 
-    monkeypatch.setattr(httpx.AsyncClient, "post", fake_post)
-    out = asyncio.get_event_loop().run_until_complete(
+    monkeypatch.setattr(httpx.AsyncClient, "request", fake_request)
+    from marshalix.executor.adapters import okta
+    monkeypatch.setattr(okta, "_resolve", lambda host: ["93.184.216.34"])
+    out = asyncio.run(
         IAMBlockAccountAdapter().call({"account_id": "u9", "reason": "fraud"})
     )
     assert out["backend"] == "okta"
