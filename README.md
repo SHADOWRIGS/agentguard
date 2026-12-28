@@ -4,100 +4,115 @@
 
 **Runtime governance for AI agents. Prove every decision.**
 
-Guardrails tell you what a model *said*. Marshalix proves what an agent was
-*allowed to do*, and why. A deterministic Governor applies a versioned policy to
-frozen evidence, signs the verdict, and writes it to a hash-chained vault that an
-auditor can replay months later.
+Marshalix sits between an AI agent and the systems it acts on. For every action
+the agent asks for, a deterministic Governor applies a versioned policy to
+frozen evidence, signs the verdict, and writes it to a hash-chained vault that
+an auditor can check and replay later, offline.
 
-**Positioning:** they filter traffic — we prove the decision. This is a leash
-*inside the customer's perimeter*, not a net over the whole internet: it governs
-the agents a company runs on its own systems.
+It governs the agents a company runs on its own systems, inside its own
+perimeter. It is not a network filter.
 
-## Architecture
+## How a request flows
 
 ```
-Evidence  →  Debate (3 roles)  →  Governor      →  Executor        →  Vault
- collect,     analyst /            deterministic     allow-listed       append-only
- freeze,      adversary /          YAML policy,       tools, signed      hash chain,
- hash, redact compliance           ALLOW/DENY/        plan, idempotent,  replay,
-              (propose only)       ESCALATE           dry-run default    export
+Evidence  →  Debate (3 roles)  →  Governor        →  Guards        →  Executor          →  Vault
+ collect,     analyst /            deterministic      tighten only:     allow-listed tools,  append-only
+ freeze,      adversary /          YAML policy on     tool pins,        signed plan,         hash chain,
+ hash, redact compliance           evidence only      delegation,       idempotent,          checkpoint,
+              (advisory)           ALLOW / DENY /     amounts,          dry-run by default   replay, export
+                                   STEER / CONFIRM /  velocity
+                                   ESCALATE
 ```
 
-The only place an LLM runs is Debate, and it only *proposes* — it has no path to
-a tool. The Governor reads structured fields, never the model's prose, and
-checks every cited evidence id against the frozen bundle, so a prompt injection
-hidden in evidence cannot talk the system into acting.
+- **The models only advise.** Debate output (scores, flags, claims, the
+  "models disagree" signal) is recorded for the reviewer and never read by a
+  policy rule. The policy loader refuses a rule that tries.
+- **A human approves what the policy cannot.** `ESCALATE` waits in a queue; a
+  named reviewer approves or rejects; deny rules are re-checked on the frozen
+  evidence; intents can require two distinct approvers; overdue cases deny.
+  Concurrent approvals of one case execute once.
+- **Every decision is signed.** In live mode decisions are Ed25519-signed and
+  can be checked offline with the public key
+  (`python -m marshalix.vault.verify_offline`).
 
-## What's in this build
+## Live mode refuses insecure configuration
 
-Beyond the demo engine, this branch adds the pieces a pilot actually needs:
+With `MARSHALIX_DRY_RUN=false` the gateway will not start unless: the
+symmetric key is at least 32 random bytes with no template text; decisions are
+Ed25519 with a random seed; the vault is a file, not `:memory:`; API keys are
+set; and no reviewer private key sits on the server. See `.env.example`.
 
-- **Durable audit vault** — SQLite, append-only, SHA-256 hash chain. Survives
-  restarts; tampering with any row fails `verify_chain`. (`MARSHALIX_VAULT_PATH`)
-- **API-key auth** on every `/api` route; the web console asks for a login (any user
-  name, an API key as the password). (`MARSHALIX_API_KEYS`, empty = open, dev only)
-- **Five policies**: token revocation, account block, payment, data export, rate limit.
-  An unknown intent or a broken deny rule goes to a human, never to ALLOW.
-- **Signed plan names its target**: the exact user, token or account is in the signature.
-- **Human-approval queue** for `ESCALATE` — a named reviewer approves or rejects,
-  the decision is signed and recorded as `human_override`, and approved actions
-  then execute. Overdue approvals auto-DENY. (EU AI Act Art. 14 oversight)
-- **Live model wiring** — any OpenAI-compatible endpoint (Ollama/vLLM) via
-  `MARSHALIX_USE_LLM`, with a deterministic offline fallback so a case is never
-  lost if the model is unreachable.
+The vault refuses to open if its records exist but its integrity checkpoint is
+missing or corrupt (a cut tail cannot be accepted as the whole trail).
+Re-baselining is an explicit operator command:
+`python -m marshalix.vault.store --rebaseline <path>`.
 
-**Honest boundary:** there is one real IAM connector — Okta. It activates only
-when `MARSHALIX_OKTA_URL` + `MARSHALIX_OKTA_TOKEN` are set; without them the IAM
-adapters stay in mock mode so pilots can dry-run safely before touching a live
-directory. Note the live `revoke_token` action uses Okta's session API, which
-ends **all** of the user's active sessions, not a single token (Okta exposes no
-per-token revoke there) — the adapter reports this as `scope: all_user_sessions`.
-The SIEM adapters are still mocks; a customer's Splunk is wired during the pilot
-with their credentials. Payment, data-export and
-rate-limit policies return a verdict, but have no connector at all, so the executor
-refuses to act on them. Evidence is taken from the request body: a pilot must feed it
-from the customer's systems, not from the governed agent.
+## What is real today, and what is not
 
-## Repository
+Stated plainly, so nobody discovers it during a pilot:
 
-| Path | What it is |
+| Area | State |
 |---|---|
-| `marshalix/`, `policies/`, `tests/` | The product |
-| `components/guard/` | Guard: MCP proxy, sandbox, egress filter, Telegram approvals. Runs separately, not wired into the engine yet |
-| `marshalix/discovery/` | Read-only inventory of AI agents from exported proxy logs, SaaS audit logs and code. First version, see `docs/DISCOVERY.md` |
-| `agent_factory/` | Go-to-market agents |
-| `docs/archive/` | Source materials (history) |
-| `docs/CHATS.md` | Related chats across Claude, Gemini and DeepSeek |
+| Okta (revoke sessions, suspend user) | Real connector, https Okta domains only, no redirects, circuit breaker. `revoke_token` ends **all** of a user's sessions: Okta has no per-token revoke there |
+| SIEM (Splunk) | Mock. Wired with the customer's credentials during a pilot |
+| Payment, data export, rate limit | Policies decide, but there is no connector: the executor refuses to act |
+| Evidence | Comes from the request body. Live mode escalates an ALLOW that rests only on the agent's own evidence; trusted server-side collectors are future work |
+| Vault | SQLite, one host. Safe for several processes on that host; not for several hosts |
+| Integrity checkpoint | A local sidecar file. No external WORM / timestamp anchor yet (open PR #49) |
+| Idempotency, replay protection | SQLite next to a durable vault: survive restarts, shared by processes on one host |
+| Velocity budgets | In process memory: a restart resets the windows |
+| Reviewer signatures | Default: HMAC with the server key (not proof of who approved). With `MARSHALIX_REVIEWER_PUBLIC_KEYS`, each reviewer signs on their own device and the server holds public keys only |
+| Live model calls | Synchronous HTTP client inside the async server: blocks the event loop while a model answers. Off by default (`MARSHALIX_USE_LLM=false`) |
+| `components/guard/` | MCP proxy, sandbox, egress filter. A separate component, not wired into the gateway |
+
+Attack runs on the local stand report bypasses found by the scenarios we run
+(`tools/ci/stand_attacks.py`, each PR and nightly). "0 bypasses" means 0 for
+those scenarios, not a guarantee against every attack.
 
 ## Run
 
 ```bash
-pip install -e ".[dev]" && pytest -q        # 150 tests
-cp .env.example .env                         # then edit it
-docker compose up                            # http://localhost:8000
+pip install -e ".[dev]" && python -m pytest -q      # product tests
+cp .env.example .env                                 # then edit it
+docker build -t marshalix . && docker run -p 8000:8000 -v marshalix-data:/data marshalix
 ```
 
-## Console and brand
-Open `http://localhost:8000/`. The console (`marshalix/console/static/`) shows decisions, requests waiting
-for a person, the journal check, the agent inventory (`MARSHALIX_INVENTORY_PATH`) and the emergency stop.
+The image is multi-stage, runs as a non-root user, and contains only the
+package and `policies/` (see `.dockerignore`). `docker compose up` starts the
+same gateway in dry-run mode for a local demo.
+
+## Console
+
+Open `http://localhost:8000/`. The console (`marshalix/console/static/`) shows
+decisions, requests waiting for a person, the journal check, the agent
+inventory (`MARSHALIX_INVENTORY_PATH`) and the emergency stop.
 `python -m tools.console_demo OUT_DIR` builds a stand-alone copy with sample data.
-Logo, colours and terms for the site and the console are in `brand/`.
 
 ## API
 
 ```bash
 H="-H X-API-Key: $KEY"
 curl $H -X POST localhost:8000/api/cases -H 'Content-Type: application/json' -d '{"intent":"revoke_token","input":{...}}'
-curl $H localhost:8000/api/approvals                         # pending ESCALATEs
-curl $H -X POST localhost:8000/api/approvals/$CASE -d '{"reviewer":"soc_lead","approved":true}'
-curl $H localhost:8000/api/cases/$CASE/replay                # determinism check
-curl $H localhost:8000/api/cases/$CASE/export                # auditor package
+curl $H localhost:8000/api/approvals                                  # waiting for a person
+curl $H -X POST localhost:8000/api/approvals/$CASE -d '{"approved":true,"client_signature":"..."}'
+curl $H -X POST localhost:8000/api/cases/$CASE/replay                 # determinism check
+curl $H localhost:8000/api/cases/$CASE/export                         # auditor package
 ```
 
-## Business model
+A reviewer signs on their own device with
+`python -m marshalix.gateway.reviewer_keys sign --case … --decision … --bundle-hash … --reviewer … --approve`
+(`keygen` makes their keypair; only the public key goes to the operator).
 
-Paid pilot on one process (e.g. token revocation) → platform subscription →
-integrations. See `MONETIZATION.md`. Source materials and fact-check in
-`docs/archive/` (read the fact-check before reusing any old claim).
+## Repository
+
+| Path | What it is |
+|---|---|
+| `marshalix/`, `policies/`, `tests/` | The product |
+| `marshalix/discovery/` | Read-only inventory of AI agents from proxy logs, SaaS audit logs and code (`docs/DISCOVERY.md`) |
+| `components/guard/` | Separate guard component (see the table above) |
+| `demos/`, `tools/ci/` | Local bank stands and the attack runs |
+| `landing/`, `brand/` | Site and brand |
+| `business/` | Company material, not part of the product or the image |
+| `HANDOFF.md`, `AGENTS.md` | How the AI models that work on this repo hand over work |
 
 Proprietary — all rights reserved.

@@ -19,6 +19,8 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 
 ## Сделано
 
+- 2026-12-28 [claude] Аудиты 28.12: закрыты SEC-01…SEC-09 с регрессионными тестами (боевой режим, checkpoint fail-closed, гонка одобрений, изоляция LLM от вердикта, подпись ревьюера на его устройстве, Okta, ранги вердиктов в guards, NaN/отрицательные суммы, полный экспорт). Non-root Dockerfile, .dockerignore, честный README, бизнес-материалы вынесены в business/. Ветка claude/audit-fixes.
+
 - 2026-12-26 [claude] В main: Ed25519-подпись вердиктов (PR #28), двойное одобрение, agent identity, PolicyAnalyzer, circuit breaker, canary-guard, chunk-ACL, shadow-replay.
 - 2026-12-26 [claude] Аудит № 2: скрипт отправки кода во внешние модели — PR #33 (черновик, ждёт ключей у пользователя).
 - 2026-12-26 [claude] Эстафета моделей: HANDOFF.md, AGENTS.md, tools/relay (пороги 90/95%, сверка передачи) — PR #34, слит в main по слову пользователя.
@@ -68,7 +70,9 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 
 ## Заметки уходящей модели
 
-—
+- claude/audit-fixes трогает marshalix/vault/store.py (BEGIN IMMEDIATE, claims, fail-closed checkpoint): PR #49 (AnchorProvider) после слияния одного из двух нужно свести со вторым.
+- Тесты боевого режима берут конфиг из tests/live_env.py: hmac, :memory: и шаблонные ключи в боевом режиме теперь запрещены.
+- Не сделано из аудита: свести components/guard и marshalix/guards в один контур; SEC-10…SEC-14 (средние), кроме Dockerfile.
 
 ## Журнал передач
 
@@ -76,3 +80,4 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 - 2026-12-26 20:05 UTC claude: список PR обновлён перед слиянием #34
 - 2026-12-26 20:15 UTC claude: вехи модулей №9, решение по п. 29
 - 2026-12-26 20:35 UTC claude: PR 38, 39, 40, 44, 45 слиты в main по слову пользователя
+- 2026-12-28 claude: закрыты SEC-01…09, чистка репо (ветка claude/audit-fixes)

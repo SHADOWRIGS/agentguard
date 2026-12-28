@@ -1,7 +1,7 @@
 """Sales Agent — generates marketing content, pitches, and competitive analysis."""
 from __future__ import annotations
 
-from marshalix.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
+from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Sales Agent for Marshalix. Your role is to create compelling sales

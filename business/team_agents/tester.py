@@ -1,7 +1,7 @@
 """Tester Agent — generates and runs tests for Marshalix components."""
 from __future__ import annotations
 
-from marshalix.agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
+from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
 You are the Tester Agent for Marshalix. Your role is to ensure code quality through

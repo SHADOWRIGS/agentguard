@@ -1,7 +1,7 @@
 """Tests for the Agent Factory and all 7 agents."""
 import pytest
 
-from marshalix.agents import (
+from team_agents import (
     AgentFactory,
     BuilderAgent,
     TesterAgent,
@@ -11,7 +11,7 @@ from marshalix.agents import (
     SupportAgent,
     OpsAgent,
 )
-from marshalix.agents.base import AgentRole, AgentResult
+from team_agents.base import AgentRole, AgentResult
 
 
 # --- Factory tests ---

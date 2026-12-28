@@ -1,0 +1,18 @@
+# Only what the production image needs goes into the build context:
+# pyproject.toml, README.md, marshalix/ and policies/. Everything else stays out,
+# so no history, secrets, demos, tests or business material ends up in a layer.
+*
+!pyproject.toml
+!README.md
+!marshalix/
+!policies/
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/*.db
+**/*.db-*
+**/*.checkpoint
+**/*.idempotency
+**/*.replay
+**/.env
+**/.env.*
