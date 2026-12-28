@@ -38,7 +38,7 @@ from marshalix.gateway.deps import (
     get_governor,
     get_vault,
 )
-from marshalix.gateway.replay_guard import ReplayCache
+from marshalix.gateway.replay_guard import ReplayCache, ReplayInFlight
 from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry
 from marshalix.gateway.validation import InputTooLargeError, validate_case_input
 from marshalix.models import (
@@ -175,9 +175,15 @@ async def create_case_api(
     cache = _replay_cache(settings) if agent_id is not None else None
     if cache is None:
         return await work()
-    result, is_replay = await cache.run_once(
-        ReplayCache.key(tenant_id, agent_id, raw_body), work
-    )
+    try:
+        result, is_replay = await cache.run_once(
+            ReplayCache.key(tenant_id, agent_id, raw_body), work
+        )
+    except ReplayInFlight:
+        raise HTTPException(
+            status_code=409,
+            detail="the same signed request is already being processed",
+        ) from None
     if is_replay:
         logger.warning("agent %s: replayed signed request for case %s — not re-executed",
                        agent_id, result.case_id)
@@ -194,7 +200,15 @@ def _replay_cache(settings) -> ReplayCache | None:
     if settings.replay_window_seconds <= 0:
         return None
     if _REPLAY is None or _REPLAY.window != settings.replay_window_seconds:
-        _REPLAY = ReplayCache(settings.replay_window_seconds)
+        # Kept beside a durable vault so a restart or a second replica does not
+        # forget which signed bodies were already processed (SEC-03).
+        durable = settings.vault_path not in ("", ":memory:")
+        _REPLAY = ReplayCache(
+            settings.replay_window_seconds,
+            path=settings.vault_path + ".replay" if durable else None,
+            encode=lambda r: r.model_dump_json(),
+            decode=CaseResponse.model_validate_json,
+        )
     return _REPLAY
 
 

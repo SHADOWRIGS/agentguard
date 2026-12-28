@@ -77,9 +77,16 @@ def get_executor() -> ExecutionEngine:
             )
         else:
             signing_key = settings.signing_key.encode()
+        # Durable idempotency next to a durable vault: a step that ran is not run
+        # again after a restart or by another replica sharing the file (SEC-03).
+        idem_path = (
+            None if settings.vault_path in ("", ":memory:")
+            else settings.vault_path + ".idempotency"
+        )
         _executor = ExecutionEngine(
             dry_run=settings.dry_run,
             signing_key=signing_key,
+            idempotency_path=idem_path,
         )
     return _executor
 

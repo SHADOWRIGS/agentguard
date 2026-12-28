@@ -20,6 +20,7 @@ from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry, sign_record
 from marshalix.governor.engine import GovernorEngine, _build_action_plan, _build_context
 from marshalix.governor.sign import sign_decision
 from marshalix.models import Decision, EvidenceBundle, Fact, VaultEventType, Verdict, canonical_json
+from marshalix.vault.store import ClaimTaken
 
 # Decisions that wait for a person: ESCALATE (a reviewer judges it) and CONFIRM (the
 # requester confirms the exact plan the Governor already allowed).
@@ -37,6 +38,17 @@ def _ttl(dec: dict[str, Any], sla_seconds: int, confirm_ttl_seconds: int | None)
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
+
+
+def _resolved_claim(case_id: str) -> str:
+    """One-shot key for the terminal human record of a case (approve / reject /
+    SLA / kill-switch). Taken atomically with that record, so concurrent
+    resolutions of one case get exactly one winner (audit 2026-12-28 SEC-03)."""
+    return f"{case_id}:resolved"
+
+
+def _first_approval_claim(case_id: str) -> str:
+    return f"{case_id}:first_approval"
 
 
 def _parse_ts(ts: str) -> datetime:
@@ -185,7 +197,11 @@ def expire_overdue(
                 "resolved_at": now.isoformat(),
             }
             payload["reviewer_signature"] = _reviewer_signature(payload, signing_key)
-            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
+            try:
+                vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload,
+                             claim=_resolved_claim(case_id))
+            except ClaimTaken:
+                continue  # resolved by someone else a moment ago
             expired += 1
     return expired
 
@@ -301,7 +317,11 @@ async def resolve(
                 "resolved_at": _utcnow().isoformat(),
             }
             payload["reviewer_signature"] = _reviewer_signature(payload, signing_key)
-            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
+            try:
+                vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload,
+                             claim=_resolved_claim(case_id))
+            except ClaimTaken:
+                return {"error": "case already resolved"}
             return {"case_id": case_id, "verdict": "DENY", "reason": "sla_timeout"}
 
     # Approving something no policy covers would execute nothing; refuse up front
@@ -363,7 +383,14 @@ async def resolve(
                 "policy_version": policy.version if policy else None,
             }
             _stamp_override(first, reviewer, reviewer_registry, signing_key)
-            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, first)
+            try:
+                vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, first,
+                             claim=_first_approval_claim(case_id))
+            except ClaimTaken:
+                return {
+                    "error": "another first approval was recorded at the same moment; "
+                    "reload the case and approve again as the second approver",
+                }
             return {
                 "case_id": case_id,
                 "verdict": "PENDING_SECOND_APPROVAL",
@@ -392,7 +419,14 @@ async def resolve(
         # Signed with the rest: the record says a requester confirmed, not a reviewer judged.
         override["kind"] = "confirmation"
     _stamp_override(override, reviewer, reviewer_registry, signing_key)
-    vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override)
+    # The pre-check above (_is_resolved) is only a fast path: two requests can
+    # both pass it. The claim makes "check resolved + write the override" one
+    # atomic step, so only one approval can ever reach the executor below.
+    try:
+        vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, override,
+                     claim=_resolved_claim(case_id))
+    except ClaimTaken:
+        return {"error": "case already resolved"}
 
     if not approved:
         return {"case_id": case_id, "verdict": "DENY", "resolved_by": reviewer}
@@ -468,7 +502,11 @@ def engage_kill_switch(
             "resolved_at": _utcnow().isoformat(),
         }
         _stamp_override(payload, f"kill_switch:{operator}", reviewer_registry, signing_key)
-        vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload)
+        try:
+            vault.append(VaultEventType.HUMAN_OVERRIDE, case_id, payload,
+                         claim=_resolved_claim(case_id))
+        except ClaimTaken:
+            continue  # resolved concurrently; nothing left to deny
         denied += 1
     record = {
         "operator": operator,
