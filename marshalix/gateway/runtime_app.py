@@ -41,7 +41,8 @@ from pydantic import BaseModel, Field
 
 from marshalix.config import assert_prod_safe, get_settings
 from marshalix.discovery.graph import AccessGraph, AgentEdge
-from marshalix.gateway.auth import caller_tenant, require_api_key
+from marshalix.gateway.auth import caller_tenant, require_api_key, require_approver
+from marshalix.governance.agent_control import AgentControl, AgentControlError, apply_mode
 from marshalix.gateway.deps import get_governor, get_vault
 from marshalix.governor.capability_tokens import CapabilityToken, CapabilityTokenIssuer
 from marshalix.models import EvidenceBundle, Fact, VaultEventType
@@ -251,6 +252,15 @@ async def evaluate(
     if not _INTENT_RE.fullmatch(req.intent):
         return await deny("MALFORMED_INTENT")
 
+    # 1b. Global kill-switch, then per-agent kill-switch and JIT rights.
+    from marshalix.gateway import approvals as _approvals
+
+    if _approvals.kill_switch_active(vault):
+        return await deny("KILL_SWITCH_ACTIVE")
+    control_rule, agent_state = AgentControl(vault).gate(tenant, req.agent_id, req.intent)
+    if control_rule:
+        return await deny(control_rule)
+
     # 2. Rate limit, per agent and per caller.
     if not rt.rate_limiter.allow(f"{tenant}:{req.agent_id}:{req.intent}") or not rt.caller_limiter.allow(caller):
         return await deny("RATE_LIMIT_EXCEEDED")
@@ -343,8 +353,21 @@ async def evaluate(
             verdict = "ESCALATE"
             rule = f"{rule}+" + "+".join(reasons)
 
+    # 9. Per-agent enforcement mode (observe / guide / confirm / block).
+    policy_verdict = verdict
+    verdict, enforced, guidance = apply_mode(agent_state.mode, verdict, rule)
+    extra["agent_mode"] = agent_state.mode
+    extra["enforced"] = enforced
+    if verdict != policy_verdict:
+        extra["policy_verdict"] = policy_verdict
+    if guidance:
+        extra["guidance"] = guidance
+    if agent_state.owner:
+        extra["agent_owner"] = agent_state.owner
+
+    # Nothing runs through the gateway on an unenforced (observe) verdict.
     token = (rt.tokens.issue(req.intent, req.args, subject=_subject(tenant, req.agent_id))
-             if verdict == "ALLOW" else None)
+             if verdict == "ALLOW" and enforced else None)
     return await _finalize(case_id, tenant, req, verdict, rule, token, extra)
 
 
@@ -489,3 +512,101 @@ async def shadow_replay(req: ShadowReplayRequest) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=f"candidate policy rejected: {exc}") from None
     finally:
         os.unlink(path)
+
+
+# --- Agent control: owner, mode, kill-switch, JIT rights, risk ---------------
+
+class _OwnerReq(BaseModel):
+    owner: str = Field(min_length=1, max_length=200)
+
+
+class _ModeReq(BaseModel):
+    mode: str = Field(pattern="^(observe|guide|confirm|block)$")
+
+
+class _KillReq(BaseModel):
+    reason: str = Field(default="", max_length=500)
+
+
+class _JitPrefixReq(BaseModel):
+    prefixes: list[str] = Field(default_factory=list, max_length=50)
+
+
+class _GrantReq(BaseModel):
+    intent: str = Field(min_length=1, max_length=200)
+    ttl_seconds: int = Field(gt=0, le=24 * 3600)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+def _ctl_tenant(key_tenant: str | None) -> str:
+    return key_tenant or "default"
+
+
+def _ctl(fn):
+    try:
+        return fn()
+    except AgentControlError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.get("/api/agents", dependencies=[Depends(require_api_key)])
+async def list_agents(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    tenant = _ctl_tenant(key_tenant)
+    ctl = AgentControl(get_vault())
+    seen = {s.agent_id for s in ctl.all_states(tenant)}
+    for e in get_vault().all_entries():
+        p = e.payload
+        if str(getattr(e.event_type, "value", e.event_type)) == "decision" and p.get("tenant_id", "default") == tenant:
+            seen.add(str(p.get("agent_id", "")))
+    agents = [ctl.risk(tenant, a) for a in sorted(x for x in seen if x)]
+    agents.sort(key=lambda r: -r["score"])
+    return {"tenant_id": tenant, "agents": agents}
+
+
+@app.get("/api/agents/{agent_id}", dependencies=[Depends(require_api_key)])
+async def get_agent(agent_id: str, key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    return AgentControl(get_vault()).risk(_ctl_tenant(key_tenant), agent_id)
+
+
+@app.post("/api/agents/{agent_id}/owner")
+async def set_agent_owner(agent_id: str, req: _OwnerReq, key_tenant: str | None = Depends(caller_tenant),
+                          who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).set_owner(_ctl_tenant(key_tenant), agent_id, req.owner, who))
+
+
+@app.post("/api/agents/{agent_id}/mode")
+async def set_agent_mode(agent_id: str, req: _ModeReq, key_tenant: str | None = Depends(caller_tenant),
+                         who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).set_mode(_ctl_tenant(key_tenant), agent_id, req.mode, who))
+
+
+@app.post("/api/agents/{agent_id}/kill")
+async def kill_agent(agent_id: str, req: _KillReq, key_tenant: str | None = Depends(caller_tenant),
+                     who: str = Depends(require_api_key)) -> dict[str, Any]:
+    """Any operator may stop an agent at once; bringing it back needs an approver."""
+    return _ctl(lambda: AgentControl(get_vault()).kill(_ctl_tenant(key_tenant), agent_id, req.reason, who))
+
+
+@app.post("/api/agents/{agent_id}/revive")
+async def revive_agent(agent_id: str, key_tenant: str | None = Depends(caller_tenant),
+                       who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).revive(_ctl_tenant(key_tenant), agent_id, who))
+
+
+@app.post("/api/agents/{agent_id}/jit-prefixes")
+async def set_agent_jit(agent_id: str, req: _JitPrefixReq, key_tenant: str | None = Depends(caller_tenant),
+                        who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).set_jit_prefixes(_ctl_tenant(key_tenant), agent_id, req.prefixes, who))
+
+
+@app.post("/api/agents/{agent_id}/grants")
+async def grant_agent(agent_id: str, req: _GrantReq, key_tenant: str | None = Depends(caller_tenant),
+                      who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).grant(
+        _ctl_tenant(key_tenant), agent_id, req.intent, req.ttl_seconds, who, req.reason))
+
+
+@app.delete("/api/agents/{agent_id}/grants/{grant_id}")
+async def revoke_agent_grant(agent_id: str, grant_id: str, key_tenant: str | None = Depends(caller_tenant),
+                             who: str = Depends(require_api_key)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).revoke_grant(_ctl_tenant(key_tenant), agent_id, grant_id, who))

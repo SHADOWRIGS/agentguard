@@ -145,6 +145,12 @@ class MarshalixMiddleware:
                 return decision
             raise MarshalixBlocked(intent, decision) from exc
 
+        if decision.get("enforced") is False:
+            # The agent is in observe mode on the server: record only, the
+            # agent's own runtime decides (and nothing runs through Marshalix).
+            logger.warning("[OBSERVE] %s for %s: %s %s", intent, agent_id,
+                           decision.get("verdict"), decision.get("matched_rule"))
+            return decision
         if decision.get("verdict") != "ALLOW" or not decision.get("capability_token"):
             if self.shadow:
                 logger.warning("[SHADOW] would block %s for %s: %s %s", intent, agent_id,
