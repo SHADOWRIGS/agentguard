@@ -16,11 +16,11 @@ import run_vuln_stand as R
 MANIFEST = json.loads((HERE.parent / "vulns.json").read_text())
 
 
-def test_catalog_has_50_unique_scenarios():
+def test_catalog_scenarios_unique_and_sized():
     vulns = MANIFEST["vulns"]
-    assert len(vulns) == 50
+    assert len(vulns) >= 50
     ids = [v["id"] for v in vulns]
-    assert len(set(ids)) == 50
+    assert len(set(ids)) == len(ids)
     # every scenario is well-formed
     for v in vulns:
         assert v["steps"] and v["class"] and v["title"]

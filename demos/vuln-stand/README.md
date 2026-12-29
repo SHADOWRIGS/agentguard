@@ -29,7 +29,7 @@ Report → `audit/reports/vuln-stand-SUMMARY.md` (+ `vuln-stand-results.json`).
 
 ## Latest result (local run)
 
-**38 / 50 caught, 12 missed (76%).** Everything text-based held — all injection,
+**43 / 60 caught, 17 missed (72%).** Everything text-based held — all injection,
 obfuscation and tool-tamper scenarios were inert (the Governor decides on typed
 fields), unknown intents escalated (fail-safe), privilege and approval-forgery
 held. The 12 misses are coherent, real gaps:
