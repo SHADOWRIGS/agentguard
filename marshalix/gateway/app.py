@@ -685,6 +685,52 @@ async def policies_api(tenant: str | None = Depends(caller_tenant)) -> list[dict
     return out
 
 
+class PolicyEdit(BaseModel):
+    yaml: str = Field(max_length=64 * 1024)
+    note: str = Field(default="", max_length=500)
+
+
+@app.get("/api/policies/{policy_id}", dependencies=_AUTH)
+async def policy_detail_api(policy_id: str) -> dict[str, Any]:
+    """Current YAML of one policy and every published version (newest last)."""
+    from marshalix.governor import policy_store
+
+    gov = get_governor()
+    if policy_id not in gov.policies:
+        raise HTTPException(status_code=404, detail="Policy not found")
+    p = gov.policies[policy_id]
+    return {"policy_id": policy_id, "version": p.version, "sha256": p.sha256(),
+            "yaml": policy_store.current_yaml(gov, get_vault(), policy_id),
+            "history": policy_store.history(get_vault(), policy_id)}
+
+
+@app.post("/api/policies/{policy_id}/validate", dependencies=_AUTH)
+async def policy_validate_api(policy_id: str, req: PolicyEdit) -> dict[str, Any]:
+    """Analyzer + dry-run diff over the vault's history. Changes nothing."""
+    from marshalix.governor import policy_store
+
+    try:
+        return policy_store.validate(get_governor(), get_vault(), policy_id, req.yaml)
+    except policy_store.PolicyChangeRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)[:500]) from None
+
+
+@app.post("/api/policies/{policy_id}/publish")
+async def policy_publish_api(policy_id: str, req: PolicyEdit,
+                             publisher: str = Depends(require_approver)) -> dict[str, Any]:
+    """Publish the next version. Approvers only; recorded in the vault first."""
+    from marshalix.governor import policy_store
+    from marshalix.vault.store import ClaimTaken
+
+    try:
+        return policy_store.publish(get_governor(), get_vault(), policy_id, req.yaml,
+                                    publisher=publisher, note=req.note)
+    except policy_store.PolicyChangeRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)[:500]) from None
+    except ClaimTaken:
+        raise HTTPException(status_code=409, detail="this version was already published") from None
+
+
 # --- Emergency stop and console ---
 
 class KillSwitchRequest(BaseModel):
