@@ -337,6 +337,17 @@ async def evaluate(
         "cost": cost_state,
     }
 
+    # 7b. MCP catalog: a pinned server's manifest must not have changed, and
+    # the tool must be one that was reviewed (rug-pull / tool-swap).
+    from marshalix.mcp_catalog import McpCatalog
+
+    mcp_verdict, mcp_rule = McpCatalog(vault).check_call(
+        tenant, req.intent, req.args, os.getenv("MARSHALIX_MCP_CATALOG", "known").lower())
+    if mcp_verdict == "DENY":
+        verdict, rule = "DENY", mcp_rule
+    elif mcp_verdict == "ESCALATE" and verdict in ("ALLOW", "ESCALATE"):
+        verdict, rule = "ESCALATE", f"{rule}+{mcp_rule}"
+
     # 8. Guards can only tighten an ALLOW.
     if verdict == "ALLOW":
         reasons = []
@@ -610,3 +621,75 @@ async def grant_agent(agent_id: str, req: _GrantReq, key_tenant: str | None = De
 async def revoke_agent_grant(agent_id: str, grant_id: str, key_tenant: str | None = Depends(caller_tenant),
                              who: str = Depends(require_api_key)) -> dict[str, Any]:
     return _ctl(lambda: AgentControl(get_vault()).revoke_grant(_ctl_tenant(key_tenant), agent_id, grant_id, who))
+
+
+# --- MCP server catalog ---------------------------------------------------------
+
+class _McpServerReq(BaseModel):
+    name: str = Field(min_length=1, max_length=48)
+    url: str = Field(default="", max_length=500)
+    auth: bool = False
+    publisher_verified: bool = False
+    tools: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
+
+
+class _McpPinReq(BaseModel):
+    fingerprint: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+def _mcp(fn):
+    from marshalix.mcp_catalog import CatalogError
+
+    try:
+        return fn()
+    except CatalogError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.post("/api/mcp/score", dependencies=[Depends(require_api_key)])
+async def mcp_score(req: _McpServerReq) -> dict[str, Any]:
+    """Score a manifest without storing it."""
+    from marshalix.mcp_catalog import score_manifest
+
+    return _mcp(lambda: score_manifest(req.model_dump()))
+
+
+@app.post("/api/mcp/servers")
+async def mcp_register(req: _McpServerReq, key_tenant: str | None = Depends(caller_tenant),
+                       who: str = Depends(require_api_key)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    return _mcp(lambda: McpCatalog(get_vault()).register(_ctl_tenant(key_tenant), req.model_dump(), who))
+
+
+@app.get("/api/mcp/servers", dependencies=[Depends(require_api_key)])
+async def mcp_list(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    return {"servers": McpCatalog(get_vault()).list(_ctl_tenant(key_tenant))}
+
+
+@app.get("/api/mcp/servers/{name}", dependencies=[Depends(require_api_key)])
+async def mcp_get(name: str, key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    s = McpCatalog(get_vault()).get(_ctl_tenant(key_tenant), name)
+    if s is None:
+        raise HTTPException(status_code=404, detail="unknown server")
+    return s
+
+
+@app.post("/api/mcp/servers/{name}/pin")
+async def mcp_pin(name: str, req: _McpPinReq, key_tenant: str | None = Depends(caller_tenant),
+                  who: str = Depends(require_approver)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    return _mcp(lambda: McpCatalog(get_vault()).pin(_ctl_tenant(key_tenant), name, req.fingerprint, who))
+
+
+@app.post("/api/mcp/servers/{name}/unpin")
+async def mcp_unpin(name: str, key_tenant: str | None = Depends(caller_tenant),
+                    who: str = Depends(require_api_key)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    return _mcp(lambda: McpCatalog(get_vault()).unpin(_ctl_tenant(key_tenant), name, who))

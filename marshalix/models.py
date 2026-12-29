@@ -61,6 +61,7 @@ class VaultEventType(StrEnum):
     KILL_SWITCH = "kill_switch"
     ANCHOR = "anchor"
     AGENT_CONTROL = "agent_control"
+    MCP_CATALOG = "mcp_catalog"
 
 
 class ExecutionStatus(StrEnum):
