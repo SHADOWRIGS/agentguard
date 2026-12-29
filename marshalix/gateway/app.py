@@ -422,6 +422,28 @@ async def verify_journal_api(tenant: str | None = Depends(caller_tenant)) -> dic
     return result
 
 
+@app.post("/api/journal/anchor")
+async def anchor_journal_api(_who: str = Depends(require_approver)) -> dict[str, Any]:
+    """Publish a checkpoint (count, last hash, Merkle root) to the configured
+    external anchor (MARSHALIX_ANCHOR_PROVIDER) and record the receipt."""
+    from marshalix.vault.anchor import anchor_now, build_anchor_provider
+
+    prov = build_anchor_provider()
+    if prov is None:
+        raise HTTPException(status_code=409, detail="no external anchor configured (MARSHALIX_ANCHOR_PROVIDER)")
+    return anchor_now(get_vault(), prov)
+
+
+@app.get("/api/journal/anchors", dependencies=_AUTH)
+async def verify_anchors_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Re-check every recorded anchor against today's chain and the outside anchor."""
+    from marshalix.vault.anchor import build_anchor_provider, verify_anchors
+
+    if tenant is not None:
+        raise HTTPException(status_code=403, detail="anchors cover the whole journal")
+    return verify_anchors(get_vault(), build_anchor_provider())
+
+
 @app.get("/api/shadow-scan", dependencies=_AUTH)
 async def shadow_scan_api(
     hours: float = Query(default=48, gt=0, le=24 * 31),

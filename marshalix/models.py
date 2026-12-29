@@ -59,6 +59,7 @@ class VaultEventType(StrEnum):
     EXECUTION_RESULT = "execution_result"
     POLICY_CHANGED = "policy_changed"
     KILL_SWITCH = "kill_switch"
+    ANCHOR = "anchor"
 
 
 class ExecutionStatus(StrEnum):
