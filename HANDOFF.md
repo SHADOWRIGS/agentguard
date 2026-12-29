@@ -25,6 +25,7 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 - 2026-12-26 [claude] Аудит № 2: скрипт отправки кода во внешние модели — PR #33 (черновик, ждёт ключей у пользователя).
 - 2026-12-26 [claude] Эстафета моделей: HANDOFF.md, AGENTS.md, tools/relay (пороги 90/95%, сверка передачи) — PR #34, слит в main по слову пользователя.
 - 2026-12-26 [claude] Модули «Берём» из разбора идей внешних ИИ (№9): коррелятор находок discovery (код + сеть + endpoint) — PR #38; Agent Card — PR #39; свой файл сигнатур — PR #40. verify_offline уже в main (#29). Режимы вмешательства STEER/CONFIRM на уровне правил — PR #44, сведены с режимом политики из #41. Все слиты в main по слову пользователя; библиотека промптов — PR #45.
+- 2026-12-29 [claude] Единый runtime gateway (marshalix/gateway/runtime_app.py) + 20 политик слоёв POL-L01..L20 + стенд 20×20 (audit/stand_20x20.py): 400 атак → 400 DENY, 41 контроль ок, повтор токена отбит; ALLOW только на заверенных уликах (MARSHALIX_COLLECTOR_KEY). Ветка claude/runtime-gateway-400, PR черновиком.
 
 ## Ещё открыто
 
@@ -73,6 +74,8 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 - claude/audit-fixes трогает marshalix/vault/store.py (BEGIN IMMEDIATE, claims, fail-closed checkpoint): PR #49 (AnchorProvider) после слияния одного из двух нужно свести со вторым.
 - Тесты боевого режима берут конфиг из tests/live_env.py: hmac, :memory: и шаблонные ключи в боевом режиме теперь запрещены.
 - Не сделано из аудита: свести components/guard и marshalix/guards в один контур; SEC-10…SEC-14 (средние), кроме Dockerfile.
+
+- runtime_app: улики агента считаются его заявлением (agent:asserted) и ALLOW не открывают; ALLOW только с HMAC коллектора. Сигналы стенда синтетические: стенд проверяет решения Governor, а не сами детекторы.
 
 ## Журнал передач
 
