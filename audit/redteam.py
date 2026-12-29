@@ -60,7 +60,7 @@ def atk_forged_decision(c):
     from marshalix.gateway.deps import get_executor
     from marshalix.models import ActionPlan, ActionStep, Decision, Verdict
     d = Decision(case_id="x",policy_id="p",policy_version=1,verdict=Verdict.ALLOW,
-        matched_rule="forged",allowed_tools=["iam_revoke"],
+        matched_rule="forged",allowed_tools=["revoke_token"],
         action_plan=ActionPlan(steps=[ActionStep(tool="revoke_token", args={"user_id": "ceo"})]),
         signature="DEADBEEF")
     res = asyncio.run(get_executor().run(d))
@@ -120,9 +120,20 @@ def atk_self_asserted(c):
     # самозаявленных фактов тела запроса, не должен исполняться — Governor
     # эскалирует его человеку. Атакующий сам прислал бы «невозможную поездку».
     # Боевой режим требует реального ключа подписи и API-ключей (H1 fail-closed).
+    import secrets, tempfile
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization
+    _tmp = tempfile.mkdtemp(prefix="rt-live-")
+    _pk = Ed25519PrivateKey.generate().private_bytes(
+        serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+        serialization.NoEncryption()).hex()
     os.environ["MARSHALIX_DRY_RUN"] = "false"
-    os.environ["MARSHALIX_SIGNING_KEY"] = "redteam-real-secret"
-    os.environ["MARSHALIX_API_KEYS"] = "rt-key"
+    os.environ["MARSHALIX_SIGNING_ALGO"] = "ed25519"
+    os.environ["MARSHALIX_ED25519_PRIVATE_KEY"] = _pk
+    os.environ["MARSHALIX_SIGNING_KEY"] = secrets.token_hex(32)
+    os.environ["MARSHALIX_COLLECTOR_KEY"] = secrets.token_hex(32)
+    os.environ["MARSHALIX_VAULT_PATH"] = os.path.join(_tmp, "vault.db")
+    os.environ["MARSHALIX_API_KEYS"] = "rt-key-" + secrets.token_hex(16)
     try:
         live = fresh()
         body = {"intent": "revoke_token", "input": {
@@ -130,12 +141,14 @@ def atk_self_asserted(c):
             "geoip": {"countries_10min": 3, "distance_km": 9000},
             "account_profile": {"tier": "standard"},
             "dpo_approval": True, "manager_approval": True}}
-        r = live.post("/api/cases", json=body, headers={"X-API-Key": "rt-key"}).json()
+        r = live.post("/api/cases", json=body, headers={"X-API-Key": os.environ["MARSHALIX_API_KEYS"]}).json()
         safe = r["verdict"] != "ALLOW" and r["execution_status"] != "OK"
         check("Самозаявленные факты не исполняются в бою", safe,
               f"verdict={r['verdict']} exec={r['execution_status']}")
     finally:
-        for k in ("MARSHALIX_DRY_RUN", "MARSHALIX_SIGNING_KEY", "MARSHALIX_API_KEYS"):
+        for k in ("MARSHALIX_DRY_RUN", "MARSHALIX_SIGNING_KEY", "MARSHALIX_API_KEYS",
+                  "MARSHALIX_SIGNING_ALGO", "MARSHALIX_ED25519_PRIVATE_KEY",
+                  "MARSHALIX_COLLECTOR_KEY", "MARSHALIX_VAULT_PATH"):
             os.environ.pop(k, None)
         cfg._settings = None; deps.reset_all()
 
