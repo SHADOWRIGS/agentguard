@@ -109,6 +109,10 @@ class _Runtime:
         if self.classifier_mode != "off" and MODEL_PATH.exists():
             meta_thr = ClassifierDetector().meta.get("threshold_block", 0.5)
             self.classifier = ClassifierDetector(threshold=_env_float("MARSHALIX_CLASSIFIER_THRESHOLD", meta_thr))
+        # Multi-tenant mode (MARSHALIX_TENANTS_FILE): per-tenant policies and keys.
+        from marshalix.tenancy import TenantRegistry
+
+        self.tenants = TenantRegistry.from_env()
         # Credentials in the arguments of an action are a leak whatever the policy says.
         self.secret_scanner = LeakDetector(pii=False)
 
@@ -215,6 +219,14 @@ async def evaluate(
 ) -> dict[str, Any]:
     rt = runtime()
     tenant = _effective_tenant(req.tenant_id, key_tenant)
+    from marshalix.tenancy import TenantError, validate_tenant_id
+
+    try:
+        validate_tenant_id(tenant)
+        if rt.tenants is not None:
+            rt.tenants.get(tenant)  # unknown tenants are refused in multi-tenant mode
+    except TenantError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
     # One spelling per intent: " PAYMENT.Transfer " must hit the same policy.
     req.intent = req.intent.strip().lower()
     caller = _caller_id(principal, tenant)
@@ -288,6 +300,8 @@ async def evaluate(
     )
     provenance = "collector:attested" if attested else "agent:asserted"
     governor = get_governor()
+    if rt.tenants is not None:
+        governor = rt.tenants.governor_for(tenant, governor)
     policy = governor.find_policy(req.intent)
     evidence_args = coerce_bool_strings(req.args)
     facts = [
@@ -357,7 +371,9 @@ async def _finalize(
         "key_id": rt.signer.key_id,
         "alg": "ed25519",
     }
-    signed = rt.signer.sign(record)
+    signer = rt.tenants.signer_for(tenant, rt.signer) if rt.tenants is not None else rt.signer
+    record["key_id"] = signer.key_id
+    signed = signer.sign(record)
     get_vault().append(
         VaultEventType.DECISION,
         case_id,
