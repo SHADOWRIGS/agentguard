@@ -19,6 +19,9 @@ deny_if:
 - id: D3
   when: payment_ctx_replay_idempotency
   description: Idempotency key replay
+- id: D4
+  when: payment_ctx_amount < 0
+  description: 'Negative amount: money would move the other way'
 allow_if:
 - id: A1
   when: payment_ctx_amount > 0 and payment_ctx_amount <= 5000 and payment_ctx_verified

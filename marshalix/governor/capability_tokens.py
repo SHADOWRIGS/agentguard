@@ -27,6 +27,8 @@ class CapabilityToken:
     args_hash: str
     expires_at: float
     signature: str
+    # Who may use it (e.g. "tenant/agent"). Empty means anyone holding the token.
+    subject: str = ""
 
 
 class CapabilityTokenIssuer:
@@ -44,22 +46,29 @@ class CapabilityTokenIssuer:
         raw = json.dumps(args, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode()
         return hashlib.sha256(raw).hexdigest()
 
-    def _sign(self, token_id: str, action: str, args_hash: str, expires_at: float) -> str:
-        msg = f"{token_id}|{action}|{args_hash}|{expires_at:.3f}".encode()
-        return hmac.new(self._key, msg, hashlib.sha256).hexdigest()
+    def _sign(self, token_id: str, action: str, args_hash: str, expires_at: float, subject: str = "") -> str:
+        msg = f"{token_id}|{action}|{args_hash}|{expires_at:.3f}"
+        if subject:
+            msg += f"|{subject}"
+        return hmac.new(self._key, msg.encode(), hashlib.sha256).hexdigest()
 
-    def issue(self, action: str, args: dict[str, Any], ttl_sec: float | None = None) -> CapabilityToken:
+    def issue(self, action: str, args: dict[str, Any], ttl_sec: float | None = None,
+              subject: str = "") -> CapabilityToken:
         token_id = secrets.token_hex(12)
         canon = action.strip().lower()
         args_hash = self.hash_args(args)
         # Rounded to the precision that is signed, so the token survives a JSON round trip.
         expires_at = round(time.time() + (ttl_sec if ttl_sec is not None else self._default_ttl), 3)
-        sig = self._sign(token_id, canon, args_hash, expires_at)
-        return CapabilityToken(token_id, canon, args_hash, expires_at, sig)
+        sig = self._sign(token_id, canon, args_hash, expires_at, subject)
+        return CapabilityToken(token_id, canon, args_hash, expires_at, sig, subject)
 
-    def consume(self, token: CapabilityToken, action: str, args: dict[str, Any]) -> tuple[bool, str]:
+    def consume(self, token: CapabilityToken, action: str, args: dict[str, Any],
+                subject: str = "") -> tuple[bool, str]:
+        """``subject`` is who is presenting the token, as the server works it out
+        (never as the request claims it); a token issued to someone else fails
+        its signature check."""
         # Signature first: an attacker must not learn anything from a forged token.
-        expected = self._sign(token.token_id, token.action, token.args_hash, token.expires_at)
+        expected = self._sign(token.token_id, token.action, token.args_hash, token.expires_at, subject)
         if not hmac.compare_digest(expected, token.signature):
             return False, "INVALID_SIGNATURE"
         if token.token_id in self._used:

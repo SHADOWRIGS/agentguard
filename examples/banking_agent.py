@@ -3,7 +3,7 @@
 Start the gateway, then the agent:
 
     MARSHALIX_COLLECTOR_KEY=demo-collector uvicorn marshalix.gateway.runtime_app:app --port 8000 &
-    MARSHALIX_COLLECTOR_KEY=demo-collector python3 tools/banking_agent_demo.py
+    MARSHALIX_COLLECTOR_KEY=demo-collector python3 examples/banking_agent.py
 
 In a bank the collector key sits with the systems that vouch for evidence (core
 banking, IAM, approvals), never with the agent. Here the demo plays both roles so
@@ -39,7 +39,7 @@ class BankingAgent:
             if d["verdict"] != "ALLOW" or not d.get("capability_token"):
                 return {"executed": False, "verdict": d["verdict"], "rule": d["matched_rule"]}
             r = client.post(f"{self.gateway_url}/v1/execute", json={
-                "case_id": d["case_id"], "agent_id": self.agent_id, "action": intent, "args": args,
+                "case_id": d["case_id"], "agent_id": self.agent_id, "tenant_id": "bank-eu", "action": intent, "args": args,
                 **d["capability_token"],
             })
             r.raise_for_status()

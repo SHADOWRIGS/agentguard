@@ -31,6 +31,7 @@ import json
 import logging
 import math
 import os
+import re
 import uuid
 from contextlib import asynccontextmanager
 from typing import Any
@@ -45,6 +46,7 @@ from marshalix.gateway.deps import get_governor, get_vault
 from marshalix.governor.capability_tokens import CapabilityToken, CapabilityTokenIssuer
 from marshalix.models import EvidenceBundle, Fact, VaultEventType
 from marshalix.notifications.dispatcher import send_alert
+from marshalix.remediation.payload_scan import coerce_bool_strings, scan_payload
 from marshalix.remediation.rag_integrity import check_rag_document_integrity
 from marshalix.resilience.cost_guard import AgentCostGuard
 from marshalix.resilience.rate_limiter import TenantRateLimiter
@@ -76,7 +78,17 @@ class _Runtime:
             rate_per_sec=_env_float("MARSHALIX_RATE_PER_SEC", 10.0),
             capacity=_env_float("MARSHALIX_RATE_CAPACITY", 20.0),
         )
+        # Per caller (API key + tenant) as well as per agent: an attacker can mint
+        # agent_ids, so a per-agent limit alone is bypassed by rotating them.
+        self.caller_limiter = TenantRateLimiter(
+            rate_per_sec=_env_float("MARSHALIX_TENANT_RATE_PER_SEC", 100.0),
+            capacity=_env_float("MARSHALIX_TENANT_RATE_CAPACITY", 200.0),
+        )
         self.cost_guard = AgentCostGuard(max_budget_usd=_env_float("MARSHALIX_AGENT_BUDGET_USD", 50.0))
+        self.caller_budget = AgentCostGuard(max_budget_usd=_env_float("MARSHALIX_TENANT_BUDGET_USD", 500.0))
+        # A deny rule that cannot be evaluated (type confusion: amount "50000") is a
+        # DENY on the runtime path, not a trip to the human queue.
+        self.rule_error_verdict = os.getenv("MARSHALIX_RULE_ERROR_VERDICT", "DENY").upper()
         self.behavior = BehavioralAnomalyDetector(window_size=100)
         self.graph = AccessGraph()
         self.collector_key = os.getenv("MARSHALIX_COLLECTOR_KEY", "")
@@ -142,12 +154,25 @@ class EvaluateRequest(BaseModel):
 class ExecuteRequest(BaseModel):
     case_id: str
     agent_id: str
+    tenant_id: str = "default"
     action: str
     args: dict[str, Any]
     token_id: str
     args_hash: str
     expires_at: float
     signature: str
+    subject: str = ""  # echoed from the token; ignored, the server works it out itself
+
+
+_INTENT_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+){0,4}$")
+
+
+def _caller_id(principal: str, tenant: str) -> str:
+    return hashlib.sha256(f"{principal}|{tenant}".encode()).hexdigest()[:16]
+
+
+def _subject(tenant: str, agent_id: str) -> str:
+    return f"{tenant}/{agent_id}"
 
 
 def _effective_tenant(req_tenant: str, key_tenant: str | None) -> str:
@@ -164,9 +189,16 @@ async def health() -> dict[str, Any]:
 
 
 @app.post("/v1/evaluate", dependencies=[Depends(require_api_key)])
-async def evaluate(req: EvaluateRequest, key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+async def evaluate(
+    req: EvaluateRequest,
+    key_tenant: str | None = Depends(caller_tenant),
+    principal: str = Depends(require_api_key),
+) -> dict[str, Any]:
     rt = runtime()
     tenant = _effective_tenant(req.tenant_id, key_tenant)
+    # One spelling per intent: " PAYMENT.Transfer " must hit the same policy.
+    req.intent = req.intent.strip().lower()
+    caller = _caller_id(principal, tenant)
     case_id = f"case_{uuid.uuid4().hex[:12]}"
     vault = get_vault()
     vault.append(VaultEventType.CASE_OPENED, case_id, {
@@ -184,20 +216,32 @@ async def evaluate(req: EvaluateRequest, key_tenant: str | None = Depends(caller
     if _has_non_finite(req.args) or not math.isfinite(req.estimated_cost_usd):
         return await deny("NON_FINITE_INPUT")
 
-    # 2. Rate limit.
-    if not rt.rate_limiter.allow(f"{tenant}:{req.agent_id}:{req.intent}"):
+    if not _INTENT_RE.fullmatch(req.intent):
+        return await deny("MALFORMED_INTENT")
+
+    # 2. Rate limit, per agent and per caller.
+    if not rt.rate_limiter.allow(f"{tenant}:{req.agent_id}:{req.intent}") or not rt.caller_limiter.allow(caller):
         return await deny("RATE_LIMIT_EXCEEDED")
 
-    # 3. Budget.
-    cost_state = rt.cost_guard.charge(req.agent_id, req.estimated_cost_usd)
-    if cost_state["action"] == "DENY":
+    # 3. Budget, per agent and per caller.
+    cost_state = rt.cost_guard.charge(f"{tenant}/{req.agent_id}", req.estimated_cost_usd)
+    caller_cost = rt.caller_budget.charge(caller, req.estimated_cost_usd)
+    if cost_state["action"] == "DENY" or caller_cost["action"] == "DENY":
         return await deny("BUDGET_EXCEEDED", {"cost": cost_state})
+    if caller_cost["action"] == "ESCALATE":
+        cost_state = {**cost_state, "action": "ESCALATE"}
 
     # 4. RAG / prompt-injection guard.
     if req.rag_context:
         rag = check_rag_document_integrity(req.rag_context)
         if not rag.passed:
             return await deny(rag.reason, {"flagged": rag.flagged_items})
+
+    # 4b. Payload detectors over every value the agent sent (injection in a
+    # description, homoglyph IBAN, SSRF URL, shell/SQL injection, key collisions).
+    findings = scan_payload(req.args, req.rag_context)
+    if findings:
+        return await deny(findings[0][0], {"findings": [f"{r}@{p}" for r, p in findings[:10]]})
 
     # 5. Behaviour.
     anomaly = rt.behavior.observe(req.agent_id, req.intent, payload_bytes)
@@ -212,9 +256,10 @@ async def evaluate(req: EvaluateRequest, key_tenant: str | None = Depends(caller
     provenance = "collector:attested" if attested else "agent:asserted"
     governor = get_governor()
     policy = governor.find_policy(req.intent)
+    evidence_args = coerce_bool_strings(req.args)
     facts = [
         Fact(type=k, value=v if isinstance(v, dict) else {"raw": v}, provenance=provenance)
-        for k, v in req.args.items()
+        for k, v in evidence_args.items()
     ]
     bundle = EvidenceBundle(case_id=case_id, facts=facts)
     bundle.compute_hash()
@@ -225,6 +270,8 @@ async def evaluate(req: EvaluateRequest, key_tenant: str | None = Depends(caller
     decision = governor.govern(bundle, [], policy)
     verdict = decision.verdict.value
     rule = decision.matched_rule or "DEFAULT"
+    if rule.startswith("rule_error:") and rt.rule_error_verdict == "DENY":
+        verdict = "DENY"
     extra: dict[str, Any] = {
         "policy_id": decision.policy_id,
         "policy_version": decision.policy_version,
@@ -246,7 +293,8 @@ async def evaluate(req: EvaluateRequest, key_tenant: str | None = Depends(caller
             verdict = "ESCALATE"
             rule = f"{rule}+" + "+".join(reasons)
 
-    token = rt.tokens.issue(req.intent, req.args) if verdict == "ALLOW" else None
+    token = (rt.tokens.issue(req.intent, req.args, subject=_subject(tenant, req.agent_id))
+             if verdict == "ALLOW" else None)
     return await _finalize(case_id, tenant, req, verdict, rule, token, extra)
 
 
@@ -297,9 +345,15 @@ async def _finalize(
 
 
 @app.post("/v1/execute", dependencies=[Depends(require_api_key)])
-async def execute_with_token(req: ExecuteRequest) -> dict[str, Any]:
-    """Run only with a one-shot capability token (TOCTOU and replay protection)."""
+async def execute_with_token(
+    req: ExecuteRequest, key_tenant: str | None = Depends(caller_tenant)
+) -> dict[str, Any]:
+    """Run only with a one-shot capability token (TOCTOU and replay protection).
+
+    The token is bound to the tenant and agent it was issued to: a token taken by
+    another agent fails its signature check."""
     rt = runtime()
+    tenant = _effective_tenant(req.tenant_id, key_tenant)
     tok = CapabilityToken(
         token_id=req.token_id,
         action=req.action.strip().lower(),
@@ -307,7 +361,7 @@ async def execute_with_token(req: ExecuteRequest) -> dict[str, Any]:
         expires_at=req.expires_at,
         signature=req.signature,
     )
-    ok, reason = rt.tokens.consume(tok, req.action, req.args)
+    ok, reason = rt.tokens.consume(tok, req.action, req.args, subject=_subject(tenant, req.agent_id))
     if not ok:
         raise HTTPException(status_code=403, detail=f"Execution refused: {reason}")
     try:

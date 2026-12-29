@@ -47,7 +47,8 @@ class MarshallXClient:
     def execute(self, decision: dict[str, Any], agent_id: str, intent: str, args: dict[str, Any]) -> dict[str, Any]:
         r = self._client.post(
             f"{self.base_url}/v1/execute",
-            json={"case_id": decision["case_id"], "agent_id": agent_id, "action": intent, "args": args,
+            json={"case_id": decision["case_id"], "agent_id": agent_id, "tenant_id": self.tenant_id,
+                  "action": intent, "args": args,
                   **decision["capability_token"]},
             headers=self.headers,
         )

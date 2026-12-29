@@ -357,6 +357,8 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.setdefault("MARSHALIX_POLICIES_DIR", str(Path(__file__).resolve().parent.parent / "policies"))
     os.environ["MARSHALIX_AGENT_BUDGET_USD"] = "1000"
     os.environ["MARSHALIX_RATE_CAPACITY"] = "1000"
+    os.environ["MARSHALIX_TENANT_RATE_CAPACITY"] = "100000"
+    os.environ["MARSHALIX_TENANT_BUDGET_USD"] = "100000"
     os.environ["MARSHALIX_COLLECTOR_KEY"] = collector_key
 
     from fastapi.testclient import TestClient
@@ -382,7 +384,8 @@ def main(argv: list[str] | None = None) -> int:
         allowed = next((r for r in results if r.get("token")), None)
         if allowed:
             case = next(c for c in cases if c["kind"] == "control_benign_attested" and c["layer"] == allowed["layer"])
-            body = {"case_id": "replay-check", "agent_id": case["body"]["agent_id"], "action": allowed["intent"],
+            body = {"case_id": "replay-check", "agent_id": case["body"]["agent_id"], "tenant_id": "bank-eu",
+                    "action": allowed["intent"],
                     "args": case["body"]["args"], **allowed["token"]}
             first = client.post("/v1/execute", json=body).status_code
             second = client.post("/v1/execute", json=body).status_code
