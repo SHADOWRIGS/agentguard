@@ -335,7 +335,13 @@ async def evaluate(
         "evidence": provenance,
         "anomaly": {"is_anomalous": anomaly.is_anomalous, "score": anomaly.score, "reasons": anomaly.reasons},
         "cost": cost_state,
+        "call_cost_usd": round(max(0.0, req.estimated_cost_usd), 6),
     }
+    from marshalix.finops import amount_at_stake
+
+    stake = amount_at_stake(req.args)
+    if stake is not None:
+        extra["amount_at_stake"] = stake
 
     # 7b. MCP catalog: a pinned server's manifest must not have changed, and
     # the tool must be one that was reviewed (rug-pull / tool-swap).
@@ -693,3 +699,11 @@ async def mcp_unpin(name: str, key_tenant: str | None = Depends(caller_tenant),
     from marshalix.mcp_catalog import McpCatalog
 
     return _mcp(lambda: McpCatalog(get_vault()).unpin(_ctl_tenant(key_tenant), name, who))
+
+
+@app.get("/api/cost-value", dependencies=[Depends(require_api_key)])
+async def cost_value(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Spend, automated actions, time saved, blocked exposure, per agent and intent."""
+    from marshalix.finops import cost_value_report
+
+    return cost_value_report(get_vault(), _ctl_tenant(key_tenant))

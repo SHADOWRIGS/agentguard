@@ -13,9 +13,14 @@ DENY_PAY = {"payment_ctx": {**SAFE_PAY["payment_ctx"], "iban_homoglyph": True}}
 
 def test_apply_mode_table():
     assert apply_mode("block", "DENY", "R") == ("DENY", True, "")
-    assert apply_mode("confirm", "DENY", "R") == ("ESCALATE", True, "")
+    assert apply_mode("confirm", "DENY", "R") == ("DENY", True, "")
+    assert apply_mode("confirm", "ALLOW", "R") == ("ESCALATE", True, "")
     v, e, g = apply_mode("guide", "DENY", "R1")
-    assert v == "STEER" and e and "R1" in g
+    assert v == "DENY" and e and "R1" in g
+    # no mode ever loosens a verdict
+    for m in ("observe", "guide", "confirm", "block"):
+        for v in ("DENY", "ESCALATE", "STEER"):
+            assert apply_mode(m, v, "R")[0] != "ALLOW"
     assert apply_mode("observe", "DENY", "R") == ("DENY", False, "")
     assert apply_mode("guide", "ALLOW", "R") == ("ALLOW", True, "")
 
@@ -71,11 +76,13 @@ def test_kill_switch_blocks_even_safe_calls(gw):  # noqa: F811
 def test_modes_end_to_end(gw):  # noqa: F811
     assert _eval(gw, "payment.transfer", DENY_PAY)["verdict"] == "DENY"
     gw.post("/api/agents/bot-1/mode", json={"mode": "confirm"})
-    d = _eval(gw, "payment.transfer", DENY_PAY)
-    assert d["verdict"] == "ESCALATE" and d["policy_verdict"] == "DENY" and d["agent_mode"] == "confirm"
+    d = _eval(gw, "payment.transfer", SAFE_PAY)
+    assert d["verdict"] == "ESCALATE" and d["policy_verdict"] == "ALLOW" and d["agent_mode"] == "confirm"
+    assert not d["capability_token"]
+    assert _eval(gw, "payment.transfer", DENY_PAY)["verdict"] == "DENY"
     gw.post("/api/agents/bot-1/mode", json={"mode": "guide"})
     d = _eval(gw, "payment.transfer", DENY_PAY)
-    assert d["verdict"] == "STEER" and d["guidance"] and not d["capability_token"]
+    assert d["verdict"] == "DENY" and d["guidance"] and not d["capability_token"]
     gw.post("/api/agents/bot-1/mode", json={"mode": "observe"})
     d = _eval(gw, "payment.transfer", SAFE_PAY)
     assert d["verdict"] == "ALLOW" and d["enforced"] is False and d["capability_token"] is None

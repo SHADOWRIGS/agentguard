@@ -4,15 +4,17 @@ Every change is an ``agent_control`` record in the hash-chained vault, so the
 state survives restarts and every change has an author and a time. The state is
 rebuilt by folding those records in order; nothing else stores it.
 
-Enforcement modes (what the gateway does with a *policy* verdict for one agent):
+Enforcement modes (what the gateway does with a verdict for one agent). They
+follow the policy-level modes in :mod:`marshalix.governor.modes`: no mode turns
+a DENY or an ESCALATE into an ALLOW.
 
-* ``observe`` — record only. The verdict is computed and signed, but the
-  answer says ``enforced: false``: the agent's own runtime decides. The gateway
-  never issues a capability token in this mode, so nothing runs *through*
-  Marshalix on an unenforced verdict.
-* ``guide``   — a policy DENY becomes STEER with the rule's reason, so the
-  agent is told what to change instead of hitting a wall. Nothing executes.
-* ``confirm`` — a policy DENY becomes ESCALATE: a human can confirm it.
+* ``observe`` — record only (server-side shadow). The verdict is computed and
+  signed, but the answer says ``enforced: false`` and no capability token is
+  issued: nothing runs *through* Marshalix, the agent's own runtime decides.
+  This is the trial mode an operator picks before switching an agent to block.
+* ``guide``   — the verdict stands; a DENY carries the reason and what to
+  change, so the agent can retry the approved way.
+* ``confirm`` — every ALLOW becomes ESCALATE: a person confirms each action.
 * ``block``   — the verdict stands (default).
 
 Hard guards that run *before* the Governor (oversized input, injection,
@@ -248,11 +250,11 @@ class AgentControl:
 
 
 def apply_mode(mode: str, verdict: str, rule: str) -> tuple[str, bool, str]:
-    """(effective verdict, enforced, guidance) for a *policy* verdict."""
+    """(effective verdict, enforced, guidance). Never loosens a verdict."""
     if mode == "observe":
         return verdict, False, ""
-    if mode == "guide" and verdict == "DENY":
-        return "STEER", True, f"Blocked by {rule}. Change the request so this rule no longer matches."
-    if mode == "confirm" and verdict == "DENY":
+    if mode == "guide" and verdict in ("DENY", "STEER"):
+        return verdict, True, f"Stopped by {rule}. Change the request so this rule no longer matches."
+    if mode == "confirm" and verdict == "ALLOW":
         return "ESCALATE", True, ""
     return verdict, True, ""
