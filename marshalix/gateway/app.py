@@ -422,6 +422,20 @@ async def verify_journal_api(tenant: str | None = Depends(caller_tenant)) -> dic
     return result
 
 
+@app.get("/api/shadow-scan", dependencies=_AUTH)
+async def shadow_scan_api(
+    hours: float = Query(default=48, gt=0, le=24 * 31),
+    tenant_id: str = Query(default="default", max_length=64),
+    tenant: str | None = Depends(caller_tenant),
+) -> dict[str, Any]:
+    """What shadow-mode calls would have been blocked (48-hour Shadow Scan)."""
+    from marshalix.discovery.shadow_scan import run_shadow_scan, to_markdown
+
+    tid = tenant if tenant is not None else tenant_id  # a scoped key sees only its tenant
+    s = run_shadow_scan(get_vault(), tid, hours=hours)
+    return {**s.to_dict(), "markdown": to_markdown(s)}
+
+
 @app.get("/api/inventory", dependencies=_AUTH)
 async def inventory_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
     """The agent inventory written by the discovery module, if one is configured."""
