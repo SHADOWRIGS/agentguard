@@ -260,3 +260,46 @@ def test_real_langchain_structured_tool(client):
     assert gt.invoke(SAFE_PAY) == "sent 200"
     with pytest.raises(MarshalixBlocked):
         gt.invoke(EVIL_PAY)
+
+
+def test_crewai_autogen_llamaindex_adapters(client):
+    from marshalix.integrations.middleware import (
+        govern_autogen_functions,
+        govern_crewai_tool,
+        govern_llamaindex_tool,
+    )
+
+    mw = mw_for(client)
+
+    class CrewTool:  # shape of crewai.tools.BaseTool
+        name = "payment.transfer"
+
+        def _run(self, payment_ctx):
+            return "crew ok"
+
+    t = govern_crewai_tool(CrewTool(), mw, "crew-agent")
+    assert t._run(**SAFE_PAY) == "crew ok"
+    with pytest.raises(MarshalixBlocked):
+        t._run(**EVIL_PAY)
+
+    fns = govern_autogen_functions({"payment.transfer": lambda payment_ctx: "autogen ok"}, mw, "ag-agent")
+    assert fns["payment.transfer"](**SAFE_PAY) == "autogen ok"
+    with pytest.raises(MarshalixBlocked):
+        fns["payment.transfer"](**EVIL_PAY)
+
+    class Meta:
+        name, description = "payment.transfer", "move money"
+
+    class LlamaTool:  # shape of llama_index FunctionTool
+        metadata = Meta()
+
+        @staticmethod
+        def fn(payment_ctx):
+            return "llama ok"
+
+        async_fn = None
+
+    lt = govern_llamaindex_tool(LlamaTool(), mw, "li-agent")
+    assert lt(**SAFE_PAY) == "llama ok"
+    with pytest.raises(MarshalixBlocked):
+        lt(**EVIL_PAY)

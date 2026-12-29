@@ -19,7 +19,8 @@ Modes:
 Adapters (no framework is imported unless you use its adapter):
 
 * :meth:`MarshalixMiddleware.wrap_tool` — decorator for plain functions (sync or
-  async): custom agents, CrewAI tools, LlamaIndex ``FunctionTool`` functions.
+  async): custom agents; :func:`govern_crewai_tool`, :func:`govern_autogen_functions`,
+  :func:`govern_llamaindex_tool` for CrewAI, AutoGen and LlamaIndex tools.
 * :func:`govern_langchain_tool` / :func:`govern_langgraph_tools` — LangChain /
   LangGraph tools (``StructuredTool`` when ``langchain_core`` is installed,
   otherwise a duck-typed wrapper with ``name`` / ``invoke`` / ``ainvoke``).
@@ -252,6 +253,62 @@ def govern_langchain_tool(tool: Any, mw: MarshalixMiddleware, agent_id: str, int
 def govern_langgraph_tools(tools: list[Any], mw: MarshalixMiddleware, agent_id: str) -> list[Any]:
     """Govern every tool you would hand to ``langgraph.prebuilt.ToolNode``."""
     return [govern_langchain_tool(t, mw, agent_id) for t in tools]
+
+
+# --- CrewAI / AutoGen / LlamaIndex ---
+
+
+def govern_crewai_tool(tool: Any, mw: MarshalixMiddleware, agent_id: str, intent: str | None = None) -> Any:
+    """Govern a CrewAI ``BaseTool`` in place (its ``_run`` / ``_arun`` go through
+    the gateway) and return it; a plain function gets :meth:`wrap_tool`."""
+    name = intent or getattr(tool, "name", None) or getattr(tool, "__name__", "tool")
+    if not hasattr(tool, "_run"):
+        return mw.wrap_tool(agent_id, name)(tool)
+    run = tool._run
+
+    def _run(*args: Any, **kwargs: Any) -> Any:
+        if args:
+            raise TypeError("governed tools take keyword arguments only")
+        mw.authorize(agent_id, name, kwargs)
+        return run(**kwargs)
+
+    object.__setattr__(tool, "_run", _run)
+    if hasattr(tool, "_arun"):
+        arun = tool._arun
+
+        async def _arun(*args: Any, **kwargs: Any) -> Any:
+            if args:
+                raise TypeError("governed tools take keyword arguments only")
+            await mw.aauthorize(agent_id, name, kwargs)
+            return await arun(**kwargs)
+
+        object.__setattr__(tool, "_arun", _arun)
+    return tool
+
+
+def govern_autogen_functions(functions: dict[str, Callable], mw: MarshalixMiddleware,
+                             agent_id: str) -> dict[str, Callable]:
+    """AutoGen registers tools as plain (a)sync functions by name: wrap each one
+    under its registered name, then pass the dict to ``register_function`` /
+    ``FunctionTool`` as usual."""
+    return {name: mw.wrap_tool(agent_id, name)(fn) for name, fn in functions.items()}
+
+
+def govern_llamaindex_tool(tool: Any, mw: MarshalixMiddleware, agent_id: str) -> Any:
+    """Govern a LlamaIndex ``FunctionTool`` (rebuilt with governed fn / async_fn
+    when llama_index is installed, otherwise the duck-typed wrapper)."""
+    meta = getattr(tool, "metadata", None)
+    name = getattr(meta, "name", None) or getattr(tool, "name", "tool")
+    fn, afn = getattr(tool, "fn", None), getattr(tool, "async_fn", None)
+    try:
+        from llama_index.core.tools import FunctionTool
+    except ImportError:
+        return GovernedTool(fn or tool, mw, agent_id, name)
+    return FunctionTool.from_defaults(
+        fn=mw.wrap_tool(agent_id, name)(fn) if fn else None,
+        async_fn=mw.wrap_tool(agent_id, name)(afn) if afn else None,
+        name=name, description=getattr(meta, "description", "") or name,
+    )
 
 
 # --- model tool-calling APIs ---
