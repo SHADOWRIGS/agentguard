@@ -9,3 +9,18 @@ tools:
     max_blast_radius: "one account"
     adapter: iam_block
     timeout: 30
+  - name: stripe_refund
+    scope: single_charge
+    max_blast_radius: "one refund on one charge, capped by MARSHALIX_PAYMENTS_MAX_MINOR"
+    adapter: stripe_refund
+    timeout: 20
+  - name: adyen_refund
+    scope: single_payment
+    max_blast_radius: "one refund on one payment, capped by MARSHALIX_PAYMENTS_MAX_MINOR"
+    adapter: adyen_refund
+    timeout: 20
+  - name: erp_create_po
+    scope: single_purchase_order
+    max_blast_radius: "one purchase order to one known supplier, capped"
+    adapter: erp_create_po
+    timeout: 20

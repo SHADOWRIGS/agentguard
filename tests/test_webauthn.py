@@ -119,3 +119,32 @@ def test_approval_flow_with_webauthn(monkeypatch):
     finally:
         cfg._settings = None
         deps.reset_all()
+
+
+def _record(a, statement, assertion):
+    return {"case_id": statement["case_id"], "decision_id": statement["decision_id"],
+            "bundle_hash": statement["evidence_bundle_hash"], "approved": statement["approved"],
+            "client_statement": statement, "client_signature": assertion,
+            "client_sig_algo": "webauthn", "client_public_key": a.registered()}
+
+
+def test_offline_verifier_accepts_webauthn_approval():
+    from marshalix.vault.verify_offline import _check_client_signed, parse_reviewer_keys
+    a = Authenticator()
+    rec = _record(a, ST, a.assert_(ST))
+    keys = parse_reviewer_keys([f"rev={a.registered()}"])
+    assert _check_client_signed(rec, "rev", keys) == ""
+
+
+def test_offline_verifier_rejects_tampering_and_wrong_key():
+    from marshalix.vault.verify_offline import _check_client_signed
+    a, other = Authenticator(), Authenticator()
+    rec = _record(a, ST, a.assert_(ST))
+    assert "not the trusted key" in _check_client_signed(rec, "rev", {"rev": other.registered()})
+    assert "says something other" in _check_client_signed({**rec, "approved": False}, "rev", {"rev": a.registered()})
+    bad_rp = _record(a, ST, a.assert_(ST, rp="evil.example"))
+    assert "rpIdHash" in _check_client_signed(bad_rp, "rev", {"rev": a.registered()})
+    # signature over another statement
+    other_st = approval_statement("c2", "d1", "h1", True, "rev")
+    swapped = {**rec, "client_signature": a.assert_(other_st)}
+    assert "challenge" in _check_client_signed(swapped, "rev", {"rev": a.registered()})

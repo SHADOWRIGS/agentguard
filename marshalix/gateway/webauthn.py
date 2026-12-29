@@ -126,3 +126,44 @@ def verify_assertion(statement: dict, assertion_json: str, registered: str, *, r
         if counter:
             _COUNTERS[registered] = counter
     return True, ""
+
+
+def verify_assertion_offline(statement: dict, assertion_json: str, registered: str) -> tuple[bool, str]:
+    """Re-check a stored WebAuthn approval with no server state (offline audit).
+
+    Checks the signature with the reviewer's registered key, the challenge
+    binding to the approval statement, clientData.type, the user-presence
+    flag, and that rpIdHash belongs to the origin's own domain. The counter
+    and the server's origin allow-list cannot be re-checked offline; the
+    online check already enforced them when the approval was made."""
+    from urllib.parse import urlsplit
+
+    try:
+        a = json.loads(assertion_json)
+        auth = b64url_decode(a["authenticatorData"])
+        cdj = b64url_decode(a["clientDataJSON"])
+        sig = b64url_decode(a["signature"])
+        client = json.loads(cdj)
+        key = load_key(registered)
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+        return False, f"malformed assertion: {type(exc).__name__}"
+    if client.get("type") != "webauthn.get":
+        return False, "clientData.type is not webauthn.get"
+    if client.get("challenge") != challenge_for(statement):
+        return False, "challenge does not match this approval statement"
+    host = (urlsplit(str(client.get("origin", ""))).hostname or "").lower()
+    labels = host.split(".")
+    candidates = {".".join(labels[i:]) for i in range(len(labels) - 1)} | ({host} if host else set())
+    if len(auth) < 37 or not any(auth[:32] == hashlib.sha256(c.encode()).digest() for c in candidates):
+        return False, "rpIdHash does not belong to the origin's domain"
+    if not auth[32] & 0x01:
+        return False, "user presence flag not set"
+    signed = auth + hashlib.sha256(cdj).digest()
+    try:
+        if isinstance(key, ed25519.Ed25519PublicKey):
+            key.verify(sig, signed)
+        else:
+            key.verify(sig, signed, ec.ECDSA(hashes.SHA256()))
+    except InvalidSignature:
+        return False, "signature does not verify"
+    return True, ""

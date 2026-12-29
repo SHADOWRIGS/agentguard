@@ -89,6 +89,20 @@ def _check_client_signed(record: dict[str, Any], who: str, keys: dict[str, Ed255
         return "client signature without the statement it signs"
     if who not in keys:
         return "no trusted key was given for this person"
+    if record.get("client_sig_algo") == "webauthn":
+        from marshalix.gateway import webauthn
+        trusted = keys[who]
+        if not isinstance(trusted, str) or trusted != record.get("client_public_key"):
+            return "the WebAuthn key in the record is not the trusted key for this person"
+        expected = {"case_id": record.get("case_id"), "decision_id": record.get("decision_id"),
+                    "evidence_bundle_hash": record.get("bundle_hash"),
+                    "approved": record.get("approved"), "reviewer": who}
+        if any(stmt.get(k) != v for k, v in expected.items()):
+            return "the signed statement says something other than the record"
+        ok, why = webauthn.verify_assertion_offline(stmt, str(record.get("client_signature", "")), trusted)
+        return "" if ok else f"WebAuthn approval does not verify: {why}"
+    if not isinstance(keys[who], Ed25519PublicKey):
+        return "the trusted key for this person is not an Ed25519 key"
     expected = {"case_id": record.get("case_id"), "decision_id": record.get("decision_id"),
                 "evidence_bundle_hash": record.get("bundle_hash"),
                 "approved": record.get("approved"), "reviewer": who}
@@ -108,7 +122,7 @@ def check_person(record: dict[str, Any], who: str, meta: tuple[str, str, str], k
     signature, algo, _ = (record.get(name) for name in meta)
     if algo != "ed25519":
         return "signed with the shared server secret, so it does not prove who made it"
-    if who not in keys:
+    if who not in keys or not isinstance(keys[who], Ed25519PublicKey):
         return "no trusted key was given for this person"
     try:
         keys[who].verify(bytes.fromhex(signature), _canonical({k: v for k, v in record.items() if k not in meta}))
@@ -310,7 +324,9 @@ def parse_reviewer_keys(items: list[str]) -> dict[str, Ed25519PublicKey]:
         who, sep, text = item.partition("=")
         if not sep or not who.strip() or who.strip() in keys:
             raise ValueError(f"--reviewer-key needs ID=KEY_HEX, one per person: {who!r}")
-        keys[who.strip()] = parse_public_key(text)
+        text = text.strip()
+        # A WebAuthn key stays as its registered string ("webauthn:<SPKI>").
+        keys[who.strip()] = text if text.startswith("webauthn:") else parse_public_key(text)
     return keys
 
 
