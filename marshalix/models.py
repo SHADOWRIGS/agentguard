@@ -157,6 +157,11 @@ class Decision(BaseModel):
     # Ed25519 public key (hex) the signature can be checked against OFFLINE.
     # Recorded for auditors; verification always uses a trusted key, never this.
     public_key: str = ""
+    # Stable id of the signing key ("ed25519:<16 hex of sha256(pub)>"), so a
+    # verifier picks the key from its trusted KeyRing (governor/keyring.py) and
+    # rotation keeps old decisions verifiable. Not signed: a wrong label only
+    # selects a key that will not verify.
+    key_id: str = ""
     # SHA-256 of the exact policy text used (content hash, not just id+version).
     # Bound into the signature so one signature proves the precise policy that
     # produced the decision — not only the vault hash-chain.

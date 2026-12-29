@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import logging
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 from marshalix.governor.engine import _STRICTNESS
 from marshalix.models import ActionPlan, Decision, Verdict
@@ -86,6 +89,51 @@ def _amount(decision: Decision, input_data: dict[str, Any]) -> float:
     return float(raw) if _valid_amount(raw) else float("inf")
 
 
+_URL_RE = re.compile(r"(?i)\b(?:https?|wss?|ftp)://[^\s\"'<>]+")
+_HOST_KEYS = {"url", "uri", "endpoint", "webhook", "webhook_url", "callback", "callback_url",
+              "domain", "host", "hostname", "redirect_uri", "target_url", "egress_host"}
+
+
+def find_hosts(value: Any, key: str | None = None, _depth: int = 0) -> list[str]:
+    """Every host named in ``value``: URLs inside any string, plus bare hosts
+    under URL-ish keys. Returned lower-cased; "" marks an unparseable URL."""
+    out: list[str] = []
+    if _depth > 20:
+        return out
+    if isinstance(value, str):
+        for m in _URL_RE.finditer(value):
+            try:
+                out.append((urlsplit(m.group(0)).hostname or "").lower().rstrip("."))
+            except ValueError:
+                out.append("")
+        if key and key.lower() in _HOST_KEYS and not _URL_RE.search(value) and value.strip():
+            out.append(value.strip().lower().rstrip(".").split("/")[0].split(":")[0])
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            out.extend(find_hosts(v, str(k), _depth + 1))
+    elif isinstance(value, (list, tuple)):
+        for v in value:
+            out.extend(find_hosts(v, key, _depth + 1))
+    return out
+
+
+def host_allowed(host: str, allow: tuple[str, ...]) -> bool:
+    if not host:
+        return False
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        return False  # IP literals never match a domain allow-list
+    except ValueError:
+        pass
+    for entry in allow:
+        if entry.startswith("."):
+            if host == entry[1:] or host.endswith(entry):
+                return True
+        elif host == entry:
+            return True
+    return False
+
+
 def apply_guards(
     decision: Decision,
     *,
@@ -96,8 +144,26 @@ def apply_guards(
     velocity=None,
     tool_pins: dict[str, str] | None = None,
     agent_intents: dict[str, tuple[str, ...]] | None = None,
+    tool_allowlist: tuple[str, ...] | set[str] | None = None,
+    egress_domains: tuple[str, ...] | None = None,
 ) -> GuardResult:
     res = GuardResult()
+
+    # 0a. Tool allow-list: an ALLOW may only call tools that are listed.
+    if tool_allowlist:
+        allowed = set(tool_allowlist)
+        off = [t for t in decision.allowed_tools if t not in allowed]
+        if off:
+            res.fired.append({"guard": "tool_allowlist", "tools": off[:5]})
+            _tighten(decision, Verdict.DENY, "guard_tool_not_allowlisted")
+
+    # 0b. Egress allow-list: every URL / host anywhere in the input must be on
+    #     the list. Unparseable URLs and IP literals are refused too.
+    if egress_domains:
+        bad_hosts = [h for h in find_hosts(input_data) if not host_allowed(h, egress_domains)]
+        if bad_hosts:
+            res.fired.append({"guard": "egress", "hosts": bad_hosts[:5]})
+            _tighten(decision, Verdict.DENY, "guard_egress_domain_not_allowed")
 
     # 1. Delegation scope: every agent in the declared chain must itself be
     #    allowed this intent. A low-privilege agent cannot borrow a high-privilege

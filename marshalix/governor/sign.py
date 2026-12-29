@@ -74,6 +74,9 @@ def sign_decision(decision: Decision, key: Any, algo: str | None = None) -> str:
         decision.signature = sig
         decision.sig_algo = ALGO_ED25519
         decision.public_key = _public_hex(key.public_key())
+        from marshalix.governor.keyring import key_id_for
+
+        decision.key_id = key_id_for(bytes.fromhex(decision.public_key))
         return sig
 
     if not isinstance(key, (bytes, bytearray)):
@@ -82,6 +85,7 @@ def sign_decision(decision: Decision, key: Any, algo: str | None = None) -> str:
     decision.signature = sig
     decision.sig_algo = ALGO_HMAC
     decision.public_key = ""
+    decision.key_id = ""
     return sig
 
 

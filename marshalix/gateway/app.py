@@ -872,6 +872,8 @@ async def _process_case(
         velocity=get_velocity(),
         tool_pins=settings.tool_pins or None,
         agent_intents=settings.agent_intents or None,
+        tool_allowlist=settings.tool_allowlist or None,
+        egress_domains=settings.egress_domains or None,
     )
 
     # Global emergency stop (EU AI Act art 14): while the kill-switch is engaged,

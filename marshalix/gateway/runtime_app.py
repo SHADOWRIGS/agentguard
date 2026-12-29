@@ -39,7 +39,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from marshalix.config import get_settings
+from marshalix.config import assert_prod_safe, get_settings
 from marshalix.discovery.graph import AccessGraph, AgentEdge
 from marshalix.gateway.auth import caller_tenant, require_api_key
 from marshalix.gateway.deps import get_governor, get_vault
@@ -70,6 +70,8 @@ class _Runtime:
 
     def __init__(self) -> None:
         settings = get_settings()
+        # Fail closed at startup: live mode with dev keys / :memory: vault refuses to run.
+        assert_prod_safe(settings)
         self.signer = Ed25519VaultSigner.from_seed_hex(settings.ed25519_private_key)
         self.tokens = CapabilityTokenIssuer(
             settings.signing_key, default_ttl_sec=_env_float("MARSHALIX_TOKEN_TTL_SEC", 30.0)
@@ -321,7 +323,8 @@ async def _finalize(
     get_vault().append(
         VaultEventType.DECISION,
         case_id,
-        {**record, "ed25519_sig": signed.signature_b64, "ed25519_pub": signed.public_key_b64},
+        {**record, "ed25519_sig": signed.signature_b64, "ed25519_pub": signed.public_key_b64,
+         "ed25519_key_id": signed.key_id},
     )
 
     if rt.siem_url:
@@ -340,6 +343,8 @@ async def _finalize(
         **record,
         "signature_b64": signed.signature_b64,
         "public_key_b64": signed.public_key_b64,
+        "key_id": signed.key_id,
+        "alg": signed.alg,
         "capability_token": token.__dict__ if token else None,
     }
 
