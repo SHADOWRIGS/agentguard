@@ -151,6 +151,9 @@ class EvaluateRequest(BaseModel):
     # HMAC of ``args`` by a trusted collector (IAM, approvals, core banking). Without
     # it the evidence counts as the agent's own claim, and an ALLOW is escalated.
     evidence_attestation: str = ""
+    # "shadow" = the caller runs the tool whatever the verdict (Shadow Scan);
+    # the decision is the same, only marked so reports can tell the two apart.
+    mode: str = Field(default="enforce", pattern="^(enforce|shadow)$")
 
 
 class ExecuteRequest(BaseModel):
@@ -205,6 +208,7 @@ async def evaluate(
     vault = get_vault()
     vault.append(VaultEventType.CASE_OPENED, case_id, {
         "tenant_id": tenant, "agent_id": req.agent_id, "intent": req.intent, "source": "runtime_gateway",
+        "mode": req.mode,
     })
 
     def deny(rule: str, extra: dict[str, Any] | None = None):
@@ -317,6 +321,7 @@ async def _finalize(
         "intent": req.intent,
         "verdict": verdict,
         "matched_rule": matched_rule,
+        "mode": req.mode,
         **(extra or {}),
         # bound into the signature: which trusted key and algorithm to verify with
         "key_id": rt.signer.key_id,

@@ -727,6 +727,26 @@ async def case_link(case_id: str) -> RedirectResponse:
 app.mount("/console", StaticFiles(directory=_CONSOLE_DIR), name="console")
 
 
+def _mount_runtime_gateway() -> None:
+    """Serve the unified runtime gateway (/v1/evaluate, /v1/execute, logs,
+    discovery graph, shadow replay) from this same process, so an agent, the
+    console and the export all see one vault. Paths this app already serves
+    (/api/health, /api/policies) keep this app's handler."""
+    from fastapi.routing import APIRoute
+
+    from marshalix.gateway import runtime_app
+    from marshalix.integrations.middleware import integration_router
+
+    taken = {(r.path, tuple(sorted(getattr(r, "methods", None) or ()))) for r in app.router.routes}
+    for route in runtime_app.app.router.routes:
+        if isinstance(route, APIRoute) and (route.path, tuple(sorted(route.methods))) not in taken:
+            app.router.routes.append(route)
+    app.include_router(integration_router())
+
+
+_mount_runtime_gateway()
+
+
 # --- Internal helpers ---
 
 def _case_tenant(entries: list) -> str:
