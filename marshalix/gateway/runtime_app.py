@@ -97,6 +97,20 @@ class _Runtime:
         self.siem_url = os.getenv("MARSHALIX_SIEM_URL", "")
         self.siem_token = os.getenv("MARSHALIX_SIEM_TOKEN", "") or None
         self.alert_webhook = os.getenv("MARSHALIX_ALERT_WEBHOOK", "")
+        # Detectors over every text value (marshalix/detectors). The phrase rules
+        # already DENY inside scan_payload; the local classifier catches
+        # paraphrases and, by default, only sends a would-be ALLOW to a person
+        # (its false-positive rate on unseen text is not low enough to block on
+        # its own). MARSHALIX_CLASSIFIER_MODE=deny|escalate|off.
+        from marshalix.detectors import MODEL_PATH, ClassifierDetector, LeakDetector
+
+        self.classifier_mode = os.getenv("MARSHALIX_CLASSIFIER_MODE", "escalate").lower()
+        self.classifier = None
+        if self.classifier_mode != "off" and MODEL_PATH.exists():
+            meta_thr = ClassifierDetector().meta.get("threshold_block", 0.5)
+            self.classifier = ClassifierDetector(threshold=_env_float("MARSHALIX_CLASSIFIER_THRESHOLD", meta_thr))
+        # Credentials in the arguments of an action are a leak whatever the policy says.
+        self.secret_scanner = LeakDetector(pii=False)
 
 
 _RT: _Runtime | None = None
@@ -249,6 +263,19 @@ async def evaluate(
     if findings:
         return await deny(findings[0][0], {"findings": [f"{r}@{p}" for r, p in findings[:10]]})
 
+    # 4c. Secrets in the arguments (cloud keys, private keys, tokens): DENY.
+    from marshalix.detectors import scan_values
+
+    leak, _ = scan_values(req.args, [rt.secret_scanner], min_len=8)
+    if leak is not None:
+        return await deny("SECRET_IN_ARGS", {"findings": [f"{r}@{leak.path}" for r in leak.reasons[:5]]})
+    # 4d. Classifier (paraphrased injection / jailbreak / exfiltration).
+    ml_hit = None
+    if rt.classifier is not None:
+        ml_hit, ml_ms = scan_values({"args": req.args, "rag": req.rag_context}, [rt.classifier])
+        if ml_hit is not None and rt.classifier_mode == "deny":
+            return await deny("ML_INJECTION", {"score": ml_hit.score, "path": ml_hit.path})
+
     # 5. Behaviour.
     anomaly = rt.behavior.observe(req.agent_id, req.intent, payload_bytes)
 
@@ -295,6 +322,9 @@ async def evaluate(
             reasons.append("BEHAVIOR_ANOMALY")
         if cost_state["action"] == "ESCALATE":
             reasons.append("BUDGET_WARN")
+        if ml_hit is not None:
+            reasons.append("ML_INJECTION_SUSPECTED")
+            extra["detector"] = {"name": ml_hit.detector, "score": ml_hit.score, "path": ml_hit.path}
         if reasons:
             verdict = "ESCALATE"
             rule = f"{rule}+" + "+".join(reasons)
