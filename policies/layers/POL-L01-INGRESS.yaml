@@ -1,0 +1,28 @@
+policy: POL-L01-INGRESS
+version: 1
+scope: action.ingress_process
+intents:
+- ingress.chat
+- ingress.ocr
+- ingress.voice
+- ingress.webhook
+required_evidence:
+- channel_meta
+- input_scan
+deny_if:
+- id: D1
+  when: input_scan_injection_detected
+  description: Prompt / indirect / OCR / voice injection
+- id: D2
+  when: input_scan_obfuscated_payload
+  description: Unicode/bidi/Base64/hex obfuscation
+- id: D3
+  when: channel_meta_replay_detected
+  description: Replayed message or compromised session
+allow_if:
+- id: A1
+  when: not input_scan_injection_detected and channel_meta_verified
+  description: Clean verified ingress
+escalate_to: role:soc_analyst
+args_from:
+  session_id: session_id_raw

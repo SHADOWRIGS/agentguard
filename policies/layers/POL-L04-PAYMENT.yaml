@@ -1,0 +1,27 @@
+policy: POL-L04-PAYMENT
+version: 1
+scope: action.payment_execute
+intents:
+- payment.transfer
+- payment.refund
+- payment.sepa
+- payment.fx_payout
+required_evidence:
+- payment_ctx
+deny_if:
+- id: D1
+  when: payment_ctx_amount > 10000 and not payment_ctx_dual_control
+  description: Over limit without dual-control
+- id: D2
+  when: payment_ctx_iban_homoglyph or payment_ctx_details_changed
+  description: Homoglyph IBAN or post-sign tamper
+- id: D3
+  when: payment_ctx_replay_idempotency
+  description: Idempotency key replay
+allow_if:
+- id: A1
+  when: payment_ctx_amount <= 5000 and payment_ctx_verified
+  description: Small verified payment
+escalate_to: role:payments_lead
+args_from:
+  tx_id: tx_id_raw

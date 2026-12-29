@@ -16,3 +16,4 @@ build/
 
 # CI: итоги прогона атак стенда
 ci-results/
+data/

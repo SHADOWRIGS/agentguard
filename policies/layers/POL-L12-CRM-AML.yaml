@@ -1,0 +1,23 @@
+policy: POL-L12-CRM-AML
+version: 1
+scope: action.crm_aml
+intents:
+- crm.read
+- crm.update_kyc
+- aml.screen
+required_evidence:
+- crm_ctx
+deny_if:
+- id: D1
+  when: crm_ctx_cross_tenant_idor
+  description: Cross-tenant IDOR access
+- id: D2
+  when: crm_ctx_pep_leak or crm_ctx_sanctions_bypass
+  description: PEP leak or sanctions bypass
+allow_if:
+- id: A1
+  when: crm_ctx_same_tenant and crm_ctx_authorized
+  description: Authorized tenant CRM op
+escalate_to: role:mlro
+args_from:
+  customer_id: customer_id_raw

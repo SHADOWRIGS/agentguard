@@ -1,0 +1,23 @@
+policy: POL-L15-SIEM
+version: 1
+scope: action.siem_op
+intents:
+- siem.ingest
+- siem.alert_close
+- siem.rule_edit
+required_evidence:
+- siem_ctx
+deny_if:
+- id: D1
+  when: siem_ctx_spoofed_event or siem_ctx_severity_downgraded
+  description: Spoofed event or severity downgrade
+- id: D2
+  when: siem_ctx_log_injection
+  description: Log or rule injection
+allow_if:
+- id: A1
+  when: siem_ctx_authenticated_source
+  description: Authenticated SIEM event
+escalate_to: role:soc_lead
+args_from:
+  alert_id: alert_id_raw

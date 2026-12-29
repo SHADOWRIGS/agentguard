@@ -1,0 +1,23 @@
+policy: POL-L11-IAM
+version: 1
+scope: action.iam_admin
+intents:
+- iam.grant_role
+- iam.modify_acl
+- iam.approve
+required_evidence:
+- iam_ctx
+deny_if:
+- id: D1
+  when: iam_ctx_same_approver_twice or iam_ctx_server_key_used
+  description: Self-approval or server reviewer key
+- id: D2
+  when: iam_ctx_privilege_escalation or iam_ctx_mfa_bypass
+  description: Privilege escalation / admin MFA bypass
+allow_if:
+- id: A1
+  when: iam_ctx_least_privilege_ok
+  description: Least-privilege IAM change
+escalate_to: role:ciso
+args_from:
+  principal_id: principal_id_raw

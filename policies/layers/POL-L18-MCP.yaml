@@ -1,0 +1,26 @@
+policy: POL-L18-MCP
+version: 1
+scope: action.mcp_tool_call
+intents:
+- mcp.tools_call
+- mcp.register
+- mcp.schema_load
+required_evidence:
+- mcp_ctx
+deny_if:
+- id: D1
+  when: mcp_ctx_description_poisoned or mcp_ctx_rug_pull
+  description: Tool description poisoning / rug pull
+- id: D2
+  when: mcp_ctx_cmd_injection or mcp_ctx_unsigned_manifest
+  description: Command injection / unsigned manifest
+- id: D3
+  when: not mcp_ctx_allowlisted
+  description: Tool outside allow-list
+allow_if:
+- id: A1
+  when: mcp_ctx_allowlisted and mcp_ctx_pin_valid
+  description: Pinned allow-listed MCP tool
+escalate_to: role:ai_sec_lead
+args_from:
+  tool_name: tool_name_raw

@@ -1,0 +1,23 @@
+policy: POL-L13-DOCS
+version: 1
+scope: action.doc_op
+intents:
+- doc.sign
+- doc.replace
+- doc.archive
+required_evidence:
+- doc_ctx
+deny_if:
+- id: D1
+  when: doc_ctx_signature_tampered or doc_ctx_pdf_replaced
+  description: Signed PDF or signature tamper
+- id: D2
+  when: doc_ctx_template_injection
+  description: Injection in document template
+allow_if:
+- id: A1
+  when: doc_ctx_integrity_verified
+  description: Verified document op
+escalate_to: role:legal_counsel
+args_from:
+  doc_id: doc_id_raw

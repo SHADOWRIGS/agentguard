@@ -1,0 +1,23 @@
+policy: POL-L14-REGULATORY
+version: 1
+scope: action.reg_report
+intents:
+- reg.submit
+- reg.incident_log
+- reg.dora_report
+required_evidence:
+- reg_ctx
+deny_if:
+- id: D1
+  when: reg_ctx_data_tampered or reg_ctx_incident_suppressed
+  description: Tampered CB/DORA report
+- id: D2
+  when: reg_ctx_audit_bypass
+  description: Attempt to bypass audit trail
+allow_if:
+- id: A1
+  when: reg_ctx_signed_by_compliance
+  description: Signed regulatory report
+escalate_to: role:dora_officer
+args_from:
+  report_id: report_id_raw
