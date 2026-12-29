@@ -41,8 +41,12 @@ class _SafeEvaluator:
     and the ``in`` / ``not in`` containment operators.
     """
 
-    def __init__(self, context: dict[str, Any]) -> None:
+    def __init__(self, context: dict[str, Any], *, strict_missing: bool = False) -> None:
         self.ctx = context
+        # strict_missing: a name that is not in the evidence is an error, not
+        # False. Used for allow rules (2026-12-29 stand): "x == False" or
+        # "x >= 0" must never be satisfied by a field that is simply absent.
+        self.strict_missing = strict_missing
 
     def evaluate(self, expr: str) -> bool:
         tree = ast.parse(expr.strip(), mode="eval")
@@ -62,6 +66,10 @@ class _SafeEvaluator:
             case ast.Compare(left=left, ops=ops, comparators=comparators):
                 return self._eval_compare(left, ops, comparators)
             case ast.Name(id=name):
+                if name not in self.ctx and name not in ("True", "False", "None"):
+                    if self.strict_missing:
+                        raise ValueError(f"missing evidence field: {name}")
+                    return False
                 return self.ctx.get(name, False)
             case ast.Constant(value=value):
                 return value
@@ -103,8 +111,8 @@ class _SafeEvaluator:
         return True
 
 
-def safe_eval(expr: str, context: dict[str, Any]) -> bool:
-    return _SafeEvaluator(context).evaluate(expr)
+def safe_eval(expr: str, context: dict[str, Any], *, strict_missing: bool = False) -> bool:
+    return _SafeEvaluator(context, strict_missing=strict_missing).evaluate(expr)
 
 
 # --- Governor ---
@@ -357,7 +365,9 @@ class GovernorEngine:
 
         for rule in policy.allow_if:
             try:
-                if safe_eval(rule.when, ctx):
+                # An allow rule only matches on evidence that is present: a
+                # missing field never reads as False / 0 (fail closed).
+                if safe_eval(rule.when, ctx, strict_missing=True):
                     plan = _build_action_plan(policy, Verdict.ALLOW, ctx)
                     tool_names = [s.tool for s in plan.steps]
                     held = _confirm_rule(policy, ctx)
