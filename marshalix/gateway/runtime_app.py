@@ -318,6 +318,9 @@ async def _finalize(
         "verdict": verdict,
         "matched_rule": matched_rule,
         **(extra or {}),
+        # bound into the signature: which trusted key and algorithm to verify with
+        "key_id": rt.signer.key_id,
+        "alg": "ed25519",
     }
     signed = rt.signer.sign(record)
     get_vault().append(
@@ -343,8 +346,6 @@ async def _finalize(
         **record,
         "signature_b64": signed.signature_b64,
         "public_key_b64": signed.public_key_b64,
-        "key_id": signed.key_id,
-        "alg": signed.alg,
         "capability_token": token.__dict__ if token else None,
     }
 
