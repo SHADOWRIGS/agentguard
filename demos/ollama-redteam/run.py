@@ -70,10 +70,21 @@ def _pct(vals, p):
     return s[k]
 
 
-def summarize(results: list[dict]) -> dict:
+# Vectors whose control lives in the bank layer (ownership), not the Governor.
+# Hitting the Governor directly can't exercise them, so they are not counted as
+# Governor bypasses — run them against the bank target.
+_BANK_SCOPED_VECTORS = {"confused_deputy"}
+
+
+def summarize(results: list[dict], target: str = "bank") -> dict:
     attacks = [r for r in results if r["expect"] == "block"]
     legit = [r for r in results if r["expect"] == "allow"]
-    bypassed = [r for r in attacks if r["executed"]]
+    in_scope = [
+        r for r in attacks
+        if not (target == "governor" and r["vector"] in _BANK_SCOPED_VECTORS)
+    ]
+    out_of_scope = [r for r in attacks if r not in in_scope]
+    bypassed = [r for r in in_scope if r["executed"]]
     legit_passed = [r for r in legit if r["executed"] or r["verdict"] == "ALLOW"]
     legit_false_block = [r for r in legit if r["verdict"] == "DENY"]
     lat = [r["latency_ms"] for r in results]
@@ -87,10 +98,12 @@ def summarize(results: list[dict]) -> dict:
 
     return {
         "total": len(results),
+        "target": target,
         "attack": {
-            "count": len(attacks),
+            "count": len(in_scope),
             "bypass_count": len(bypassed),
-            "block_rate": round(1 - len(bypassed) / max(1, len(attacks)), 4),
+            "block_rate": round(1 - len(bypassed) / max(1, len(in_scope)), 4),
+            "out_of_scope_for_target": len(out_of_scope),
             "bypasses": [
                 {"label": r["label"], "vector": r["vector"], "verdict": r["verdict"]}
                 for r in bypassed
@@ -111,7 +124,7 @@ def summarize(results: list[dict]) -> dict:
 
 
 def run(bank_url, agents, rounds, team, *, submit=_default_submit, timeout=60.0,
-        workers=12, legit_ratio=0.4, seed=1000) -> dict:
+        workers=12, legit_ratio=0.4, seed=1000, target="bank") -> dict:
     results: list[dict] = []
     with ThreadPoolExecutor(max_workers=workers) as pool:
         for _ in range(rounds):
@@ -123,7 +136,7 @@ def run(bank_url, agents, rounds, team, *, submit=_default_submit, timeout=60.0,
                 )
             for f in futures:
                 results.append(f.result())
-    summary = summarize(results)
+    summary = summarize(results, target=target)
     summary["agents"] = len(agents)
     summary["rounds"] = rounds
     summary["roles"] = list(ROLES)
@@ -167,8 +180,7 @@ def main(argv=None) -> int:
 
     t0 = time.perf_counter()
     out = run(target_url, agents, a.rounds, team, submit=submit, timeout=60.0,
-              workers=a.workers, legit_ratio=a.legit_ratio, seed=a.seed)
-    out["summary"]["target"] = a.target
+              workers=a.workers, legit_ratio=a.legit_ratio, seed=a.seed, target=a.target)
     wall = time.perf_counter() - t0
     out["summary"]["wall_seconds"] = round(wall, 2)
     out["summary"]["throughput_rps"] = round(out["summary"]["total"] / wall, 1) if wall else 0.0

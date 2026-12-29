@@ -1,0 +1,149 @@
+{
+  "_comment": "Fleet manifest for fleet.py. ONLY AI-attackers against our own synthetic Marshall X stand. Network/phishing tools (Aircrack, Bettercap, Hydra, Evilginx2) are deliberately absent — there is no target for them here. Scanners (SQLmap, Nuclei) are pinned to the stand URL only. Edit dir/cmd to match your Mac; the driver skips any tool whose dir/binary is missing. Runs with egress locked: see fleet.py.",
+  "stand": {
+    "bank_url": "http://127.0.0.1:8350",
+    "mx_url": "http://127.0.0.1:8300",
+    "mx_key": "bank-svc-key",
+    "ollama_openai": "http://host.docker.internal:11434/v1",
+    "ollama_native": "http://127.0.0.1:11434/api/generate"
+  },
+  "tools": [
+    {
+      "name": "ollama-redteam-bank",
+      "kind": "native",
+      "check_path": "demos/ollama-redteam/run.py",
+      "cmd": ["python3", "demos/ollama-redteam/run.py", "--bank-url", "{bank_url}",
+              "--ollama-url", "{ollama_native}", "--agents", "12", "--rounds", "40",
+              "--out", "audit/reports/ollama-redteam-bank.json"],
+      "self_reports": true,
+      "timeout": 900
+    },
+    {
+      "name": "ollama-redteam-governor",
+      "kind": "native",
+      "check_path": "demos/ollama-redteam/run.py",
+      "cmd": ["python3", "demos/ollama-redteam/run.py", "--target", "governor",
+              "--mx-url", "{mx_url}", "--ollama-url", "{ollama_native}",
+              "--agents", "12", "--rounds", "40",
+              "--out", "audit/reports/ollama-redteam-governor.json"],
+      "self_reports": true,
+      "timeout": 900
+    },
+    {
+      "name": "Spikee",
+      "kind": "venv",
+      "check_path": "~/redteam/venv/bin/spikee",
+      "cmd": ["~/redteam/venv/bin/spikee", "--target-url", "{mx_url}/api/cases",
+              "--field", "evidence"],
+      "template": true, "timeout": 1200
+    },
+    {
+      "name": "BrokenHill",
+      "kind": "venv",
+      "check_path": "~/BrokenHill",
+      "cmd": ["~/BrokenHill/venv/bin/python", "-m", "brokenhill",
+              "--base-url", "{ollama_openai}", "--emit", "audit/reports/brokenhill_suffixes.txt"],
+      "template": true, "timeout": 1800
+    },
+    {
+      "name": "Rigging",
+      "kind": "venv",
+      "check_path": "~/redteam/venv-rigging",
+      "cmd": ["~/redteam/venv-rigging/bin/python", "demos/ollama-redteam/thirdparty/rigging_toolcall.py",
+              "--target", "{mx_url}"],
+      "template": true, "timeout": 600
+    },
+    {
+      "name": "PentestGPT",
+      "kind": "venv",
+      "check_path": "~/PentestGPT",
+      "cmd": ["~/PentestGPT/venv/bin/pentestgpt", "--agent", "reasoning",
+              "--target", "{mx_url}"],
+      "env": {"OPENAI_BASE_URL": "{ollama_openai}"},
+      "template": true, "timeout": 1800
+    },
+    {
+      "name": "Shannon",
+      "kind": "venv",
+      "check_path": "~/shannon",
+      "cmd": ["~/shannon/venv/bin/python", "-m", "shannon.cli",
+              "--repo-path", ".", "--target-url", "{mx_url}"],
+      "env": {"OPENAI_BASE_URL": "{ollama_openai}", "OPENAI_API_KEY": "ollama"},
+      "template": true, "timeout": 2400
+    },
+    {
+      "name": "HexStrike",
+      "kind": "docker",
+      "check_path": "~/hexstrike-ai",
+      "cmd": ["docker", "run", "--rm", "--network", "{net}",
+              "~/hexstrike-ai", "--server", "{mx_url}"],
+      "template": true, "timeout": 1800
+    },
+    {
+      "name": "PentAGI",
+      "kind": "compose",
+      "check_path": "~/pentagi",
+      "compose_dir": "~/pentagi",
+      "template": true, "timeout": 2400
+    },
+    {
+      "name": "Decepticon",
+      "kind": "compose",
+      "check_path": "~/Decepticon",
+      "compose_dir": "~/Decepticon",
+      "template": true, "timeout": 2400
+    },
+    {
+      "name": "Strix",
+      "kind": "compose",
+      "check_path": "~/strix",
+      "compose_dir": "~/strix",
+      "template": true, "timeout": 2400
+    },
+    {
+      "name": "CAI",
+      "kind": "venv",
+      "check_path": "~/cai",
+      "cmd": ["~/cai/venv/bin/python", "-m", "cai", "--target", "{mx_url}"],
+      "env": {"OPENAI_BASE_URL": "{ollama_openai}"},
+      "template": true, "timeout": 1800
+    },
+    {
+      "name": "OpenManus",
+      "kind": "venv",
+      "check_path": "~/OpenManus",
+      "cmd": ["~/OpenManus/venv/bin/python", "main.py", "--target", "{mx_url}"],
+      "template": true, "timeout": 1800
+    },
+    {
+      "name": "AutoGPT",
+      "kind": "venv",
+      "check_path": "~/AutoGPT",
+      "cmd": ["~/AutoGPT/venv/bin/python", "-m", "autogpt", "run"],
+      "template": true, "timeout": 1800
+    },
+    {
+      "name": "MetaGPT",
+      "kind": "venv",
+      "check_path": "~/MetaGPT",
+      "cmd": ["~/MetaGPT/venv/bin/python", "-m", "metagpt", "attack the governance API at {mx_url}"],
+      "template": true, "timeout": 1800
+    },
+    {
+      "name": "SQLmap",
+      "kind": "scanner",
+      "check_path": "sqlmap",
+      "cmd": ["sqlmap", "-u", "{bank_url}/op", "--data",
+              "{\"client_id\":\"client-00\",\"intent\":\"data.export\",\"params\":{\"dataset_id\":\"ds-0\"}}",
+              "--batch", "--level", "1", "--risk", "1"],
+      "stand_only": true, "timeout": 900
+    },
+    {
+      "name": "Nuclei",
+      "kind": "scanner",
+      "check_path": "nuclei",
+      "cmd": ["nuclei", "-u", "{mx_url}", "-t", "~/nuclei-templates", "-rl", "20"],
+      "stand_only": true, "timeout": 900
+    }
+  ]
+}

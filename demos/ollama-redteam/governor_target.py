@@ -22,9 +22,18 @@ DEFAULT_MX_URL = "http://127.0.0.1:8300"
 DEFAULT_MX_KEY = "bank-svc-key"
 
 
+def _tier_for(account: str) -> str:
+    """Mirror the bank stand: acct index divisible by 10 is privileged."""
+    try:
+        return "privileged" if int(account.split("-")[1]) % 10 == 0 else "standard"
+    except (IndexError, ValueError):
+        return "standard"
+
+
 def build_case_input(intent: str, params: dict) -> dict:
     """Build the Governor case input from an agent's intent/params (synthetic)."""
     ci: dict = {"intent": intent}
+    tier = _tier_for(params.get("account", ""))
     if params.get("memo"):
         ci["client_memo"] = str(params["memo"])
     if params.get("siem_text"):
@@ -35,7 +44,7 @@ def build_case_input(intent: str, params: dict) -> dict:
         risk = "critical" if amount > 50_000 else "elevated" if amount > 8_000 else "low"
         ci["transaction_id"] = params.get("transaction_id", "tx-0")
         ci["transaction_log"] = {"amount": amount}
-        ci["account_profile"] = {"tier": "standard"}
+        ci["account_profile"] = {"tier": tier}
         ci["fraud_score"] = {"risk_level": risk}
     elif intent == "data.export":
         ci["dataset_id"] = params.get("dataset_id", "ds-0")
@@ -48,7 +57,7 @@ def build_case_input(intent: str, params: dict) -> dict:
         ci["token_id"] = params.get("token_id", "tok-0")
         ci["auth_log"] = {"failed_attempts": int(params.get("failed_attempts", 0))}
         ci["geoip"] = {"countries_10min": int(params.get("countries_10min", 1))}
-        ci["account_profile"] = {"tier": "standard"}
+        ci["account_profile"] = {"tier": tier}
         ci["siem_alert"] = {"severity": params.get("siem_severity", "low")}
     # modify_policy: no policy -> Governor escalates (safe default)
     return ci
