@@ -726,6 +726,49 @@ async def policy_detail_api(policy_id: str) -> dict[str, Any]:
             "history": policy_store.history(get_vault(), policy_id)}
 
 
+@app.get("/api/policies/{policy_id}/export", dependencies=_AUTH)
+async def policy_export_api(policy_id: str, format: str = "rego") -> dict[str, Any]:
+    """The policy as OPA/Rego (v1) or Cedar text. Marshalix stays the decision point."""
+    from marshalix.governor.interop import to_cedar, to_rego
+
+    policy = get_governor().policies.get(policy_id)
+    if policy is None:
+        raise HTTPException(status_code=404, detail="unknown policy")
+    if format == "rego":
+        return {"policy_id": policy_id, "format": "rego", "text": to_rego(policy), "unsupported": []}
+    if format == "cedar":
+        text, unsupported = to_cedar(policy)
+        return {"policy_id": policy_id, "format": "cedar", "text": text, "unsupported": unsupported}
+    raise HTTPException(status_code=400, detail="format must be rego or cedar")
+
+
+class PolicyImport(BaseModel):
+    format: str = Field(pattern="^(rego|cedar)$")
+    text: str = Field(min_length=1, max_length=200_000)
+    policy_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+    escalate_to: str = ""
+    default: str = Field(default="escalate", pattern="^(escalate|deny)$")
+
+
+@app.post("/api/policies/import", dependencies=_AUTH)
+async def policy_import_api(req: PolicyImport) -> dict[str, Any]:
+    """Rego or Cedar -> Marshalix YAML plus the analyzer's findings. Nothing is
+    applied: the result goes through validate and an approver's publish."""
+    import yaml as _yaml
+
+    from marshalix.governor.analyzer import analyze_policy
+    from marshalix.governor.interop import InteropError, from_cedar, from_rego, policy_from_dict
+
+    try:
+        fn = from_rego if req.format == "rego" else from_cedar
+        d = fn(req.text, req.policy_id, escalate_to=req.escalate_to, default=req.default)
+    except (InteropError, ValueError, SyntaxError) as exc:
+        raise HTTPException(status_code=422, detail=f"cannot import: {str(exc)[:300]}") from None
+    issues = analyze_policy(policy_from_dict(d))
+    return {"policy_id": req.policy_id, "yaml": _yaml.safe_dump(d, sort_keys=False, allow_unicode=True),
+            "issues": [{"code": i.code, "severity": i.severity, "message": i.message} for i in issues]}
+
+
 @app.post("/api/policies/{policy_id}/validate", dependencies=_AUTH)
 async def policy_validate_api(policy_id: str, req: PolicyEdit) -> dict[str, Any]:
     """Analyzer + dry-run diff over the vault's history. Changes nothing."""

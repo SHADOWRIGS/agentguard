@@ -73,6 +73,11 @@ class _SafeEvaluator:
                 return self.ctx.get(name, False)
             case ast.Constant(value=value):
                 return value
+            case ast.List(elts=elts) | ast.Tuple(elts=elts) | ast.Set(elts=elts):
+                # literal collections for `x in [...]`; only constants inside
+                if len(elts) > 256 or not all(isinstance(e, ast.Constant) for e in elts):
+                    raise ValueError("a list in a rule may hold up to 256 constants only")
+                return tuple(e.value for e in elts)
             case ast.Attribute(value=val, attr=attr):
                 obj = self._visit(val)
                 if isinstance(obj, dict):
@@ -105,6 +110,12 @@ class _SafeEvaluator:
                     fn = _CMP_OPS.get(type(op_node))
                     if fn is None:
                         raise ValueError(f"unsupported compare op: {type(op_node).__name__}")
+                    # Allow rules are type-strict: Python lets False <= 1 and
+                    # True == 1 hold, so a boolean sent where a count or amount
+                    # belongs would satisfy "changes_30d <= 1". Found by the
+                    # differential check against Cedar (audit/interop_diff.py).
+                    if self.strict_missing and isinstance(left_val, bool) != isinstance(right_val, bool):
+                        raise TypeError("boolean compared with a non-boolean in an allow rule")
                     if not fn(left_val, right_val):
                         return False
             left_val = right_val
