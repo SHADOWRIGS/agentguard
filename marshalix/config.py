@@ -374,6 +374,14 @@ def assert_live_mode_secure(settings: Settings) -> None:
             "MARSHALIX_REVIEWER_PUBLIC_KEYS instead"
         )
     for rid, pub in settings.reviewer_public_keys.items():
+        if pub.startswith("webauthn:"):
+            try:
+                from marshalix.gateway.webauthn import load_key
+
+                load_key(pub)
+            except ValueError as exc:
+                problems.append(f"MARSHALIX_REVIEWER_PUBLIC_KEYS entry {rid!r}: {exc}")
+            continue
         try:
             if len(bytes.fromhex(pub)) != 32:
                 raise ValueError
