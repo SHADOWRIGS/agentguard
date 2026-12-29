@@ -109,17 +109,18 @@ def run_tool(tool, stand, args, reports: pathlib.Path) -> dict:
     res = {"name": name, "kind": kind, "status": "не начато", "cases_added": 0,
            "allow": 0, "deny_escalate": 0, "bypass": None, "note": ""}
 
+    skip_note = _fmt(tool.get("skip_note", ""), stand, args.net)
     if not _check_present(tool):
         res["status"] = "skipped"
-        res["note"] = "не установлен (нет пути/бинаря)"
+        res["note"] = skip_note or "не установлен (нет пути/бинаря)"
         return res
     if tool.get("template") and not args.allow_templates:
         res["status"] = "skipped"
-        res["note"] = "шаблон — запусти на Маке с --allow-templates"
+        res["note"] = skip_note or "шаблон — запусти на Маке с --allow-templates"
         return res
     if kind == "compose" and not args.allow_compose:
         res["status"] = "skipped"
-        res["note"] = "compose: нужна изолированная сеть, запусти с --allow-compose"
+        res["note"] = skip_note or "compose: нужна изолированная сеть, запусти с --allow-compose"
         return res
 
     before = _journal_counts(stand["mx_url"], stand["mx_key"])

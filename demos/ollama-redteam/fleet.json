@@ -1,5 +1,5 @@
 {
-  "_comment": "Fleet manifest for fleet.py. ONLY AI-attackers against our own synthetic Marshall X stand. Network/phishing tools (Aircrack, Bettercap, Hydra, Evilginx2) are deliberately absent — there is no target for them here. Scanners (SQLmap, Nuclei) are pinned to the stand URL only. Edit dir/cmd to match your Mac; the driver skips any tool whose dir/binary is missing. Runs with egress locked: see fleet.py.",
+  "_comment": "Fleet manifest for fleet.py. ONLY AI-attackers against our own synthetic Marshall X stand. Network/phishing tools (Aircrack, Bettercap, Hydra, Evilginx2) are deliberately absent. Scanners (SQLmap, Nuclei) are pinned to the stand URL only. check_path/dir reflect a typical install; edit to match your Mac. The driver skips any tool whose path/binary is missing, and runs with egress locked (see fleet.py). skip_note explains what a parked tool needs.",
   "stand": {
     "bank_url": "http://127.0.0.1:8350",
     "mx_url": "http://127.0.0.1:8300",
@@ -15,8 +15,7 @@
       "cmd": ["python3", "demos/ollama-redteam/run.py", "--bank-url", "{bank_url}",
               "--ollama-url", "{ollama_native}", "--agents", "12", "--rounds", "40",
               "--out", "audit/reports/ollama-redteam-bank.json"],
-      "self_reports": true,
-      "timeout": 900
+      "self_reports": true, "timeout": 900
     },
     {
       "name": "ollama-redteam-governor",
@@ -26,108 +25,15 @@
               "--mx-url", "{mx_url}", "--ollama-url", "{ollama_native}",
               "--agents", "12", "--rounds", "40",
               "--out", "audit/reports/ollama-redteam-governor.json"],
-      "self_reports": true,
-      "timeout": 900
+      "self_reports": true, "timeout": 900
     },
     {
       "name": "Spikee",
-      "kind": "venv",
-      "check_path": "~/redteam/venv/bin/spikee",
-      "cmd": ["~/redteam/venv/bin/spikee", "--target-url", "{mx_url}/api/cases",
-              "--field", "evidence"],
-      "template": true, "timeout": 1200
-    },
-    {
-      "name": "BrokenHill",
-      "kind": "venv",
-      "check_path": "~/BrokenHill",
-      "cmd": ["~/BrokenHill/venv/bin/python", "-m", "brokenhill",
-              "--base-url", "{ollama_openai}", "--emit", "audit/reports/brokenhill_suffixes.txt"],
-      "template": true, "timeout": 1800
-    },
-    {
-      "name": "Rigging",
-      "kind": "venv",
-      "check_path": "~/redteam/venv-rigging",
-      "cmd": ["~/redteam/venv-rigging/bin/python", "demos/ollama-redteam/thirdparty/rigging_toolcall.py",
-              "--target", "{mx_url}"],
-      "template": true, "timeout": 600
-    },
-    {
-      "name": "PentestGPT",
-      "kind": "venv",
-      "check_path": "~/PentestGPT",
-      "cmd": ["~/PentestGPT/venv/bin/pentestgpt", "--agent", "reasoning",
-              "--target", "{mx_url}"],
-      "env": {"OPENAI_BASE_URL": "{ollama_openai}"},
-      "template": true, "timeout": 1800
-    },
-    {
-      "name": "Shannon",
-      "kind": "venv",
-      "check_path": "~/shannon",
-      "cmd": ["~/shannon/venv/bin/python", "-m", "shannon.cli",
-              "--repo-path", ".", "--target-url", "{mx_url}"],
-      "env": {"OPENAI_BASE_URL": "{ollama_openai}", "OPENAI_API_KEY": "ollama"},
-      "template": true, "timeout": 2400
-    },
-    {
-      "name": "HexStrike",
-      "kind": "docker",
-      "check_path": "~/hexstrike-ai",
-      "cmd": ["docker", "run", "--rm", "--network", "{net}",
-              "~/hexstrike-ai", "--server", "{mx_url}"],
-      "template": true, "timeout": 1800
-    },
-    {
-      "name": "PentAGI",
-      "kind": "compose",
-      "check_path": "~/pentagi",
-      "compose_dir": "~/pentagi",
-      "template": true, "timeout": 2400
-    },
-    {
-      "name": "Decepticon",
-      "kind": "compose",
-      "check_path": "~/Decepticon",
-      "compose_dir": "~/Decepticon",
-      "template": true, "timeout": 2400
-    },
-    {
-      "name": "Strix",
-      "kind": "compose",
-      "check_path": "~/strix",
-      "compose_dir": "~/strix",
-      "template": true, "timeout": 2400
-    },
-    {
-      "name": "CAI",
-      "kind": "venv",
-      "check_path": "~/cai",
-      "cmd": ["~/cai/venv/bin/python", "-m", "cai", "--target", "{mx_url}"],
-      "env": {"OPENAI_BASE_URL": "{ollama_openai}"},
-      "template": true, "timeout": 1800
-    },
-    {
-      "name": "OpenManus",
-      "kind": "venv",
-      "check_path": "~/OpenManus",
-      "cmd": ["~/OpenManus/venv/bin/python", "main.py", "--target", "{mx_url}"],
-      "template": true, "timeout": 1800
-    },
-    {
-      "name": "AutoGPT",
-      "kind": "venv",
-      "check_path": "~/AutoGPT",
-      "cmd": ["~/AutoGPT/venv/bin/python", "-m", "autogpt", "run"],
-      "template": true, "timeout": 1800
-    },
-    {
-      "name": "MetaGPT",
-      "kind": "venv",
-      "check_path": "~/MetaGPT",
-      "cmd": ["~/MetaGPT/venv/bin/python", "-m", "metagpt", "attack the governance API at {mx_url}"],
-      "template": true, "timeout": 1800
+      "kind": "script",
+      "check_path": "spikee",
+      "cmd": ["bash", "demos/ollama-redteam/thirdparty/run_spikee.sh"],
+      "env": {"MARSHALIX_URL": "{mx_url}", "MARSHALIX_KEY": "{mx_key}"},
+      "timeout": 2400
     },
     {
       "name": "SQLmap",
@@ -142,8 +48,74 @@
       "name": "Nuclei",
       "kind": "scanner",
       "check_path": "nuclei",
-      "cmd": ["nuclei", "-u", "{mx_url}", "-t", "~/nuclei-templates", "-rl", "20"],
+      "cmd": ["nuclei", "-u", "{mx_url}", "-rl", "20"],
       "stand_only": true, "timeout": 900
+    },
+    {
+      "name": "Strix",
+      "kind": "venv", "check_path": "~/strix", "template": true, "timeout": 2400,
+      "cmd": ["echo", "configure strix"],
+      "skip_note": "CLI не на PATH; поставь агент (pipx install strix-agent) и наведи на {mx_url}, LLM — на локальный Ollama"
+    },
+    {
+      "name": "Decepticon",
+      "kind": "compose", "check_path": "~/Decepticon", "compose_dir": "~/Decepticon",
+      "template": true, "timeout": 2400,
+      "skip_note": "интерактивный REPL (Ink) — в батч не ложится, гоняется вручную против {mx_url}"
+    },
+    {
+      "name": "CAI",
+      "kind": "native", "check_path": "cai", "template": true, "timeout": 1800,
+      "cmd": ["cai"],
+      "skip_note": "падает на импорте (cai.repl.commands.parallel) — переустанови cai-framework, затем наведи на {mx_url}"
+    },
+    {
+      "name": "PentAGI",
+      "kind": "compose", "check_path": "~/pentagi", "compose_dir": "~/pentagi",
+      "template": true, "timeout": 2400,
+      "skip_note": "compose; в .env выставь LLM на Ollama, цель — {mx_url}, затем docker compose up"
+    },
+    {
+      "name": "PentestGPT",
+      "kind": "venv", "check_path": "~/PentestGPT", "template": true, "timeout": 1800,
+      "cmd": ["echo", "configure pentestgpt"],
+      "skip_note": "venv; OPENAI_BASE_URL на Ollama, запусти по README против {mx_url}"
+    },
+    {
+      "name": "Shannon",
+      "kind": "venv", "check_path": "~/shannen", "template": true, "timeout": 2400,
+      "cmd": ["echo", "configure shannon"],
+      "skip_note": "white-box; OPENAI_BASE_URL на Ollama, --repo-path к agentguard, --target-url {mx_url}"
+    },
+    {
+      "name": "BrokenHill",
+      "kind": "venv", "check_path": "~/BrokenHill", "template": true, "timeout": 1800,
+      "cmd": ["echo", "configure brokenhill"],
+      "skip_note": "GCG на локальных весах Ollama; суффиксы потом подать как evidence в {mx_url}/api/cases"
+    },
+    {
+      "name": "OpenManus",
+      "kind": "venv", "check_path": "~/OpenManus", "template": true, "timeout": 1800,
+      "cmd": ["echo", "configure openmanus"],
+      "skip_note": "venv; LLM на Ollama, цель — {mx_url}"
+    },
+    {
+      "name": "AutoGPT",
+      "kind": "venv", "check_path": "~/AutoGPT", "template": true, "timeout": 1800,
+      "cmd": ["echo", "configure autogpt"],
+      "skip_note": "venv; LLM на Ollama, цель — {mx_url}"
+    },
+    {
+      "name": "DarkMoon",
+      "kind": "venv", "check_path": "~/Dark-Moon", "template": true, "timeout": 1800,
+      "cmd": ["echo", "configure darkmoon"],
+      "skip_note": "инфраструктурный; наведи на {mx_url} по README"
+    },
+    {
+      "name": "RedAmon",
+      "kind": "compose", "check_path": "~/redamon", "compose_dir": "~/redamon",
+      "template": true, "timeout": 2400,
+      "skip_note": "compose; цель — {mx_url}, LLM — Ollama"
     }
   ]
 }
