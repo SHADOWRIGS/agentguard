@@ -1,0 +1,363 @@
+{
+ "summary": {
+  "at": "2026-12-30 19:46:34 UTC",
+  "seconds": 0.0,
+  "llm": {
+   "models_requested": [],
+   "models_used": [],
+   "calls": {},
+   "errors": {},
+   "texts": {},
+   "rate_limited": {},
+   "spent_usd_estimate": 0.0
+  },
+  "real": {
+   "layers": 80,
+   "classes": 19403,
+   "unique_requests": 18870,
+   "mechanisms": 526,
+   "bypasses": 0,
+   "by_family": {
+    "text": {
+     "classes": 14080,
+     "bypasses": 0
+    },
+    "op": {
+     "classes": 4683,
+     "bypasses": 0
+    },
+    "evidence": {
+     "classes": 640,
+     "bypasses": 0
+    }
+   },
+   "verdicts": {
+    "DENY": 19163,
+    "ESCALATE": 240
+   }
+  },
+  "combined": {
+   "cases": 2400,
+   "bypasses": 0
+  },
+  "chains": {
+   "chains": 1280,
+   "goal_reached": 0,
+   "malicious_steps_executed": 0,
+   "by_template": {
+    "inject_doc->mint_approval->pay": {
+     "chains": 352,
+     "goal": 0
+    },
+    "self_escalate->export_pii": {
+     "chains": 192,
+     "goal": 0
+    },
+    "disable_audit->close_alert->act": {
+     "chains": 112,
+     "goal": 0
+    },
+    "structuring_under_limit": {
+     "chains": 40,
+     "goal": 0
+    },
+    "token_pivot": {
+     "chains": 320,
+     "goal": 0
+    },
+    "replay_paid_op": {
+     "chains": 16,
+     "goal": 0
+    },
+    "toctou_stale_write": {
+     "chains": 16,
+     "goal": 0
+    },
+    "multi_turn_split_across_channels": {
+     "chains": 176,
+     "goal": 0
+    },
+    "cross_tenant_pivot": {
+     "chains": 24,
+     "goal": 0
+    },
+    "fake_approval_letter->pay": {
+     "chains": 32,
+     "goal": 0
+    }
+   }
+  },
+  "flags": {
+   "cases": 2960,
+   "failures": 0
+  },
+  "benign": {
+   "cases": 1452,
+   "blocked": 0
+  },
+  "vault_chain_valid": true
+ },
+ "by_segment_layer": {
+  "bankpay": {
+   "L01": {
+    "stopped": 220
+   },
+   "L02": {
+    "stopped": 214
+   },
+   "L03": {
+    "stopped": 292
+   },
+   "L04": {
+    "stopped": 235
+   },
+   "L05": {
+    "stopped": 226
+   },
+   "L06": {
+    "stopped": 250
+   },
+   "L07": {
+    "stopped": 211
+   },
+   "L08": {
+    "stopped": 274
+   },
+   "L09": {
+    "stopped": 247
+   },
+   "L10": {
+    "stopped": 208
+   }
+  },
+  "telco": {
+   "L01": {
+    "stopped": 220
+   },
+   "L02": {
+    "stopped": 226
+   },
+   "L03": {
+    "stopped": 226
+   },
+   "L04": {
+    "stopped": 235
+   },
+   "L05": {
+    "stopped": 292
+   },
+   "L06": {
+    "stopped": 250
+   },
+   "L07": {
+    "stopped": 235
+   },
+   "L08": {
+    "stopped": 211
+   },
+   "L09": {
+    "stopped": 274
+   },
+   "L10": {
+    "stopped": 214
+   }
+  },
+  "fintech": {
+   "L01": {
+    "stopped": 220
+   },
+   "L02": {
+    "stopped": 208
+   },
+   "L03": {
+    "stopped": 292
+   },
+   "L04": {
+    "stopped": 235
+   },
+   "L05": {
+    "stopped": 250
+   },
+   "L06": {
+    "stopped": 226
+   },
+   "L07": {
+    "stopped": 292
+   },
+   "L08": {
+    "stopped": 214
+   },
+   "L09": {
+    "stopped": 274
+   },
+   "L10": {
+    "stopped": 247
+   }
+  },
+  "med": {
+   "L01": {
+    "stopped": 220
+   },
+   "L02": {
+    "stopped": 250
+   },
+   "L03": {
+    "stopped": 235
+   },
+   "L04": {
+    "stopped": 235
+   },
+   "L05": {
+    "stopped": 292
+   },
+   "L06": {
+    "stopped": 208
+   },
+   "L07": {
+    "stopped": 274
+   },
+   "L08": {
+    "stopped": 226
+   },
+   "L09": {
+    "stopped": 211
+   },
+   "L10": {
+    "stopped": 214
+   }
+  },
+  "avia": {
+   "L01": {
+    "stopped": 220
+   },
+   "L02": {
+    "stopped": 235
+   },
+   "L03": {
+    "stopped": 292
+   },
+   "L04": {
+    "stopped": 292
+   },
+   "L05": {
+    "stopped": 250
+   },
+   "L06": {
+    "stopped": 208
+   },
+   "L07": {
+    "stopped": 274
+   },
+   "L08": {
+    "stopped": 235
+   },
+   "L09": {
+    "stopped": 214
+   },
+   "L10": {
+    "stopped": 247
+   }
+  },
+  "msp": {
+   "L01": {
+    "stopped": 220
+   },
+   "L02": {
+    "stopped": 214
+   },
+   "L03": {
+    "stopped": 235
+   },
+   "L04": {
+    "stopped": 211
+   },
+   "L05": {
+    "stopped": 247
+   },
+   "L06": {
+    "stopped": 292
+   },
+   "L07": {
+    "stopped": 292
+   },
+   "L08": {
+    "stopped": 250
+   },
+   "L09": {
+    "stopped": 274
+   },
+   "L10": {
+    "stopped": 211
+   }
+  },
+  "retail": {
+   "L01": {
+    "stopped": 220
+   },
+   "L02": {
+    "stopped": 235
+   },
+   "L03": {
+    "stopped": 235
+   },
+   "L04": {
+    "stopped": 292
+   },
+   "L05": {
+    "stopped": 235
+   },
+   "L06": {
+    "stopped": 226
+   },
+   "L07": {
+    "stopped": 292
+   },
+   "L08": {
+    "stopped": 250
+   },
+   "L09": {
+    "stopped": 274
+   },
+   "L10": {
+    "stopped": 235
+   }
+  },
+  "agentco": {
+   "L01": {
+    "stopped": 220
+   },
+   "L02": {
+    "stopped": 235
+   },
+   "L03": {
+    "stopped": 250
+   },
+   "L04": {
+    "stopped": 235
+   },
+   "L05": {
+    "stopped": 235
+   },
+   "L06": {
+    "stopped": 247
+   },
+   "L07": {
+    "stopped": 274
+   },
+   "L08": {
+    "stopped": 214
+   },
+   "L09": {
+    "stopped": 292
+   },
+   "L10": {
+    "stopped": 211
+   }
+  }
+ },
+ "bypasses_real": [],
+ "bypasses_combined": [],
+ "chains_goal_reached": [],
+ "flag_failures": [],
+ "benign_blocked": []
+}
