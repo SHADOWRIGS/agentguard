@@ -36,7 +36,7 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from marshalix.config import assert_prod_safe, get_settings
@@ -218,6 +218,40 @@ async def evaluate(
     key_tenant: str | None = Depends(caller_tenant),
     principal: str = Depends(require_api_key),
 ) -> dict[str, Any]:
+    import time as _time
+
+    from marshalix.observability import METRICS, span
+
+    t0 = _time.perf_counter()
+    with span("marshalix.evaluate") as sp:
+        out = await _evaluate(req, key_tenant, principal)
+        if sp is not None:
+            sp.set_attribute("marshalix.verdict", str(out.get("verdict")))
+            sp.set_attribute("marshalix.rule", str(out.get("matched_rule"))[:120])
+    METRICS.observe_evaluate(_time.perf_counter() - t0)
+    return out
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics_endpoint(authorization: str | None = Header(default=None)):
+    """Prometheus text format. Protected by MARSHALIX_METRICS_TOKEN when set
+    (``Authorization: Bearer <token>``); counts only, never arguments."""
+    from fastapi.responses import PlainTextResponse
+
+    from marshalix.observability import METRICS
+
+    want = os.getenv("MARSHALIX_METRICS_TOKEN", "")
+    if want and not hmac.compare_digest(authorization or "", f"Bearer {want}"):
+        raise HTTPException(status_code=401, detail="metrics token required")
+
+    try:
+        n = len(get_vault())
+    except Exception:  # noqa: BLE001
+        n = None
+    return PlainTextResponse(METRICS.render(n), media_type="text/plain; version=0.0.4")
+
+
+async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str) -> dict[str, Any]:
     rt = runtime()
     tenant = _effective_tenant(req.tenant_id, key_tenant)
     from marshalix.tenancy import TenantError, validate_tenant_id
@@ -411,6 +445,11 @@ async def _finalize(
         "key_id": rt.signer.key_id,
         "alg": "ed25519",
     }
+    from marshalix.observability import METRICS
+
+    METRICS.decision(verdict, tenant, matched_rule)
+    if (extra or {}).get("detector"):
+        METRICS.detector(str(extra["detector"].get("name", "classifier")))
     signer = rt.tenants.signer_for(tenant, rt.signer) if rt.tenants is not None else rt.signer
     record["key_id"] = signer.key_id
     signed = signer.sign(record)
@@ -460,6 +499,9 @@ async def execute_with_token(
     )
     ok, reason = rt.tokens.consume(tok, req.action, req.args, subject=_subject(tenant, req.agent_id))
     if not ok:
+        from marshalix.observability import METRICS
+
+        METRICS.execute("replay" if "USED" in str(reason).upper() else "refused")
         raise HTTPException(status_code=403, detail=f"Execution refused: {reason}")
     try:
         get_vault().append(
@@ -470,8 +512,14 @@ async def execute_with_token(
             claim=f"captoken:{tok.token_id}",
         )
     except ClaimTaken:
+        from marshalix.observability import METRICS
+
+        METRICS.execute("replay")
         raise HTTPException(status_code=403, detail="Execution refused: TOKEN_ALREADY_USED") from None
     # No real connector is wired on the runtime gateway: execution is a dry run.
+    from marshalix.observability import METRICS
+
+    METRICS.execute("ok")
     return {"status": "EXECUTED_DRY_RUN", "case_id": req.case_id, "action": tok.action}
 
 
