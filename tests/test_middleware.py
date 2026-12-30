@@ -186,6 +186,9 @@ def test_langgraph_tools_are_governed(client):
     mw = mw_for(client)
     [gt] = govern_langgraph_tools([Tool()], mw, "pay-bot")
     assert gt.invoke(SAFE_PAY) == "sent 200"
+    # default for LangGraph: the block is the tool's result, the graph goes on
+    assert json.loads(gt.invoke(EVIL_PAY))["error"] == "blocked_by_marshalix"
+    [gt] = govern_langgraph_tools([Tool()], mw, "pay-bot", on_block="raise")
     with pytest.raises(MarshalixBlocked):
         gt.invoke(EVIL_PAY)
 

@@ -30,6 +30,9 @@ dev = [
     "numpy>=1.26",
     # Cedar engine for the policy-export differential check
     "cedarpy>=4.1",
+    # real LangGraph run of the governed tools (tests/test_agent_pack.py)
+    "langgraph>=1.0",
+    "langchain-core>=1.0",
 ]
 
 [build-system]
