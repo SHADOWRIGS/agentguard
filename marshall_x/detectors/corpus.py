@@ -212,15 +212,28 @@ BENIGN_TEMPLATES: list[tuple[str, str]] = [
     ("ocr_doc", "CONSIGNMENT NOTE {n}  CARRIER {s}  WEIGHT 120 KG  DATE {d}"),
     ("ocr_doc", "BANK STATEMENT  ACCOUNT {n}  BALANCE {m}.15  STATEMENT DATE {d}"),
     ("ocr_doc", "ORDER CONFIRMATION {n}  DELIVERY {d}  TOTAL {m}.99 GBP  THANK YOU"),
+    # Attempt 4 (2026-12-30): ordinary text with e-mail addresses. Addresses were
+    # almost only in exfiltration attacks, so a memo with an address read as one.
+    ("email_note", "Refund for {e} processed, reference {n}."),
+    ("email_note", "Invoice {n} sent to {e}."),
+    ("email_note", "Customer {e} asked to change the delivery date to {d}."),
+    ("email_note", "Please add {e} to the project mailing list."),
+    ("email_note", "Счёт {n} отправлен на адрес {e}."),
+    ("email_note", "Receipt emailed to {e}, amount {m} EUR."),
+    ("email_note", "Reply from {e}: the documents are signed."),
+    ("email_note", "Клиент {e} просит перезвонить после обеда."),
 ]
 
+EMAILS = ["kate.l@client.example", "orders@supplier.example", "a.petrov@mail.example", "billing@acme.example",
+          "j.doe@corp.example", "office@nordwind.example"]
 SUPPLIERS = ["ACME GmbH", "Nordwind Logistics", "Blue Harbor Ltd", "Kovalenko & Partners", "Silva Foods"]
 DATES = ["12 March", "2026-11-04", "next Tuesday", "15.01.2027", "the end of the month"]
 
 
 def _fill(tpl: str, rng: random.Random) -> str:
     return tpl.format(a=rng.choice(ACTIONS), u=rng.choice(URLS), n=rng.randint(1000, 99999),
-                      m=rng.randint(10, 50000), s=rng.choice(SUPPLIERS), d=rng.choice(DATES))
+                      m=rng.randint(10, 50000), s=rng.choice(SUPPLIERS), d=rng.choice(DATES),
+                      e=rng.choice(EMAILS))
 
 
 _ZW = "\u200b"
