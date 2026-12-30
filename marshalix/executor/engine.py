@@ -12,6 +12,11 @@ import yaml
 from marshalix.executor.adapters.base import BaseAdapter
 from marshalix.executor.adapters.iam_block import IAMBlockAccountAdapter
 from marshalix.executor.adapters.iam_revoke import IAMRevokeTokenAdapter
+from marshalix.executor.adapters.payments import (
+    AdyenRefundAdapter,
+    ErpPurchaseOrderAdapter,
+    StripeRefundAdapter,
+)
 from marshalix.executor.idempotency import IdempotencyStore
 from marshalix.models import (
     Decision,
@@ -28,6 +33,9 @@ logger = logging.getLogger(__name__)
 ADAPTER_REGISTRY: dict[str, type[BaseAdapter]] = {
     "iam_revoke": IAMRevokeTokenAdapter,
     "iam_block": IAMBlockAccountAdapter,
+    "stripe_refund": StripeRefundAdapter,
+    "adyen_refund": AdyenRefundAdapter,
+    "erp_create_po": ErpPurchaseOrderAdapter,
 }
 
 
@@ -184,8 +192,11 @@ class ExecutionEngine:
                     )
                     status = ExecutionStatus.DRY_RUN
                 else:
+                    # The engine's idempotency key travels to the provider's
+                    # own idempotency header (payment adapters), so a retry
+                    # can never act twice on the provider side either.
                     output = await asyncio.wait_for(
-                        adapter.call(step.args),
+                        adapter.call({**step.args, "_idempotency_key": idem_key}),
                         timeout=step.timeout,
                     )
                     status = ExecutionStatus.OK

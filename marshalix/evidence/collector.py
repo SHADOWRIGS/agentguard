@@ -68,9 +68,15 @@ def _redact_value(value: Any) -> tuple[Any, list[str]]:
 
 
 def redact_pii(value: Any) -> tuple[Any, list[str]]:
-    """Redact PII (email / phone / card) in an arbitrary JSON-like value.
-    Returns the cleaned value and the list of placeholders applied."""
-    return _redact_value(value)
+    """Redact PII in an arbitrary JSON-like value (returns a cleaned copy and
+    the placeholders applied). Delegates to :mod:`marshalix.vault.pii`: email,
+    phone, Luhn-checked cards, mod-97-checked IBAN / SEPA creditor ids,
+    passport and ICD-10 codes in context, and values under sensitive field
+    names. Evidence facts keep the narrower in-place ``_redact_value`` because
+    the governor still has to read fields such as an IBAN to decide."""
+    from marshalix.vault.pii import redact_pii as _full
+
+    return _full(value)
 
 
 class EvidenceCollector:

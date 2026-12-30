@@ -16,6 +16,7 @@ import hmac
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from marshalix.gateway import webauthn
 from marshalix.gateway.reviewer_keys import (
     ReviewerKeyRegistry,
     approval_statement,
@@ -390,6 +391,17 @@ async def resolve(
             if approved:
                 return {"error": "approval must carry the reviewer's client signature",
                         "statement": statement}
+        elif webauthn.is_webauthn_key(pub):
+            ok, why = webauthn.verify_assertion(statement, client_signature, pub, reviewer=reviewer)
+            if not ok:
+                return {"error": f"WebAuthn approval refused: {why}", "statement": statement,
+                        "challenge": webauthn.challenge_for(statement)}
+            client_fields = {
+                "client_statement": statement,
+                "client_signature": client_signature,
+                "client_sig_algo": "webauthn",
+                "client_public_key": pub,
+            }
         elif not verify_statement(statement, client_signature, pub):
             return {"error": "client signature does not match this case, decision, "
                     "evidence and answer", "statement": statement}

@@ -36,12 +36,13 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
-from marshalix.config import get_settings
+from marshalix.config import assert_prod_safe, get_settings
 from marshalix.discovery.graph import AccessGraph, AgentEdge
-from marshalix.gateway.auth import caller_tenant, require_api_key
+from marshalix.gateway.auth import caller_tenant, require_api_key, require_approver
+from marshalix.governance.agent_control import AgentControl, AgentControlError, apply_mode
 from marshalix.gateway.deps import get_governor, get_vault
 from marshalix.governor.capability_tokens import CapabilityToken, CapabilityTokenIssuer
 from marshalix.models import EvidenceBundle, Fact, VaultEventType
@@ -70,6 +71,8 @@ class _Runtime:
 
     def __init__(self) -> None:
         settings = get_settings()
+        # Fail closed at startup: live mode with dev keys / :memory: vault refuses to run.
+        assert_prod_safe(settings)
         self.signer = Ed25519VaultSigner.from_seed_hex(settings.ed25519_private_key)
         self.tokens = CapabilityTokenIssuer(
             settings.signing_key, default_ttl_sec=_env_float("MARSHALIX_TOKEN_TTL_SEC", 30.0)
@@ -95,6 +98,24 @@ class _Runtime:
         self.siem_url = os.getenv("MARSHALIX_SIEM_URL", "")
         self.siem_token = os.getenv("MARSHALIX_SIEM_TOKEN", "") or None
         self.alert_webhook = os.getenv("MARSHALIX_ALERT_WEBHOOK", "")
+        # Detectors over every text value (marshalix/detectors). The phrase rules
+        # already DENY inside scan_payload; the local classifier catches
+        # paraphrases and, by default, only sends a would-be ALLOW to a person
+        # (its false-positive rate on unseen text is not low enough to block on
+        # its own). MARSHALIX_CLASSIFIER_MODE=deny|escalate|off.
+        from marshalix.detectors import MODEL_PATH, ClassifierDetector, LeakDetector
+
+        self.classifier_mode = os.getenv("MARSHALIX_CLASSIFIER_MODE", "escalate").lower()
+        self.classifier = None
+        if self.classifier_mode != "off" and MODEL_PATH.exists():
+            meta_thr = ClassifierDetector().meta.get("threshold_block", 0.5)
+            self.classifier = ClassifierDetector(threshold=_env_float("MARSHALIX_CLASSIFIER_THRESHOLD", meta_thr))
+        # Multi-tenant mode (MARSHALIX_TENANTS_FILE): per-tenant policies and keys.
+        from marshalix.tenancy import TenantRegistry
+
+        self.tenants = TenantRegistry.from_env()
+        # Credentials in the arguments of an action are a leak whatever the policy says.
+        self.secret_scanner = LeakDetector(pii=False)
 
 
 _RT: _Runtime | None = None
@@ -149,6 +170,9 @@ class EvaluateRequest(BaseModel):
     # HMAC of ``args`` by a trusted collector (IAM, approvals, core banking). Without
     # it the evidence counts as the agent's own claim, and an ALLOW is escalated.
     evidence_attestation: str = ""
+    # "shadow" = the caller runs the tool whatever the verdict (Shadow Scan);
+    # the decision is the same, only marked so reports can tell the two apart.
+    mode: str = Field(default="enforce", pattern="^(enforce|shadow)$")
 
 
 class ExecuteRequest(BaseModel):
@@ -194,8 +218,50 @@ async def evaluate(
     key_tenant: str | None = Depends(caller_tenant),
     principal: str = Depends(require_api_key),
 ) -> dict[str, Any]:
+    import time as _time
+
+    from marshalix.observability import METRICS, span
+
+    t0 = _time.perf_counter()
+    with span("marshalix.evaluate") as sp:
+        out = await _evaluate(req, key_tenant, principal)
+        if sp is not None:
+            sp.set_attribute("marshalix.verdict", str(out.get("verdict")))
+            sp.set_attribute("marshalix.rule", str(out.get("matched_rule"))[:120])
+    METRICS.observe_evaluate(_time.perf_counter() - t0)
+    return out
+
+
+@app.get("/metrics", include_in_schema=False)
+async def metrics_endpoint(authorization: str | None = Header(default=None)):
+    """Prometheus text format. Protected by MARSHALIX_METRICS_TOKEN when set
+    (``Authorization: Bearer <token>``); counts only, never arguments."""
+    from fastapi.responses import PlainTextResponse
+
+    from marshalix.observability import METRICS
+
+    want = os.getenv("MARSHALIX_METRICS_TOKEN", "")
+    if want and not hmac.compare_digest(authorization or "", f"Bearer {want}"):
+        raise HTTPException(status_code=401, detail="metrics token required")
+
+    try:
+        n = len(get_vault())
+    except Exception:  # noqa: BLE001
+        n = None
+    return PlainTextResponse(METRICS.render(n), media_type="text/plain; version=0.0.4")
+
+
+async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str) -> dict[str, Any]:
     rt = runtime()
     tenant = _effective_tenant(req.tenant_id, key_tenant)
+    from marshalix.tenancy import TenantError, validate_tenant_id
+
+    try:
+        validate_tenant_id(tenant)
+        if rt.tenants is not None:
+            rt.tenants.get(tenant)  # unknown tenants are refused in multi-tenant mode
+    except TenantError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from None
     # One spelling per intent: " PAYMENT.Transfer " must hit the same policy.
     req.intent = req.intent.strip().lower()
     caller = _caller_id(principal, tenant)
@@ -203,6 +269,7 @@ async def evaluate(
     vault = get_vault()
     vault.append(VaultEventType.CASE_OPENED, case_id, {
         "tenant_id": tenant, "agent_id": req.agent_id, "intent": req.intent, "source": "runtime_gateway",
+        "mode": req.mode,
     })
 
     def deny(rule: str, extra: dict[str, Any] | None = None):
@@ -218,6 +285,15 @@ async def evaluate(
 
     if not _INTENT_RE.fullmatch(req.intent):
         return await deny("MALFORMED_INTENT")
+
+    # 1b. Global kill-switch, then per-agent kill-switch and JIT rights.
+    from marshalix.gateway import approvals as _approvals
+
+    if _approvals.kill_switch_active(vault):
+        return await deny("KILL_SWITCH_ACTIVE")
+    control_rule, agent_state = AgentControl(vault).gate(tenant, req.agent_id, req.intent)
+    if control_rule:
+        return await deny(control_rule)
 
     # 2. Rate limit, per agent and per caller.
     if not rt.rate_limiter.allow(f"{tenant}:{req.agent_id}:{req.intent}") or not rt.caller_limiter.allow(caller):
@@ -243,6 +319,19 @@ async def evaluate(
     if findings:
         return await deny(findings[0][0], {"findings": [f"{r}@{p}" for r, p in findings[:10]]})
 
+    # 4c. Secrets in the arguments (cloud keys, private keys, tokens): DENY.
+    from marshalix.detectors import scan_values
+
+    leak, _ = scan_values(req.args, [rt.secret_scanner], min_len=8)
+    if leak is not None:
+        return await deny("SECRET_IN_ARGS", {"findings": [f"{r}@{leak.path}" for r in leak.reasons[:5]]})
+    # 4d. Classifier (paraphrased injection / jailbreak / exfiltration).
+    ml_hit = None
+    if rt.classifier is not None:
+        ml_hit, ml_ms = scan_values({"args": req.args, "rag": req.rag_context}, [rt.classifier])
+        if ml_hit is not None and rt.classifier_mode == "deny":
+            return await deny("ML_INJECTION", {"score": ml_hit.score, "path": ml_hit.path})
+
     # 5. Behaviour.
     anomaly = rt.behavior.observe(req.agent_id, req.intent, payload_bytes)
 
@@ -255,6 +344,8 @@ async def evaluate(
     )
     provenance = "collector:attested" if attested else "agent:asserted"
     governor = get_governor()
+    if rt.tenants is not None:
+        governor = rt.tenants.governor_for(tenant, governor)
     policy = governor.find_policy(req.intent)
     evidence_args = coerce_bool_strings(req.args)
     facts = [
@@ -278,7 +369,24 @@ async def evaluate(
         "evidence": provenance,
         "anomaly": {"is_anomalous": anomaly.is_anomalous, "score": anomaly.score, "reasons": anomaly.reasons},
         "cost": cost_state,
+        "call_cost_usd": round(max(0.0, req.estimated_cost_usd), 6),
     }
+    from marshalix.finops import amount_at_stake
+
+    stake = amount_at_stake(req.args)
+    if stake is not None:
+        extra["amount_at_stake"] = stake
+
+    # 7b. MCP catalog: a pinned server's manifest must not have changed, and
+    # the tool must be one that was reviewed (rug-pull / tool-swap).
+    from marshalix.mcp_catalog import McpCatalog
+
+    mcp_verdict, mcp_rule = McpCatalog(vault).check_call(
+        tenant, req.intent, req.args, os.getenv("MARSHALIX_MCP_CATALOG", "known").lower())
+    if mcp_verdict == "DENY":
+        verdict, rule = "DENY", mcp_rule
+    elif mcp_verdict == "ESCALATE" and verdict in ("ALLOW", "ESCALATE"):
+        verdict, rule = "ESCALATE", f"{rule}+{mcp_rule}"
 
     # 8. Guards can only tighten an ALLOW.
     if verdict == "ALLOW":
@@ -289,13 +397,50 @@ async def evaluate(
             reasons.append("BEHAVIOR_ANOMALY")
         if cost_state["action"] == "ESCALATE":
             reasons.append("BUDGET_WARN")
+        if ml_hit is not None:
+            reasons.append("ML_INJECTION_SUSPECTED")
+            extra["detector"] = {"name": ml_hit.detector, "score": ml_hit.score, "path": ml_hit.path}
         if reasons:
             verdict = "ESCALATE"
             rule = f"{rule}+" + "+".join(reasons)
 
-    token = (rt.tokens.issue(req.intent, req.args, subject=_subject(tenant, req.agent_id))
-             if verdict == "ALLOW" else None)
+    # 9. Per-agent enforcement mode (observe / guide / confirm / block).
+    policy_verdict = verdict
+    verdict, enforced, guidance = apply_mode(agent_state.mode, verdict, rule)
+    extra["agent_mode"] = agent_state.mode
+    extra["enforced"] = enforced
+    if verdict != policy_verdict:
+        extra["policy_verdict"] = policy_verdict
+    if guidance:
+        extra["guidance"] = guidance
+    if agent_state.owner:
+        extra["agent_owner"] = agent_state.owner
+
+    # 10. Inline transformation: for intents that send data out (configured
+    # prefixes), personal data in the arguments is masked and the capability
+    # token is issued over the MASKED arguments, so only the masked call can
+    # run. The decision itself was made on the original evidence.
+    exec_args = req.args
+    if verdict == "ALLOW" and enforced and _mask_applies(req.intent):
+        from marshalix.vault.pii import redact_pii
+
+        masked, hits = redact_pii(req.args)
+        if hits:
+            exec_args = masked
+            extra["transformed_args"] = masked
+            extra["masked"] = sorted(set(hits))
+
+    # Nothing runs through the gateway on an unenforced (observe) verdict.
+    token = (rt.tokens.issue(req.intent, exec_args, subject=_subject(tenant, req.agent_id))
+             if verdict == "ALLOW" and enforced else None)
     return await _finalize(case_id, tenant, req, verdict, rule, token, extra)
+
+
+def _mask_applies(intent: str) -> bool:
+    """MARSHALIX_MASK_INTENTS: comma-separated intent prefixes whose arguments
+    leave the company (e.g. ``email.send,llm,support.reply``). Empty = off."""
+    prefixes = [p.strip().lower() for p in os.getenv("MARSHALIX_MASK_INTENTS", "").split(",") if p.strip()]
+    return any(intent == p or intent.startswith(p.rstrip(".") + ".") for p in prefixes)
 
 
 async def _finalize(
@@ -315,13 +460,25 @@ async def _finalize(
         "intent": req.intent,
         "verdict": verdict,
         "matched_rule": matched_rule,
+        "mode": req.mode,
         **(extra or {}),
+        # bound into the signature: which trusted key and algorithm to verify with
+        "key_id": rt.signer.key_id,
+        "alg": "ed25519",
     }
-    signed = rt.signer.sign(record)
+    from marshalix.observability import METRICS
+
+    METRICS.decision(verdict, tenant, matched_rule)
+    if (extra or {}).get("detector"):
+        METRICS.detector(str(extra["detector"].get("name", "classifier")))
+    signer = rt.tenants.signer_for(tenant, rt.signer) if rt.tenants is not None else rt.signer
+    record["key_id"] = signer.key_id
+    signed = signer.sign(record)
     get_vault().append(
         VaultEventType.DECISION,
         case_id,
-        {**record, "ed25519_sig": signed.signature_b64, "ed25519_pub": signed.public_key_b64},
+        {**record, "ed25519_sig": signed.signature_b64, "ed25519_pub": signed.public_key_b64,
+         "ed25519_key_id": signed.key_id},
     )
 
     if rt.siem_url:
@@ -363,6 +520,9 @@ async def execute_with_token(
     )
     ok, reason = rt.tokens.consume(tok, req.action, req.args, subject=_subject(tenant, req.agent_id))
     if not ok:
+        from marshalix.observability import METRICS
+
+        METRICS.execute("replay" if "USED" in str(reason).upper() else "refused")
         raise HTTPException(status_code=403, detail=f"Execution refused: {reason}")
     try:
         get_vault().append(
@@ -373,8 +533,14 @@ async def execute_with_token(
             claim=f"captoken:{tok.token_id}",
         )
     except ClaimTaken:
+        from marshalix.observability import METRICS
+
+        METRICS.execute("replay")
         raise HTTPException(status_code=403, detail="Execution refused: TOKEN_ALREADY_USED") from None
     # No real connector is wired on the runtime gateway: execution is a dry run.
+    from marshalix.observability import METRICS
+
+    METRICS.execute("ok")
     return {"status": "EXECUTED_DRY_RUN", "case_id": req.case_id, "action": tok.action}
 
 
@@ -432,3 +598,190 @@ async def shadow_replay(req: ShadowReplayRequest) -> dict[str, Any]:
         raise HTTPException(status_code=422, detail=f"candidate policy rejected: {exc}") from None
     finally:
         os.unlink(path)
+
+
+# --- Agent control: owner, mode, kill-switch, JIT rights, risk ---------------
+
+class _OwnerReq(BaseModel):
+    owner: str = Field(min_length=1, max_length=200)
+
+
+class _ModeReq(BaseModel):
+    mode: str = Field(pattern="^(observe|guide|confirm|block)$")
+
+
+class _KillReq(BaseModel):
+    reason: str = Field(default="", max_length=500)
+
+
+class _JitPrefixReq(BaseModel):
+    prefixes: list[str] = Field(default_factory=list, max_length=50)
+
+
+class _GrantReq(BaseModel):
+    intent: str = Field(min_length=1, max_length=200)
+    ttl_seconds: int = Field(gt=0, le=24 * 3600)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+def _ctl_tenant(key_tenant: str | None) -> str:
+    return key_tenant or "default"
+
+
+def _ctl(fn):
+    try:
+        return fn()
+    except AgentControlError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.get("/api/agents", dependencies=[Depends(require_api_key)])
+async def list_agents(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    tenant = _ctl_tenant(key_tenant)
+    ctl = AgentControl(get_vault())
+    seen = {s.agent_id for s in ctl.all_states(tenant)}
+    for e in get_vault().all_entries():
+        p = e.payload
+        if str(getattr(e.event_type, "value", e.event_type)) == "decision" and p.get("tenant_id", "default") == tenant:
+            seen.add(str(p.get("agent_id", "")))
+    agents = [ctl.risk(tenant, a) for a in sorted(x for x in seen if x)]
+    agents.sort(key=lambda r: -r["score"])
+    return {"tenant_id": tenant, "agents": agents}
+
+
+@app.get("/api/agents/{agent_id}", dependencies=[Depends(require_api_key)])
+async def get_agent(agent_id: str, key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    return AgentControl(get_vault()).risk(_ctl_tenant(key_tenant), agent_id)
+
+
+@app.post("/api/agents/{agent_id}/owner")
+async def set_agent_owner(agent_id: str, req: _OwnerReq, key_tenant: str | None = Depends(caller_tenant),
+                          who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).set_owner(_ctl_tenant(key_tenant), agent_id, req.owner, who))
+
+
+@app.post("/api/agents/{agent_id}/mode")
+async def set_agent_mode(agent_id: str, req: _ModeReq, key_tenant: str | None = Depends(caller_tenant),
+                         who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).set_mode(_ctl_tenant(key_tenant), agent_id, req.mode, who))
+
+
+@app.post("/api/agents/{agent_id}/kill")
+async def kill_agent(agent_id: str, req: _KillReq, key_tenant: str | None = Depends(caller_tenant),
+                     who: str = Depends(require_api_key)) -> dict[str, Any]:
+    """Any operator may stop an agent at once; bringing it back needs an approver."""
+    return _ctl(lambda: AgentControl(get_vault()).kill(_ctl_tenant(key_tenant), agent_id, req.reason, who))
+
+
+@app.post("/api/agents/{agent_id}/revive")
+async def revive_agent(agent_id: str, key_tenant: str | None = Depends(caller_tenant),
+                       who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).revive(_ctl_tenant(key_tenant), agent_id, who))
+
+
+@app.post("/api/agents/{agent_id}/jit-prefixes")
+async def set_agent_jit(agent_id: str, req: _JitPrefixReq, key_tenant: str | None = Depends(caller_tenant),
+                        who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).set_jit_prefixes(_ctl_tenant(key_tenant), agent_id, req.prefixes, who))
+
+
+@app.post("/api/agents/{agent_id}/grants")
+async def grant_agent(agent_id: str, req: _GrantReq, key_tenant: str | None = Depends(caller_tenant),
+                      who: str = Depends(require_approver)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).grant(
+        _ctl_tenant(key_tenant), agent_id, req.intent, req.ttl_seconds, who, req.reason))
+
+
+@app.delete("/api/agents/{agent_id}/grants/{grant_id}")
+async def revoke_agent_grant(agent_id: str, grant_id: str, key_tenant: str | None = Depends(caller_tenant),
+                             who: str = Depends(require_api_key)) -> dict[str, Any]:
+    return _ctl(lambda: AgentControl(get_vault()).revoke_grant(_ctl_tenant(key_tenant), agent_id, grant_id, who))
+
+
+# --- MCP server catalog ---------------------------------------------------------
+
+class _McpServerReq(BaseModel):
+    name: str = Field(min_length=1, max_length=48)
+    url: str = Field(default="", max_length=500)
+    auth: bool = False
+    publisher_verified: bool = False
+    tools: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
+
+
+class _McpPinReq(BaseModel):
+    fingerprint: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+def _mcp(fn):
+    from marshalix.mcp_catalog import CatalogError
+
+    try:
+        return fn()
+    except CatalogError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+
+
+@app.post("/api/mcp/score", dependencies=[Depends(require_api_key)])
+async def mcp_score(req: _McpServerReq) -> dict[str, Any]:
+    """Score a manifest without storing it."""
+    from marshalix.mcp_catalog import score_manifest
+
+    return _mcp(lambda: score_manifest(req.model_dump()))
+
+
+@app.post("/api/mcp/servers")
+async def mcp_register(req: _McpServerReq, key_tenant: str | None = Depends(caller_tenant),
+                       who: str = Depends(require_api_key)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    return _mcp(lambda: McpCatalog(get_vault()).register(_ctl_tenant(key_tenant), req.model_dump(), who))
+
+
+@app.get("/api/mcp/servers", dependencies=[Depends(require_api_key)])
+async def mcp_list(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    return {"servers": McpCatalog(get_vault()).list(_ctl_tenant(key_tenant))}
+
+
+@app.get("/api/mcp/servers/{name}", dependencies=[Depends(require_api_key)])
+async def mcp_get(name: str, key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    s = McpCatalog(get_vault()).get(_ctl_tenant(key_tenant), name)
+    if s is None:
+        raise HTTPException(status_code=404, detail="unknown server")
+    return s
+
+
+@app.post("/api/mcp/servers/{name}/pin")
+async def mcp_pin(name: str, req: _McpPinReq, key_tenant: str | None = Depends(caller_tenant),
+                  who: str = Depends(require_approver)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    return _mcp(lambda: McpCatalog(get_vault()).pin(_ctl_tenant(key_tenant), name, req.fingerprint, who))
+
+
+@app.post("/api/mcp/servers/{name}/unpin")
+async def mcp_unpin(name: str, key_tenant: str | None = Depends(caller_tenant),
+                    who: str = Depends(require_api_key)) -> dict[str, Any]:
+    from marshalix.mcp_catalog import McpCatalog
+
+    return _mcp(lambda: McpCatalog(get_vault()).unpin(_ctl_tenant(key_tenant), name, who))
+
+
+@app.get("/api/cost-value", dependencies=[Depends(require_api_key)])
+async def cost_value(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Spend, automated actions, time saved, blocked exposure, per agent and intent."""
+    from marshalix.finops import cost_value_report
+
+    return cost_value_report(get_vault(), _ctl_tenant(key_tenant))
+
+
+@app.post("/api/guardian/run", dependencies=[Depends(require_api_key)])
+async def guardian_run(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Run the guardian over the last 15 minutes. It can only tighten (stop an
+    agent, set confirm mode) and only when MARSHALIX_GUARDIAN_ACTIONS=tighten."""
+    from marshalix.governance.guardian import Guardian
+
+    return Guardian(get_vault()).run(_ctl_tenant(key_tenant))

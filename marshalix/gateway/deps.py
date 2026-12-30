@@ -57,6 +57,11 @@ def get_governor() -> GovernorEngine:
             policies=policies,
             role_conflict_threshold=get_settings().role_conflict_threshold,
         )
+        # Versions published from the console live in the vault (hash-chained);
+        # the newest one of each policy wins over the file it started from.
+        from marshalix.governor.policy_store import apply_published
+
+        apply_published(_governor, get_vault())
     return _governor
 
 

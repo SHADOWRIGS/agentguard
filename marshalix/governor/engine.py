@@ -41,8 +41,12 @@ class _SafeEvaluator:
     and the ``in`` / ``not in`` containment operators.
     """
 
-    def __init__(self, context: dict[str, Any]) -> None:
+    def __init__(self, context: dict[str, Any], *, strict_missing: bool = False) -> None:
         self.ctx = context
+        # strict_missing: a name that is not in the evidence is an error, not
+        # False. Used for allow rules (2026-12-29 stand): "x == False" or
+        # "x >= 0" must never be satisfied by a field that is simply absent.
+        self.strict_missing = strict_missing
 
     def evaluate(self, expr: str) -> bool:
         tree = ast.parse(expr.strip(), mode="eval")
@@ -62,9 +66,18 @@ class _SafeEvaluator:
             case ast.Compare(left=left, ops=ops, comparators=comparators):
                 return self._eval_compare(left, ops, comparators)
             case ast.Name(id=name):
+                if name not in self.ctx and name not in ("True", "False", "None"):
+                    if self.strict_missing:
+                        raise ValueError(f"missing evidence field: {name}")
+                    return False
                 return self.ctx.get(name, False)
             case ast.Constant(value=value):
                 return value
+            case ast.List(elts=elts) | ast.Tuple(elts=elts) | ast.Set(elts=elts):
+                # literal collections for `x in [...]`; only constants inside
+                if len(elts) > 256 or not all(isinstance(e, ast.Constant) for e in elts):
+                    raise ValueError("a list in a rule may hold up to 256 constants only")
+                return tuple(e.value for e in elts)
             case ast.Attribute(value=val, attr=attr):
                 obj = self._visit(val)
                 if isinstance(obj, dict):
@@ -97,14 +110,20 @@ class _SafeEvaluator:
                     fn = _CMP_OPS.get(type(op_node))
                     if fn is None:
                         raise ValueError(f"unsupported compare op: {type(op_node).__name__}")
+                    # Allow rules are type-strict: Python lets False <= 1 and
+                    # True == 1 hold, so a boolean sent where a count or amount
+                    # belongs would satisfy "changes_30d <= 1". Found by the
+                    # differential check against Cedar (audit/interop_diff.py).
+                    if self.strict_missing and isinstance(left_val, bool) != isinstance(right_val, bool):
+                        raise TypeError("boolean compared with a non-boolean in an allow rule")
                     if not fn(left_val, right_val):
                         return False
             left_val = right_val
         return True
 
 
-def safe_eval(expr: str, context: dict[str, Any]) -> bool:
-    return _SafeEvaluator(context).evaluate(expr)
+def safe_eval(expr: str, context: dict[str, Any], *, strict_missing: bool = False) -> bool:
+    return _SafeEvaluator(context, strict_missing=strict_missing).evaluate(expr)
 
 
 # --- Governor ---
@@ -357,7 +376,9 @@ class GovernorEngine:
 
         for rule in policy.allow_if:
             try:
-                if safe_eval(rule.when, ctx):
+                # An allow rule only matches on evidence that is present: a
+                # missing field never reads as False / 0 (fail closed).
+                if safe_eval(rule.when, ctx, strict_missing=True):
                     plan = _build_action_plan(policy, Verdict.ALLOW, ctx)
                     tool_names = [s.tool for s in plan.steps]
                     held = _confirm_rule(policy, ctx)

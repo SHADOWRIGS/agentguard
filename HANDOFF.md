@@ -15,7 +15,7 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 
 ## Следующий шаг
 
-Внешний якорь журнала: в marshalix/vault/ ввести интерфейс AnchorProvider (метод publish(checkpoint) и verify(checkpoint)), перенести текущий sidecar-файл в FileAnchor, добавить WebhookAnchor (POST чекпойнта на URL из MARSHALIX_ANCHOR_URL) и заготовку S3ObjectLockAnchor; VaultStore берёт провайдер из конфига, по умолчанию FileAnchor. Плюс тесты в tests/test_anchor_provider.py.
+PR #55 (claude/marshalix-7-layers) ждёт слова пользователя на слияние в main. После слияния: прогнать release.yml на теге (cosign keyless + SBOM), проверить живой RFC 3161 TSA и S3 Object Lock, замерить TransformersDetector на локальной модели, когда её можно будет скачать.
 
 ## Сделано
 
@@ -28,12 +28,13 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 - 2026-12-29 [claude] Единый runtime gateway (marshalix/gateway/runtime_app.py) + 20 политик слоёв POL-L01..L20 + стенд 20×20 (audit/stand_20x20.py): 400 атак → 400 DENY, 41 контроль ок, повтор токена отбит; ALLOW только на заверенных уликах (MARSHALIX_COLLECTOR_KEY). Ветка claude/runtime-gateway-400, PR черновиком.
 - 2026-12-29 [claude] PR #53 вобрал PR #54 и детальный стенд audit/stand_detailed.py: приёмы обхода на всех 400 классах, 2102 обхода найдено и закрыто (коллизия ключей, регистр intent, инъекция в текстовых полях, "false" строкой, чужой токен, IBAN/SSRF/cmd/SQL, ротация agent_id). После: 3702 проверки, 0 обходов. Отчёт docs/STAND_REPORT_2026-12-29.md.
 
+- 2026-12-30 [claude] PR #55 claude/marshalix-7-layers (черновик): 7 слоёв модулей пользователя — middleware (LangChain/LangGraph, LlamaIndex, CrewAI, AutoGen, OpenAI/Anthropic, n8n/Copilot/Agentforce), Shadow Scan, Okta без DNS rebinding, SIEM, PII + crypto-shredding, key_id, 53 политики + редактор и версии, детекторы, Merkle и якоря, Postgres/Redis, evidence pack, мультитенантность, WebAuthn, адаптеры Stripe/Adyen/ERP, режимы агентов + kill-switch + JIT, каталог MCP, cost/value, экспорт Cedar/Rego (0 расхождений с настоящими OPA и Cedar), TS SDK, /metrics, Helm, SBOM, cosign, guardian, inline-маскирование. 928 тестов; стенды 0 обходов. Документы: docs/CAPABILITY_MAP.md, COMPLIANCE_MAP.md, THREAT_MODEL.md, OFFLINE_INSTALL.md, WHAT_IT_DOES.md, SCORECARD.md.
+
 ## Ещё открыто
 
-- Внешний WORM-якорь журнала (AnchorProvider) — следующий шаг.
-- Splunk-коннектор (сейчас мок).
-- PostgreSQL-бэкенд журнала.
-- export-dora CLI: подписанный ZIP для аудитора.
+- Живые проверки вне песочницы: TSA (RFC 3161), S3 Object Lock, SIEM, Copilot Studio/Agentforce (сейчас моки), keyless cosign в GitHub.
+- Детектор инъекций слаб на косвенных инъекциях (46 % на Lakera summarization): нужна большая локальная модель.
+- pillow (через fpdf2) — CVE-2026-137940 без исправленной версии.
 - Nonce в evidence (когда появятся подписанные коллекторы).
 
 ## Команды
@@ -46,6 +47,8 @@ AGENTS.md). Скрипт эстафеты `tools/relay/` читает и мен�
 ## Открытые PR
 
 Все — черновики, ни один не сливать в main без слова пользователя. Список на 2026-12-26 вечер.
+
+- #55 claude/marshalix-7-layers — полный набор модулей (2026-12-30), ждёт «да»
 
 - #41 claude/console-v2 — консоль: обзор, очередь со сроками, проверка подписи
 - #40 claude/signatures-extend — свой файл сигнатур для поиска агентов

@@ -19,17 +19,19 @@ def test_plain_user_id():
     assert okta_sessions_url(BASE, "00u123") == f"{BASE}/api/v1/users/00u123/sessions"
 
 
-def test_path_traversal_is_escaped():
-    url = okta_sessions_url(BASE, "../../admin")
-    # the slashes must be percent-encoded, keeping it a single path segment
-    assert "/users/..%2F..%2Fadmin/sessions" in url
-    assert "/admin/sessions" not in url
+@pytest.mark.parametrize("forged", ["../../admin", "00u?filter=all", "00u#x", "a/b", "u 1", "..", "a..b", "x\n"])
+def test_forged_user_id_is_rejected_not_escaped(forged):
+    # Before 2026-12-29 these were percent-encoded and sent; now a forged id
+    # never reaches Okta in any shape.
+    with pytest.raises(ValueError):
+        okta_sessions_url(BASE, forged)
+    with pytest.raises(ValueError):
+        okta_suspend_url(BASE, forged)
 
 
-def test_query_injection_is_escaped():
-    url = okta_suspend_url(BASE, "00u?filter=all")
-    assert "?" not in url.split("/lifecycle/")[0].split("/users/")[1]
-    assert "%3F" in url
+def test_login_style_user_id_is_accepted():
+    assert okta_suspend_url(BASE, "jane.doe+ops@bank.eu").endswith(
+        "/users/jane.doe+ops@bank.eu/lifecycle/suspend")
 
 
 @pytest.mark.parametrize("bad", ["", "   ", None, 123])

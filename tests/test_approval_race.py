@@ -178,3 +178,42 @@ def test_claim_is_atomic_with_the_record(tmp_path):
     with pytest.raises(ClaimTaken):
         v.append(VaultEventType.HUMAN_OVERRIDE, "c", {"approved": True}, claim="c:resolved")
     assert len(v) == 1 and v.verify_chain()  # the losing record was never written
+
+
+def test_ten_parallel_http_approvals_one_200_nine_409(monkeypatch, tmp_path):
+    """Audit PR-4 criterion over HTTP: 10 parallel approvals -> exactly 1 success, 9 x 409."""
+    import socket
+
+    import httpx
+    import uvicorn
+
+    cid, _ = _escalated_case(monkeypatch, tmp_path)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    import time
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    codes: list[int] = []
+    barrier = threading.Barrier(N)
+
+    def one(i: int) -> None:
+        barrier.wait()
+        r = httpx.post(f"http://127.0.0.1:{port}/api/approvals/{cid}",
+                       json={"approved": True, "reviewer": f"rev-{i}"}, timeout=30)
+        codes.append(r.status_code)
+
+    ts = [threading.Thread(target=one, args=(i,)) for i in range(N)]
+    for x in ts:
+        x.start()
+    for x in ts:
+        x.join(60)
+    server.should_exit = True
+    t.join(10)
+    assert sorted(codes) == [200] + [409] * (N - 1), codes
+    assert _executions(deps.get_vault(), cid) == 1

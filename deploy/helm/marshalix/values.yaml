@@ -1,0 +1,50 @@
+# Offline / air-gapped: point image.registry at your internal registry and load
+# the signed image there first (see docs/OFFLINE_INSTALL.md). Nothing in this
+# chart pulls from the internet at runtime.
+image:
+  registry: ghcr.io
+  repository: shadowrigs/marshalix
+  tag: ""            # defaults to .Chart.AppVersion
+  digest: ""         # set to pin the exact signed image (sha256:...)
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 1      # SQLite vault: one writer. For more replicas use the Postgres backend.
+
+# Live mode refuses to start without real keys (assert_prod_safe). Keep them in
+# a Secret you create yourself; this chart only references it.
+existingSecret: marshalix-secrets   # keys: MARSHALIX_SIGNING_KEY, MARSHALIX_ED25519_PRIVATE_KEY,
+                                    # MARSHALIX_COLLECTOR_KEY, MARSHALIX_API_KEYS, MARSHALIX_APPROVER_KEYS
+env:
+  MARSHALIX_DRY_RUN: "true"
+  MARSHALIX_SIGNING_ALGO: "ed25519"
+  MARSHALIX_VAULT_PATH: "/data/marshalix.db"
+  MARSHALIX_CLASSIFIER_MODE: "escalate"
+  MARSHALIX_MCP_CATALOG: "known"
+
+persistence:
+  enabled: true
+  size: 10Gi
+  storageClass: ""
+
+service:
+  type: ClusterIP
+  port: 8000
+
+resources:
+  requests: {cpu: 250m, memory: 256Mi}
+  limits: {cpu: "1", memory: 512Mi}
+
+networkPolicy:
+  enabled: true
+  # Namespaces whose pods may call the gateway (agents, console).
+  allowFromNamespaces: []
+  # Egress is closed except DNS; add CIDRs for SIEM / Okta / anchor targets.
+  egressCIDRs: []
+
+metrics:
+  serviceMonitor: false   # needs the Prometheus Operator CRDs
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1

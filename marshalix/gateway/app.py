@@ -422,6 +422,42 @@ async def verify_journal_api(tenant: str | None = Depends(caller_tenant)) -> dic
     return result
 
 
+@app.post("/api/journal/anchor")
+async def anchor_journal_api(_who: str = Depends(require_approver)) -> dict[str, Any]:
+    """Publish a checkpoint (count, last hash, Merkle root) to the configured
+    external anchor (MARSHALIX_ANCHOR_PROVIDER) and record the receipt."""
+    from marshalix.vault.anchor import anchor_now, build_anchor_provider
+
+    prov = build_anchor_provider()
+    if prov is None:
+        raise HTTPException(status_code=409, detail="no external anchor configured (MARSHALIX_ANCHOR_PROVIDER)")
+    return anchor_now(get_vault(), prov)
+
+
+@app.get("/api/journal/anchors", dependencies=_AUTH)
+async def verify_anchors_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Re-check every recorded anchor against today's chain and the outside anchor."""
+    from marshalix.vault.anchor import build_anchor_provider, verify_anchors
+
+    if tenant is not None:
+        raise HTTPException(status_code=403, detail="anchors cover the whole journal")
+    return verify_anchors(get_vault(), build_anchor_provider())
+
+
+@app.get("/api/shadow-scan", dependencies=_AUTH)
+async def shadow_scan_api(
+    hours: float = Query(default=48, gt=0, le=24 * 31),
+    tenant_id: str = Query(default="default", max_length=64),
+    tenant: str | None = Depends(caller_tenant),
+) -> dict[str, Any]:
+    """What shadow-mode calls would have been blocked (48-hour Shadow Scan)."""
+    from marshalix.discovery.shadow_scan import run_shadow_scan, to_markdown
+
+    tid = tenant if tenant is not None else tenant_id  # a scoped key sees only its tenant
+    s = run_shadow_scan(get_vault(), tid, hours=hours)
+    return {**s.to_dict(), "markdown": to_markdown(s)}
+
+
 @app.get("/api/inventory", dependencies=_AUTH)
 async def inventory_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
     """The agent inventory written by the discovery module, if one is configured."""
@@ -671,6 +707,95 @@ async def policies_api(tenant: str | None = Depends(caller_tenant)) -> list[dict
     return out
 
 
+class PolicyEdit(BaseModel):
+    yaml: str = Field(max_length=64 * 1024)
+    note: str = Field(default="", max_length=500)
+
+
+@app.get("/api/policies/{policy_id}", dependencies=_AUTH)
+async def policy_detail_api(policy_id: str) -> dict[str, Any]:
+    """Current YAML of one policy and every published version (newest last)."""
+    from marshalix.governor import policy_store
+
+    gov = get_governor()
+    if policy_id not in gov.policies:
+        raise HTTPException(status_code=404, detail="Policy not found")
+    p = gov.policies[policy_id]
+    return {"policy_id": policy_id, "version": p.version, "sha256": p.sha256(),
+            "yaml": policy_store.current_yaml(gov, get_vault(), policy_id),
+            "history": policy_store.history(get_vault(), policy_id)}
+
+
+@app.get("/api/policies/{policy_id}/export", dependencies=_AUTH)
+async def policy_export_api(policy_id: str, format: str = "rego") -> dict[str, Any]:
+    """The policy as OPA/Rego (v1) or Cedar text. Marshalix stays the decision point."""
+    from marshalix.governor.interop import to_cedar, to_rego
+
+    policy = get_governor().policies.get(policy_id)
+    if policy is None:
+        raise HTTPException(status_code=404, detail="unknown policy")
+    if format == "rego":
+        return {"policy_id": policy_id, "format": "rego", "text": to_rego(policy), "unsupported": []}
+    if format == "cedar":
+        text, unsupported = to_cedar(policy)
+        return {"policy_id": policy_id, "format": "cedar", "text": text, "unsupported": unsupported}
+    raise HTTPException(status_code=400, detail="format must be rego or cedar")
+
+
+class PolicyImport(BaseModel):
+    format: str = Field(pattern="^(rego|cedar)$")
+    text: str = Field(min_length=1, max_length=200_000)
+    policy_id: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,64}$")
+    escalate_to: str = ""
+    default: str = Field(default="escalate", pattern="^(escalate|deny)$")
+
+
+@app.post("/api/policies/import", dependencies=_AUTH)
+async def policy_import_api(req: PolicyImport) -> dict[str, Any]:
+    """Rego or Cedar -> Marshalix YAML plus the analyzer's findings. Nothing is
+    applied: the result goes through validate and an approver's publish."""
+    import yaml as _yaml
+
+    from marshalix.governor.analyzer import analyze_policy
+    from marshalix.governor.interop import InteropError, from_cedar, from_rego, policy_from_dict
+
+    try:
+        fn = from_rego if req.format == "rego" else from_cedar
+        d = fn(req.text, req.policy_id, escalate_to=req.escalate_to, default=req.default)
+    except (InteropError, ValueError, SyntaxError) as exc:
+        raise HTTPException(status_code=422, detail=f"cannot import: {str(exc)[:300]}") from None
+    issues = analyze_policy(policy_from_dict(d))
+    return {"policy_id": req.policy_id, "yaml": _yaml.safe_dump(d, sort_keys=False, allow_unicode=True),
+            "issues": [{"code": i.code, "severity": i.severity, "message": i.message} for i in issues]}
+
+
+@app.post("/api/policies/{policy_id}/validate", dependencies=_AUTH)
+async def policy_validate_api(policy_id: str, req: PolicyEdit) -> dict[str, Any]:
+    """Analyzer + dry-run diff over the vault's history. Changes nothing."""
+    from marshalix.governor import policy_store
+
+    try:
+        return policy_store.validate(get_governor(), get_vault(), policy_id, req.yaml)
+    except policy_store.PolicyChangeRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)[:500]) from None
+
+
+@app.post("/api/policies/{policy_id}/publish")
+async def policy_publish_api(policy_id: str, req: PolicyEdit,
+                             publisher: str = Depends(require_approver)) -> dict[str, Any]:
+    """Publish the next version. Approvers only; recorded in the vault first."""
+    from marshalix.governor import policy_store
+    from marshalix.vault.store import ClaimTaken
+
+    try:
+        return policy_store.publish(get_governor(), get_vault(), policy_id, req.yaml,
+                                    publisher=publisher, note=req.note)
+    except policy_store.PolicyChangeRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)[:500]) from None
+    except ClaimTaken:
+        raise HTTPException(status_code=409, detail="this version was already published") from None
+
+
 # --- Emergency stop and console ---
 
 class KillSwitchRequest(BaseModel):
@@ -725,6 +850,26 @@ async def case_link(case_id: str) -> RedirectResponse:
 
 # Scripts, styles and the logo only: no data, so no login.
 app.mount("/console", StaticFiles(directory=_CONSOLE_DIR), name="console")
+
+
+def _mount_runtime_gateway() -> None:
+    """Serve the unified runtime gateway (/v1/evaluate, /v1/execute, logs,
+    discovery graph, shadow replay) from this same process, so an agent, the
+    console and the export all see one vault. Paths this app already serves
+    (/api/health, /api/policies) keep this app's handler."""
+    from fastapi.routing import APIRoute
+
+    from marshalix.gateway import runtime_app
+    from marshalix.integrations.middleware import integration_router
+
+    taken = {(r.path, tuple(sorted(getattr(r, "methods", None) or ()))) for r in app.router.routes}
+    for route in runtime_app.app.router.routes:
+        if isinstance(route, APIRoute) and (route.path, tuple(sorted(route.methods))) not in taken:
+            app.router.routes.append(route)
+    app.include_router(integration_router())
+
+
+_mount_runtime_gateway()
 
 
 # --- Internal helpers ---
@@ -872,6 +1017,8 @@ async def _process_case(
         velocity=get_velocity(),
         tool_pins=settings.tool_pins or None,
         agent_intents=settings.agent_intents or None,
+        tool_allowlist=settings.tool_allowlist or None,
+        egress_domains=settings.egress_domains or None,
     )
 
     # Global emergency stop (EU AI Act art 14): while the kill-switch is engaged,

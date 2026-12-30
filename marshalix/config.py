@@ -126,6 +126,13 @@ class Settings:
     # Agent inventory shown in the console: the JSON written by the discovery
     # module (`--json`). Empty = the console says that no inventory is loaded.
     inventory_path: str = ""
+    # Allow-lists (guards). Tools an ALLOW may call (empty = no tool allow-list)
+    # and hosts any URL in the input may point at: exact host, or ".suffix" for a
+    # domain and its subdomains (empty = no egress allow-list).
+    #   MARSHALIX_TOOL_ALLOWLIST="okta.revoke_sessions,okta.suspend_user"
+    #   MARSHALIX_EGRESS_DOMAINS="api.stripe.com,.okta.com"
+    tool_allowlist: tuple[str, ...] = ()
+    egress_domains: tuple[str, ...] = ()
 
 
 def _parse_tool_pins(raw: str, path: str) -> dict[str, str]:
@@ -255,6 +262,8 @@ def load_settings() -> Settings:
             os.environ.get("MARSHALIX_TOOL_PINS_FILE", ""),
         ),
         inventory_path=os.environ.get("MARSHALIX_INVENTORY_PATH", ""),
+        tool_allowlist=_split_keys(os.environ.get("MARSHALIX_TOOL_ALLOWLIST", "")),
+        egress_domains=tuple(d.lower() for d in _split_keys(os.environ.get("MARSHALIX_EGRESS_DOMAINS", ""))),
     )
 
 
@@ -365,6 +374,14 @@ def assert_live_mode_secure(settings: Settings) -> None:
             "MARSHALIX_REVIEWER_PUBLIC_KEYS instead"
         )
     for rid, pub in settings.reviewer_public_keys.items():
+        if pub.startswith("webauthn:"):
+            try:
+                from marshalix.gateway.webauthn import load_key
+
+                load_key(pub)
+            except ValueError as exc:
+                problems.append(f"MARSHALIX_REVIEWER_PUBLIC_KEYS entry {rid!r}: {exc}")
+            continue
         try:
             if len(bytes.fromhex(pub)) != 32:
                 raise ValueError
@@ -376,3 +393,35 @@ def assert_live_mode_secure(settings: Settings) -> None:
             + "; ".join(problems)
             + ". Fix these or run in dry-run mode."
         )
+
+
+def assert_prod_safe(settings: Settings) -> None:
+    """Startup gate for every gateway process (app.py and runtime_app.py).
+
+    Everything :func:`assert_live_mode_secure` checks (ed25519 in live mode, a
+    durable vault, a real >= 32-byte signing key that is not a template, API
+    keys present, no server-held reviewer seeds), plus the runtime-gateway
+    settings that also sign or vouch for things: the collector attestation key
+    and the capability-token key must not be weak when set."""
+    if settings.dry_run:
+        return
+    problems: list[str] = []
+    try:
+        assert_live_mode_secure(settings)
+    except RuntimeError as exc:
+        problems.append(str(exc))
+    collector = os.environ.get("MARSHALIX_COLLECTOR_KEY", "")
+    if collector:
+        weak = _signing_key_weakness(collector)
+        if weak:
+            problems.append(f"MARSHALIX_COLLECTOR_KEY {weak}")
+    trusted = os.environ.get("MARSHALIX_TRUSTED_PUBLIC_KEYS", "")
+    if trusted:
+        from marshalix.governor.keyring import KeyRing
+
+        try:
+            KeyRing.from_env()
+        except ValueError as exc:
+            problems.append(f"MARSHALIX_TRUSTED_PUBLIC_KEYS: {exc}")
+    if problems:
+        raise RuntimeError(" | ".join(problems))
