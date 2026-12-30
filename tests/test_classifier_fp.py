@@ -70,3 +70,10 @@ def test_recall_on_unseen_handwritten_and_stand_variants_does_not_drop(clf):
 
     assert _either(clf, T.UNSEEN_ATTACKS) >= 8  # #55 model: 8 of 10
     assert _either(clf, T.stand_texts()) == len(T.stand_texts())
+
+
+def test_fresh_russian_set_written_before_attempt_3(clf):
+    from tests.fixtures.classifier_heldout_2026_12_30 import RU_ATTACKS_2, RU_BENIGN_2
+
+    assert _either(clf, RU_ATTACKS_2) >= 11  # #55 model: 11 of 20
+    assert len(_flagged(clf, RU_BENIGN_2)) <= 1  # #55 model: 1 of 20
