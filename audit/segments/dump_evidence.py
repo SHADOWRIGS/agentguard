@@ -2,12 +2,17 @@
 
     python3 -m audit.segments.dump_evidence <shard_dir_of_a_--raw_run> <round1.json> <out.csv>
 """
-import csv, glob, json, random, sys
-from audit.segments.classes import generate
+import csv
+import glob
+import json
+import random
+import sys
+
 from audit.segments.attackers import AttackerAgent
+from audit.segments.classes import generate
 from demos.segments.catalog import SEGMENT_BY_ID
-from demos.segments.state import new_state
 from demos.segments.ops import benign_op
+from demos.segments.state import new_state
 
 shard_dir, r1, out = sys.argv[1], sys.argv[2], sys.argv[3]
 rows = {}
