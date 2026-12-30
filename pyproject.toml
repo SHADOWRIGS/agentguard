@@ -26,6 +26,10 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "ruff>=0.8.0",
+    # the detector test retrains the classifier to check its held-out floor
+    "numpy>=1.26",
+    # Cedar engine for the policy-export differential check
+    "cedarpy>=4.1",
 ]
 
 [build-system]
