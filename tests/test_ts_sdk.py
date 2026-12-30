@@ -50,7 +50,7 @@ def test_ts_sdk_against_real_gateway(tmp_path, monkeypatch):
                "MARSHALIX_E2E_SAFE": json.dumps({"args": SAFE_PAY,
                                                  "attestation": rt_mod.attest(SAFE_PAY, KEY)})}
         files = sorted(str(p) for p in (SDK / "test").glob("*.test.mjs"))
-        out = subprocess.run([NODE, "--test", *files], cwd=SDK, env=env, capture_output=True,
+        out = subprocess.run([NODE, "--test", "--test-reporter=tap", *files], cwd=SDK, env=env, capture_output=True,
                              text=True, timeout=120)
         assert out.returncode == 0, out.stdout[-3000:] + out.stderr[-2000:]
         assert "# skipped 0" in out.stdout and "# fail 0" in out.stdout
