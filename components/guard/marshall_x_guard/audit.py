@@ -40,8 +40,11 @@ class AuditLog:
         self._lock = threading.Lock()
         self._last, self._count = self._read_tail()
         cp = self._read_checkpoint()
-        if cp is None and self._count:
-            # A journal from before checkpoints existed: start one, and say so in the chain.
+        if cp is None and self._count and os.environ.get("MARSHALL_X_GUARD_AUDIT_BOOTSTRAP", "") == "1":
+            # A journal from before checkpoints existed, adopted on purpose (one-time
+            # upgrade step): start a checkpoint and say so in the chain. Without the
+            # flag a journal with no checkpoint is "checkpoint missing": cutting the
+            # tail and deleting the checkpoint must not be silently re-adopted.
             self._write_checkpoint()
             self.append("checkpoint_bootstrap", {"records_before": self._count})
 
@@ -78,6 +81,9 @@ class AuditLog:
     def append(self, event: str, data: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             cp = self._read_checkpoint()
+            if cp is None and self._count:
+                raise RuntimeError("audit log has no checkpoint (cut and checkpoint deleted?); refusing to "
+                                   "append. After an upgrade adopt it once with MARSHALL_X_GUARD_AUDIT_BOOTSTRAP=1")
             if cp is not None and (cp.get("records") != self._count or cp.get("hash") != self._last):
                 # The journal on disk is not the one the checkpoint describes
                 # (cut, replaced, or written by someone else): fail closed.
@@ -102,7 +108,7 @@ class AuditLog:
             if cp is not None and cp.get("records", 0) > 0:
                 return {"ok": False, "records": 0, "error": "audit log missing, checkpoint says "
                         f"{cp.get('records')} records"}
-            return {"ok": True, "records": 0}
+            return {"ok": True, "records": 0, "keyed": bool(self._key)}
         with self.path.open(encoding="utf-8") as fh:
             for lineno, line in enumerate(fh, start=1):
                 line = line.strip()
@@ -120,7 +126,7 @@ class AuditLog:
         elif cp.get("records") != count or cp.get("hash") != prev:
             return {"ok": False, "records": count, "error": "truncated or replaced: checkpoint says "
                     f"{cp.get('records')} records"}
-        return {"ok": True, "records": count}
+        return {"ok": True, "records": count, "keyed": bool(self._key)}
 
 
 def redact_arguments(arguments: dict[str, Any]) -> dict[str, Any]:

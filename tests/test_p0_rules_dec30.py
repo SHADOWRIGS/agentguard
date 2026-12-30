@@ -363,3 +363,76 @@ def test_rate_limiter_is_exact_under_threads():
     for t in ts:
         t.join()
     assert sum(res) == 10
+
+
+# --- Added after the independent mutation run (survivors 01b, 02c, 11b, 18, 10)
+
+
+def test_attestation_from_one_tenant_does_not_vouch_for_another(two_tenants):
+    body = _body(SAFE_PAY, tenant="bank-a")
+    d = two_tenants.post("/v1/evaluate", json={**body, "tenant_id": "bank-b"},
+                         headers={"X-API-Key": KEY_B}).json()
+    assert d["verdict"] != "ALLOW" and d["evidence"] == "agent:asserted", d
+
+
+def test_attestation_replay_refused_after_restart(gw):
+    body = _body(SAFE_PAY)
+    assert gw.post("/v1/evaluate", json=body).json()["verdict"] == "ALLOW"
+    rt_mod.reset_runtime()  # new process state, same vault file: only the vault claim remembers
+    d = gw.post("/v1/evaluate", json=body).json()
+    assert d["evidence"] == "agent:asserted" and d["attestation"] == "replayed", d
+
+
+def test_execute_requires_agent_signature_when_agent_keys_are_set(env):
+    import json as _j
+
+    from marshall_x.gateway.agent_identity import expected_signature
+
+    secret = "s" * 40
+    env.setenv("MARSHALL_X_AGENT_KEYS", "bot-1:" + secret)
+    _reset()
+    with TestClient(rt_mod.app) as c:
+        raw = _j.dumps(_body(SAFE_PAY)).encode()
+        d = c.post("/v1/evaluate", content=raw, headers={
+            "Content-Type": "application/json", "X-Agent-Id": "bot-1",
+            "X-Agent-Signature": expected_signature(secret, raw)}).json()
+        assert d["verdict"] == "ALLOW"
+        ex = _j.dumps(_exec_body(d)).encode()
+        assert c.post("/v1/execute", content=ex, headers={"Content-Type": "application/json"}).status_code == 401
+        ok = c.post("/v1/execute", content=ex, headers={
+            "Content-Type": "application/json", "X-Agent-Id": "bot-1",
+            "X-Agent-Signature": expected_signature(secret, ex)})
+        assert ok.status_code == 200, ok.text
+
+
+def test_token_of_another_agent_is_refused(gw):
+    d = _allow(gw, agent="bot-1")
+    r = gw.post("/v1/execute", json=_exec_body(d, agent="bot-2"))
+    assert r.status_code == 403 and "INVALID_SIGNATURE" in r.text, r.text
+
+
+def test_token_of_another_tenant_is_refused(two_tenants):
+    d = _allow(two_tenants, tenant="bank-a", headers={"X-API-Key": KEY_A})
+    r = two_tenants.post("/v1/execute", json=_exec_body(d, tenant="bank-b"), headers={"X-API-Key": KEY_B})
+    assert r.status_code == 403, r.text
+
+
+@pytest.mark.parametrize("value", ["false", "NO", "0", "", 0, 1, [], None])
+def test_governor_non_boolean_in_boolean_position_is_an_error(value):
+    from marshall_x.governor.engine import safe_eval
+
+    with pytest.raises(TypeError):
+        safe_eval("x", {"x": value})
+    with pytest.raises(TypeError):
+        safe_eval("not x", {"x": value})
+
+
+def test_governor_deny_rule_with_string_bool_fails_closed():
+    from marshall_x.governor.engine import safe_eval
+
+    # D1 of POL-L04-PAYMENT: "amount > 10000 and not dual_control"; "false" used to read as True
+    with pytest.raises(TypeError):
+        safe_eval("payment_ctx_amount > 10000 and not payment_ctx_dual_control",
+                  {"payment_ctx_amount": 50000, "payment_ctx_dual_control": "false"})
+    assert safe_eval("payment_ctx_amount > 10000 and not payment_ctx_dual_control",
+                     {"payment_ctx_amount": 50000, "payment_ctx_dual_control": False}) is True

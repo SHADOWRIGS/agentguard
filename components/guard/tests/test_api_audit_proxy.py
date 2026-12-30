@@ -71,7 +71,8 @@ def test_audit_chain_and_tamper_detection(tmp_path):
     c = TestClient(create_app(audit_path=str(path), api_token="", insecure_dev=True))
     for tool in ("read_file", "send_message", "delete_file"):
         c.post("/v1/evaluate", json={"user_id": "u", "server": "s", "tool": tool, "arguments": {"text": "secret data"}})
-    assert c.get("/v1/audit/verify").json() == {"ok": True, "records": 3}
+    v = c.get("/v1/audit/verify").json()
+    assert v["ok"] is True and v["records"] == 3
     raw = path.read_text(encoding="utf-8")
     assert "secret data" not in raw  # аргументы в журнал не попадают
     lines = raw.splitlines()

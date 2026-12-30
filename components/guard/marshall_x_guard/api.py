@@ -69,6 +69,10 @@ def create_app(
             "MARSHALL_X_GUARD_TOKEN is empty: set a token (python -c \"import secrets;"
             "print(secrets.token_hex(32))\"), or MARSHALL_X_GUARD_INSECURE_DEV=1 for a local demo only"
         )
+    if not insecure_dev and not os.environ.get("MARSHALL_X_GUARD_AUDIT_KEY", ""):
+        # Without a key the audit checkpoint is a bare hash: whoever can write the
+        # files can cut the journal and recompute it. Fail closed.
+        raise RuntimeError("MARSHALL_X_GUARD_AUDIT_KEY is empty: set a secret for the audit checkpoint HMAC")
     expected_auth = f"Bearer {token}".encode()
     # Per-process key for the confirm page's anti-CSRF field (bound to one approval).
     csrf_key = secrets.token_bytes(32)

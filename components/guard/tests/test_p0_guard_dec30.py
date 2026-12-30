@@ -152,4 +152,46 @@ def test_deleting_the_whole_log_is_detected(tmp_path):
 
 def test_untouched_log_verifies(tmp_path):
     log = _filled(tmp_path)
-    assert AuditLog(log.path).verify() == {"ok": True, "records": 5} or AuditLog(log.path).verify()["ok"] is True
+    assert AuditLog(log.path).verify() == {"ok": True, "records": 5, "keyed": True}
+
+
+# --- Added after the independent mutation run (checker found these by probing)
+
+def test_cut_tail_and_deleted_checkpoint_is_not_readopted(tmp_path):
+    log = _filled(tmp_path)
+    lines = log.path.read_text().splitlines(keepends=True)
+    log.path.write_text("".join(lines[:3]))
+    log.checkpoint_path.unlink()
+    again = AuditLog(log.path)  # used to write a fresh checkpoint silently
+    assert again.verify()["ok"] is False
+    with pytest.raises(RuntimeError):
+        again.append("evaluate", {"i": 99})
+
+
+def test_recomputed_checkpoint_without_the_key_is_detected(tmp_path):
+    import hashlib
+    import json as _json
+
+    log = _filled(tmp_path)
+    lines = log.path.read_text().splitlines(keepends=True)
+    log.path.write_text("".join(lines[:3]))
+    last = _json.loads(lines[2])["hash"]
+    forged = {"records": 3, "hash": last, "mac": hashlib.sha256(f"3|{last}".encode()).hexdigest()}
+    log.checkpoint_path.write_text(_json.dumps(forged))
+    assert AuditLog(log.path).verify()["ok"] is False
+
+
+def test_guard_refuses_to_start_without_audit_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("MARSHALL_X_GUARD_AUDIT_KEY", raising=False)
+    with pytest.raises(RuntimeError):
+        _app(tmp_path, api_token=TOKEN)
+
+
+def test_legacy_journal_adopted_only_with_explicit_flag(tmp_path, monkeypatch):
+    log = _filled(tmp_path)
+    log.checkpoint_path.unlink()
+    assert AuditLog(log.path).verify()["ok"] is False
+    monkeypatch.setenv("MARSHALL_X_GUARD_AUDIT_BOOTSTRAP", "1")
+    adopted = AuditLog(log.path)
+    v = adopted.verify()
+    assert v["ok"] is True and v["records"] == 6  # 5 old + the visible checkpoint_bootstrap record
