@@ -123,8 +123,11 @@ export class MarshalixClient {
         }
         if (this.shadow)
             return decision; // shadow never executes through the gateway
+        // Inline transformation: the token is bound to the gateway's masked arguments.
+        const runArgs = (decision.transformed_args && typeof decision.transformed_args === "object")
+            ? decision.transformed_args : args;
         try {
-            decision.execution = await this.execute(decision, agentId, intent, args);
+            decision.execution = await this.execute(decision, agentId, intent, runArgs);
         }
         catch (err) {
             throw new MarshalixBlocked(intent, { ...decision, verdict: "EXECUTE_REFUSED", error: String(err.message).slice(0, 200) });
@@ -137,8 +140,10 @@ export class MarshalixClient {
             if (args === null || typeof args !== "object" || Array.isArray(args)) {
                 throw new TypeError("governed tools take one object of named arguments");
             }
-            await this.authorize(agentId, intent, args);
-            return await fn(args);
+            const d = await this.authorize(agentId, intent, args);
+            const t = d.verdict === "ALLOW" && d.enforced !== false && d.transformed_args && typeof d.transformed_args === "object"
+                ? d.transformed_args : args;
+            return await fn(t);
         };
     }
 }

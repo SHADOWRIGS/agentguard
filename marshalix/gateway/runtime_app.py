@@ -416,10 +416,31 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
     if agent_state.owner:
         extra["agent_owner"] = agent_state.owner
 
+    # 10. Inline transformation: for intents that send data out (configured
+    # prefixes), personal data in the arguments is masked and the capability
+    # token is issued over the MASKED arguments, so only the masked call can
+    # run. The decision itself was made on the original evidence.
+    exec_args = req.args
+    if verdict == "ALLOW" and enforced and _mask_applies(req.intent):
+        from marshalix.vault.pii import redact_pii
+
+        masked, hits = redact_pii(req.args)
+        if hits:
+            exec_args = masked
+            extra["transformed_args"] = masked
+            extra["masked"] = sorted(set(hits))
+
     # Nothing runs through the gateway on an unenforced (observe) verdict.
-    token = (rt.tokens.issue(req.intent, req.args, subject=_subject(tenant, req.agent_id))
+    token = (rt.tokens.issue(req.intent, exec_args, subject=_subject(tenant, req.agent_id))
              if verdict == "ALLOW" and enforced else None)
     return await _finalize(case_id, tenant, req, verdict, rule, token, extra)
+
+
+def _mask_applies(intent: str) -> bool:
+    """MARSHALIX_MASK_INTENTS: comma-separated intent prefixes whose arguments
+    leave the company (e.g. ``email.send,llm,support.reply``). Empty = off."""
+    prefixes = [p.strip().lower() for p in os.getenv("MARSHALIX_MASK_INTENTS", "").split(",") if p.strip()]
+    return any(intent == p or intent.startswith(p.rstrip(".") + ".") for p in prefixes)
 
 
 async def _finalize(
@@ -755,3 +776,12 @@ async def cost_value(key_tenant: str | None = Depends(caller_tenant)) -> dict[st
     from marshalix.finops import cost_value_report
 
     return cost_value_report(get_vault(), _ctl_tenant(key_tenant))
+
+
+@app.post("/api/guardian/run", dependencies=[Depends(require_api_key)])
+async def guardian_run(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Run the guardian over the last 15 minutes. It can only tighten (stop an
+    agent, set confirm mode) and only when MARSHALIX_GUARDIAN_ACTIONS=tighten."""
+    from marshalix.governance.guardian import Guardian
+
+    return Guardian(get_vault()).run(_ctl_tenant(key_tenant))

@@ -136,3 +136,20 @@ def test_approver_needed_for_revive_and_mode(tmp_path, monkeypatch):
         assert c.post("/api/agents/bot/mode", json={"mode": "observe"}, headers=op).status_code == 403
         assert c.post("/api/agents/bot/revive", headers=ap).status_code == 200
     _reset()
+
+
+def test_console_reaches_risk_and_cost(tmp_path, monkeypatch):
+    """The console's Risk view reads /api/agents and /api/cost-value through the main app."""
+    from tests.test_policy_editor import H_VIEW, client as _client  # noqa: F401
+    from fastapi.testclient import TestClient
+
+    from marshalix.gateway.app import app
+    from tests.test_policy_editor import _reset
+    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "v.db"))
+    monkeypatch.setenv("MARSHALIX_API_KEYS", "viewer-key,approver-key")
+    _reset()
+    with TestClient(app) as c:
+        assert c.get("/api/agents", headers=H_VIEW).status_code == 200
+        assert c.get("/api/cost-value", headers=H_VIEW).json()["totals"]["calls"] == 0
+        assert c.get("/api/agents").status_code == 401
+    _reset()

@@ -160,6 +160,10 @@ class MarshalixMiddleware:
 
         if self.shadow:
             return decision  # shadow never executes through the gateway
+        # Inline transformation: the gateway may return masked arguments; the
+        # token is bound to them, so they are what runs.
+        if isinstance(decision.get("transformed_args"), dict):
+            args = decision["transformed_args"]
         try:
             decision["execution"] = self.execute(decision, agent_id, intent, args)
         except (httpx.HTTPError, ValueError, KeyError) as exc:
@@ -182,8 +186,8 @@ class MarshalixMiddleware:
                 async def awrapper(*args: Any, **kwargs: Any) -> Any:
                     if args:
                         raise TypeError("governed tools take keyword arguments only")
-                    await self.aauthorize(agent_id, tool_name, kwargs)
-                    return await fn(**kwargs)
+                    d = await self.aauthorize(agent_id, tool_name, kwargs)
+                    return await fn(**_run_args(d, kwargs))
 
                 return awrapper
 
@@ -191,12 +195,19 @@ class MarshalixMiddleware:
             def wrapper(*args: Any, **kwargs: Any) -> Any:
                 if args:
                     raise TypeError("governed tools take keyword arguments only")
-                self.authorize(agent_id, tool_name, kwargs)
-                return fn(**kwargs)
+                d = self.authorize(agent_id, tool_name, kwargs)
+                return fn(**_run_args(d, kwargs))
 
             return wrapper
 
         return decorator
+
+
+def _run_args(decision: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
+    """The arguments the tool runs with: the gateway's masked ones when it
+    transformed the call (and enforced it), else the caller's."""
+    t = decision.get("transformed_args") if decision.get("enforced", True) is not False else None
+    return t if isinstance(t, dict) and decision.get("verdict") == "ALLOW" else args
 
 
 # --- LangChain / LangGraph ---
@@ -217,7 +228,10 @@ class GovernedTool:
         return tool_input if isinstance(tool_input, dict) else {"input": tool_input}
 
     def invoke(self, tool_input: Any, config: Any = None, **kw: Any) -> Any:
-        self._mw.authorize(self._agent, self.intent, self._args(tool_input))
+        d = self._mw.authorize(self._agent, self.intent, self._args(tool_input))
+        if d.get("verdict") == "ALLOW" and d.get("enforced", True) is not False \
+                and isinstance(d.get("transformed_args"), dict):
+            tool_input = d["transformed_args"]
         if hasattr(self._tool, "invoke"):
             return self._tool.invoke(tool_input, config, **kw) if config is not None else self._tool.invoke(tool_input)
         return self._tool(**self._args(tool_input))
@@ -226,7 +240,10 @@ class GovernedTool:
         return self.invoke(kwargs)
 
     async def ainvoke(self, tool_input: Any, config: Any = None, **kw: Any) -> Any:
-        await self._mw.aauthorize(self._agent, self.intent, self._args(tool_input))
+        d = await self._mw.aauthorize(self._agent, self.intent, self._args(tool_input))
+        if d.get("verdict") == "ALLOW" and d.get("enforced", True) is not False \
+                and isinstance(d.get("transformed_args"), dict):
+            tool_input = d["transformed_args"]
         if hasattr(self._tool, "ainvoke"):
             return await self._tool.ainvoke(tool_input)
         res = self._tool(**self._args(tool_input))
@@ -275,8 +292,7 @@ def govern_crewai_tool(tool: Any, mw: MarshalixMiddleware, agent_id: str, intent
     def _run(*args: Any, **kwargs: Any) -> Any:
         if args:
             raise TypeError("governed tools take keyword arguments only")
-        mw.authorize(agent_id, name, kwargs)
-        return run(**kwargs)
+        return run(**_run_args(mw.authorize(agent_id, name, kwargs), kwargs))
 
     object.__setattr__(tool, "_run", _run)
     if hasattr(tool, "_arun"):
@@ -285,8 +301,7 @@ def govern_crewai_tool(tool: Any, mw: MarshalixMiddleware, agent_id: str, intent
         async def _arun(*args: Any, **kwargs: Any) -> Any:
             if args:
                 raise TypeError("governed tools take keyword arguments only")
-            await mw.aauthorize(agent_id, name, kwargs)
-            return await arun(**kwargs)
+            return await arun(**_run_args(await mw.aauthorize(agent_id, name, kwargs), kwargs))
 
         object.__setattr__(tool, "_arun", _arun)
     return tool
@@ -349,7 +364,7 @@ def handle_openai_tool_calls(mw: MarshalixMiddleware, agent_id: str, tool_calls:
                         "content": json.dumps({"error": "arguments are not a JSON object"})})
             continue
         try:
-            mw.authorize(agent_id, name, args)
+            args = _run_args(mw.authorize(agent_id, name, args), args)
             content = json.dumps(_call(registry, name, args), default=str)
         except MarshalixBlocked as exc:
             content = _blocked_payload(exc)
@@ -369,7 +384,7 @@ def handle_anthropic_tool_use(mw: MarshalixMiddleware, agent_id: str, content: l
             continue
         name, args = block["name"], block.get("input") or {}
         try:
-            mw.authorize(agent_id, name, args)
+            args = _run_args(mw.authorize(agent_id, name, args), args)
             results.append({"type": "tool_result", "tool_use_id": block["id"],
                             "content": json.dumps(_call(registry, name, args), default=str)})
         except MarshalixBlocked as exc:
