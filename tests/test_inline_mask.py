@@ -34,7 +34,7 @@ def test_middleware_runs_tool_with_masked_args(gw, monkeypatch):  # noqa: F811
     from tests.test_runtime_gateway import SAFE_PAY
     monkeypatch.setenv("MARSHALL_X_MASK_INTENTS", "payment")
     mw = MarshallXMiddleware("http://testserver", http_client=gw,
-                             attestor=lambda a: rt_mod.attest(a, KEY))
+                             attestor=lambda a, **ctx: rt_mod.attest(a, KEY, **ctx))
     seen = {}
 
     @mw.wrap_tool("bot-1", "payment.transfer")

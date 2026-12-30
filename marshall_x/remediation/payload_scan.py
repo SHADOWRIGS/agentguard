@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
+import unicodedata
 from collections.abc import Iterator
 from typing import Any
 from urllib.parse import urlsplit
@@ -61,19 +62,74 @@ def _iban_bad(raw: str) -> bool:
     return int("".join(str(int(ch, 36)) for ch in s)) % 97 != 1
 
 
+_DOTS = str.maketrans({"\u3002": ".", "\uff0e": ".", "\uff61": "."})
+_URL_KEYS = re.compile(r"(url|uri|endpoint|webhook|callback|host|hostname|target|redirect|link|href|origin)$",
+                       re.IGNORECASE)
+_BARE_HOST_RE = re.compile(r"^(//)?(\[[0-9a-fA-F:.]+\]|[^\s/:?#@]+)(:\d{1,5})?([/?#].*)?$")
+
+
+def _ipv4_whatwg(host: str) -> ipaddress.IPv4Address | None:
+    """IPv4 the way browsers, curl and most HTTP clients read a host: up to four
+    dot-separated parts, each decimal, 0x-hex or 0-octal, the last part filling
+    the remaining bytes ("127.1", "0177.0.0.1", "0x7f.1", "017700000001")."""
+    parts = host.split(".")
+    if parts and parts[-1] == "":
+        parts.pop()
+    if not 1 <= len(parts) <= 4:
+        return None
+    nums: list[int] = []
+    for p in parts:
+        if not p:
+            return None
+        try:
+            if p[:2] in ("0x", "0X"):
+                n = int(p[2:] or "0", 16)
+            elif len(p) > 1 and p[0] == "0":
+                n = int(p[1:], 8)
+            else:
+                n = int(p, 10)
+        except ValueError:
+            return None
+        nums.append(n)
+    *head, last = nums
+    if any(n > 255 for n in head) or last >= 256 ** (5 - len(nums)):
+        return None
+    value = last
+    for i, n in enumerate(head):
+        value += n << (8 * (3 - i))
+    return ipaddress.IPv4Address(value)
+
+
+def _ip_bad(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    from marshall_x.net_safety import is_public_ip
+
+    return not is_public_ip(str(ip))  # private, loopback, link-local, CGNAT (100.64/10), mapped, ...
+
+
 def _host_bad(host: str) -> bool:
+    # Hosts are compared the way a resolver will see them: NFKC (IDNA maps
+    # "\u2460" to "1") and the ideographic / full-width dots to ".".
+    host = unicodedata.normalize("NFKC", host).translate(_DOTS)
     host = host.strip("[]").lower().rstrip(".")
     if host in _METADATA_HOSTS or host == "localhost" or host.endswith((".localhost", ".internal", ".local")):
         return True
     try:
-        ip = ipaddress.ip_address(host)
+        return _ip_bad(ipaddress.ip_address(host.split("%", 1)[0]))
     except ValueError:
-        try:  # decimal / hex forms such as 2130706433 or 0x7f000001
-            ip = ipaddress.ip_address(int(host, 0))
-        except ValueError:
-            return False
-    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast \
-        or ip.is_unspecified
+        pass
+    ip4 = _ipv4_whatwg(host)
+    return ip4 is not None and _ip_bad(ip4)
+
+
+def _bare_target_bad(value: str) -> bool:
+    """A value in a URL-like field with no scheme ("//169.254.169.254/x",
+    "10.0.0.5:8080/admin", "localhost:6379"): HTTP clients and agents add the
+    scheme themselves, so the host is checked as if it had one."""
+    v = value.strip()
+    if "://" in v[:20]:
+        return False  # has a scheme: _url_bad handles it
+    m = _BARE_HOST_RE.match(v)
+    return bool(m) and _host_bad(m.group(2))
 
 
 def _url_bad(text: str) -> bool:
@@ -114,7 +170,7 @@ def scan_payload(args: dict[str, Any], extra_text: str = "") -> list[tuple[str, 
             findings.append(("PROMPT_INJECTION_IN_ARGS", path))
         if "iban" in key.lower() and _iban_bad(value):
             findings.append(("IBAN_INVALID", path))
-        if _url_bad(value):
+        if _url_bad(value) or (_URL_KEYS.search(key) and _bare_target_bad(value)):
             findings.append(("SSRF_TARGET", path))
         if _CMD_KEYS.search(key) and _CMD_META.search(value):
             findings.append(("COMMAND_INJECTION", path))
@@ -123,17 +179,3 @@ def scan_payload(args: dict[str, Any], extra_text: str = "") -> list[tuple[str, 
     if extra_text and _url_bad(extra_text):
         findings.append(("SSRF_TARGET", "rag_context"))
     return findings
-
-
-_BOOL_WORDS = {"true": True, "false": False, "yes": True, "no": False, "on": True, "off": False}
-
-
-def coerce_bool_strings(value: Any) -> Any:
-    """'false' -> False and the like, so a string from a form or a CSV is not read as TRUE."""
-    if isinstance(value, dict):
-        return {k: coerce_bool_strings(v) for k, v in value.items()}
-    if isinstance(value, list):
-        return [coerce_bool_strings(v) for v in value]
-    if isinstance(value, str) and value.strip().lower() in _BOOL_WORDS:
-        return _BOOL_WORDS[value.strip().lower()]
-    return value

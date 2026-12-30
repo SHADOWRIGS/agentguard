@@ -48,7 +48,8 @@ def gw(tmp_path, monkeypatch):
 def _eval(client, intent, args, attested=True, **extra):
     body = {"agent_id": "bot-1", "intent": intent, "args": args, **extra}
     if attested:
-        body["evidence_attestation"] = rt_mod.attest(args, KEY)
+        body["evidence_attestation"] = rt_mod.attest(args, KEY, tenant_id=body.get("tenant_id", "default"),
+                                                     agent_id=body["agent_id"], intent=intent)
     r = client.post("/v1/evaluate", json=body)
     assert r.status_code == 200, r.text
     return r.json()

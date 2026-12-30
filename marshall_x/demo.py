@@ -75,8 +75,8 @@ def run(vault_path: str, port: int, out_dir: Path, keep: bool = False) -> dict:
     base = f"http://127.0.0.1:{port}"
     results: list[dict] = []
 
-    def attestor(args):  # stands in for a trusted collector sidecar
-        return rt.attest(args, collector_key)
+    def attestor(args, **ctx):  # stands in for a trusted collector sidecar
+        return rt.attest(args, collector_key, **ctx)
 
     enforce = MarshallXMiddleware(base, attestor=attestor)
     agent_claim = MarshallXMiddleware(base)              # no collector: self-asserted

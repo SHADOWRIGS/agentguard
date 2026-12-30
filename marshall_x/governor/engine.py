@@ -34,6 +34,20 @@ _BOOL_OPS: dict[type, Any] = {
 }
 
 
+def _truth(value: Any) -> bool:
+    """Strict truth value (MARSHALL_X_RULES.md section 2: no silent coercion).
+
+    Only a real boolean may stand where a rule expects one. Python would read
+    the string "false", "NO" or "0" as True, so ``not dual_control`` with
+    ``dual_control="false"`` used to skip the deny rule. A missing field is
+    already False (deny rules) or an error (allow rules) before it gets here.
+    Anything else raises, and the Governor fails closed on a rule it cannot
+    evaluate (deny/steer -> rule_error, allow -> no match)."""
+    if isinstance(value, bool):
+        return value
+    raise TypeError(f"non-boolean value in a boolean position: {type(value).__name__}")
+
+
 class _SafeEvaluator:
     """Evaluate a simple boolean expression against a flat context dict.
 
@@ -50,7 +64,7 @@ class _SafeEvaluator:
 
     def evaluate(self, expr: str) -> bool:
         tree = ast.parse(expr.strip(), mode="eval")
-        return bool(self._visit(tree.body))
+        return _truth(self._visit(tree.body))
 
     def _visit(self, node: ast.AST) -> Any:
         match node:
@@ -60,9 +74,9 @@ class _SafeEvaluator:
                 fn = _BOOL_OPS.get(type(op))
                 if fn is None:
                     raise ValueError(f"unsupported bool op: {type(op).__name__}")
-                return fn(self._visit(v) for v in values)
+                return fn(_truth(self._visit(v)) for v in values)
             case ast.UnaryOp(op=ast.Not(), operand=operand):
-                return not self._visit(operand)
+                return not _truth(self._visit(operand))
             case ast.Compare(left=left, ops=ops, comparators=comparators):
                 return self._eval_compare(left, ops, comparators)
             case ast.Name(id=name):

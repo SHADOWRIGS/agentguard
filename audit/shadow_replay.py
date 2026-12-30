@@ -44,13 +44,17 @@ def _recorded(vault, case_id: str) -> tuple[str, str]:
     return intent, verdict
 
 
-def shadow_replay(vault, candidate_policy_path: str) -> dict[str, Any]:
+def shadow_replay(vault, candidate_policy_path: str, tenant: str | None = None) -> dict[str, Any]:
+    """Replay a candidate policy over recorded cases. ``tenant`` given: only that
+    tenant's cases are read (the gateway passes the caller's key tenant)."""
     candidate = load_policy(candidate_policy_path)
     gov = GovernorEngine(policies={candidate.policy_id: candidate})
 
     case_ids: list[str] = []
     for e in vault.all_entries():
         if e.event_type == VaultEventType.CASE_OPENED and e.case_id not in case_ids:
+            if tenant is not None and e.payload.get("tenant_id", "default") != tenant:
+                continue
             case_ids.append(e.case_id)
 
     total = changed = skipped = 0

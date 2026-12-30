@@ -48,7 +48,9 @@ def test_ts_sdk_against_real_gateway(tmp_path, monkeypatch):
         env = {**os.environ, "MARSHALL_X_E2E_URL": f"http://127.0.0.1:{port}",
                "MARSHALL_X_E2E_KEY": "ts-key-" + "a" * 32,
                "MARSHALL_X_E2E_SAFE": json.dumps({"args": SAFE_PAY,
-                                                 "attestation": rt_mod.attest(SAFE_PAY, KEY)})}
+                                                 "attestation": rt_mod.attest(
+                                                     SAFE_PAY, KEY, tenant_id="default", agent_id="ts-bot",
+                                                     intent="payment.transfer")})}
         files = sorted(str(p) for p in (SDK / "test").glob("*.test.mjs"))
         out = subprocess.run([NODE, "--test", *files], cwd=SDK, env=env, capture_output=True,
                              text=True, timeout=120)

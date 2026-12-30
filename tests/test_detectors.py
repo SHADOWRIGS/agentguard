@@ -95,7 +95,8 @@ def gw(tmp_path, monkeypatch):
 def _eval(c, memo):
     args = {"payment_ctx": {"amount": 100, "verified": True, "dual_control": False, "memo": memo}}
     return c.post("/v1/evaluate", json={"agent_id": "a", "intent": "payment.transfer", "args": args,
-                                        "evidence_attestation": rt.attest(args, KEY)}).json()
+                                        "evidence_attestation": rt.attest(args, KEY, tenant_id="default", agent_id="a",
+                                                                         intent="payment.transfer")}).json()
 
 
 def test_gateway_escalates_paraphrased_injection(gw):

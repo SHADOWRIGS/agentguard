@@ -33,11 +33,20 @@ class FakeBot:
         return [p for m, p in self.calls if m == method]
 
 
+def confirm(c, approval_id, choice):
+    """Click a button on the confirm page the way a browser does: with the page's CSRF field."""
+    import re as _re
+
+    page = c.get(f"/confirm/{approval_id}").text
+    csrf = _re.search(r'name=csrf value="([^"]+)"', page).group(1)
+    return c.post(f"/confirm/{approval_id}/{choice}", data={"csrf": csrf})
+
+
 def setup(tmp_path, linked=True, fail=False, public="https://marshall-x.example"):
     bot = FakeBot(fail=fail)
     links = TelegramLinks(tmp_path / "links.json", static={"u": OWNER_CHAT} if linked else None)
     notifier = TelegramNotifier(bot, links, public_url=public, webhook_secret=SECRET)
-    app = create_app(audit_path=str(tmp_path / "audit.jsonl"), api_token="", telegram=notifier)
+    app = create_app(audit_path=str(tmp_path / "audit.jsonl"), api_token="", insecure_dev=True, telegram=notifier)
     return TestClient(app), bot, links
 
 
@@ -69,7 +78,17 @@ def test_confirm_sends_buttons_to_owner_without_markup(tmp_path):
     assert len(bot.of("sendMessage")) == 1
     notify = [e for e in events(tmp_path) if e["event"] == "notify"]
     assert len(notify) == 1 and notify[0]["data"]["result"] == "sent"
-    assert str(OWNER_CHAT) not in (tmp_path / "audit.jsonl").read_text(encoding="utf-8")  # номер чата не в журнале
+    # номер чата не в журнале (ни одним значением; подстрока "111" в хеше — не номер чата)
+    def values(x):
+        if isinstance(x, dict):
+            for v in x.values():
+                yield from values(v)
+        elif isinstance(x, list):
+            for v in x:
+                yield from values(v)
+        else:
+            yield x
+    assert all(v not in (OWNER_CHAT, str(OWNER_CHAT)) for e in events(tmp_path) for v in values(e))
 
 
 def test_owner_approves_in_telegram_then_action_runs_once(tmp_path):
@@ -109,7 +128,7 @@ def test_only_owner_in_private_chat_can_press(tmp_path):
 def test_linked_user_cannot_decide_someone_elses_request(tmp_path):
     bot = FakeBot()
     links = TelegramLinks(None, static={"u": OWNER_CHAT, "v": 222})
-    c = TestClient(create_app(audit_path=str(tmp_path / "a.jsonl"), api_token="",
+    c = TestClient(create_app(audit_path=str(tmp_path / "a.jsonl"), api_token="", insecure_dev=True,
                               telegram=TelegramNotifier(bot, links, webhook_secret=SECRET)))
     r = c.post("/v1/evaluate", json=SEND).json()  # запрос человека u
     press(c, r["approval_id"], presser=222, chat=222)
@@ -125,17 +144,17 @@ def test_webhook_requires_secret(tmp_path):
 
 
 def test_webhook_off_without_bot_or_secret(tmp_path):
-    plain = TestClient(create_app(audit_path=str(tmp_path / "a.jsonl"), api_token="", telegram=None))
+    plain = TestClient(create_app(audit_path=str(tmp_path / "a.jsonl"), api_token="", insecure_dev=True, telegram=None))
     assert plain.post("/telegram/webhook", json={}, headers={"X-Telegram-Bot-Api-Secret-Token": ""}).status_code == 404
     no_secret = TelegramNotifier(FakeBot(), TelegramLinks(None), webhook_secret="")
-    c = TestClient(create_app(audit_path=str(tmp_path / "b.jsonl"), api_token="", telegram=no_secret))
+    c = TestClient(create_app(audit_path=str(tmp_path / "b.jsonl"), api_token="", insecure_dev=True, telegram=no_secret))
     assert c.post("/telegram/webhook", json={}, headers={"X-Telegram-Bot-Api-Secret-Token": ""}).status_code == 404
 
 
 def test_expired_button_does_nothing(tmp_path):
     bot = FakeBot()
     notifier = TelegramNotifier(bot, TelegramLinks(None, static={"u": OWNER_CHAT}), webhook_secret=SECRET)
-    c = TestClient(create_app(audit_path=str(tmp_path / "a.jsonl"), api_token="", approval_ttl=-1, telegram=notifier))
+    c = TestClient(create_app(audit_path=str(tmp_path / "a.jsonl"), api_token="", insecure_dev=True, approval_ttl=-1, telegram=notifier))
     r = c.post("/v1/evaluate", json=SEND).json()
     press(c, r["approval_id"])
     assert c.get(f"/v1/approvals/{r['approval_id']}").json()["status"] == "expired"
@@ -155,7 +174,7 @@ def test_bad_callback_data_and_unknown_id(tmp_path):
 def test_web_decision_removes_telegram_buttons(tmp_path):
     c, bot, _ = setup(tmp_path)
     r = c.post("/v1/evaluate", json=SEND).json()
-    c.post(f"/confirm/{r['approval_id']}/deny")
+    confirm(c, r["approval_id"], "deny")
     [edit] = bot.of("editMessageText")
     assert edit["message_id"] == 51 and "Запрещено" in edit["text"]
 

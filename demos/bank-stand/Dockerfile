@@ -5,7 +5,7 @@ FROM python:3.12-slim
 
 WORKDIR /app
 COPY pyproject.toml ./
-COPY marshall-x ./marshall-x
+COPY marshall_x ./marshall_x
 COPY policies ./policies
 RUN pip install --no-cache-dir . && pip install --no-cache-dir "uvicorn[standard]" httpx
 

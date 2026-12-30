@@ -20,8 +20,8 @@ DO $$ BEGIN
   END IF;
 END $$;
 
-CREATE SCHEMA IF NOT EXISTS marshall-x AUTHORIZATION marshall_x_owner;
-SET search_path = marshall-x;
+CREATE SCHEMA IF NOT EXISTS marshall_x AUTHORIZATION marshall_x_owner;
+SET search_path = marshall_x;
 
 CREATE TABLE IF NOT EXISTS vault_entries (
     seq         BIGSERIAL PRIMARY KEY,
@@ -131,9 +131,9 @@ ALTER FUNCTION marshall_x.idem_transition() OWNER TO marshall_x_owner;
 
 -- --- privileges: the app may add and read, never change or remove ---
 
-REVOKE ALL ON ALL TABLES IN SCHEMA marshall-x FROM PUBLIC;
-REVOKE ALL ON SCHEMA marshall-x FROM PUBLIC;
-GRANT USAGE ON SCHEMA marshall-x TO marshall_x_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA marshall_x FROM PUBLIC;
+REVOKE ALL ON SCHEMA marshall_x FROM PUBLIC;
+GRANT USAGE ON SCHEMA marshall_x TO marshall_x_app;
 GRANT SELECT, INSERT ON vault_entries, vault_claims TO marshall_x_app;
 REVOKE UPDATE, DELETE, TRUNCATE ON vault_entries, vault_claims FROM marshall_x_app;
 GRANT SELECT, INSERT ON idempotency_keys TO marshall_x_app;

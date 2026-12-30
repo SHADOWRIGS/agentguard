@@ -78,7 +78,8 @@ def _setup(tmp_path, monkeypatch):
 def _eval(c, tenant):
     args = {"payment_ctx": {"amount": 200, "verified": True, "dual_control": False}}
     return c.post("/v1/evaluate", json={"tenant_id": tenant, "agent_id": "a", "intent": "payment.transfer",
-                                        "args": args, "evidence_attestation": rt.attest(args, KEY)})
+                                        "args": args, "evidence_attestation": rt.attest(
+                                            args, KEY, tenant_id=tenant, agent_id="a", intent="payment.transfer")})
 
 
 def test_per_tenant_policy_and_key_on_gateway(tmp_path, monkeypatch):

@@ -70,7 +70,7 @@ class MarshallXMiddleware:
         shadow: bool | None = None,
         transport: httpx.BaseTransport | None = None,
         http_client: httpx.Client | None = None,
-        attestor: Callable[[dict[str, Any]], str] | None = None,
+        attestor: Callable[..., str] | None = None,  # attestor(args, *, tenant_id, agent_id, intent)
     ) -> None:
         if shadow is not None:  # accept the original constructor flag
             mode = "shadow" if shadow else "enforce"
@@ -105,7 +105,8 @@ class MarshallXMiddleware:
         body = {"tenant_id": self.tenant_id, "agent_id": agent_id, "intent": intent,
                 "args": args, "mode": self.mode, **extra}
         if self._attestor is not None and "evidence_attestation" not in body:
-            body["evidence_attestation"] = self._attestor(args)
+            body["evidence_attestation"] = self._attestor(
+                args, tenant_id=self.tenant_id, agent_id=agent_id, intent=intent)
         with self._client() as c:
             r = c.post(f"{self.gateway_url}/v1/evaluate", json=body, headers=self.headers)
             r.raise_for_status()
@@ -426,24 +427,27 @@ def integration_router():
     (an IF node in n8n, a condition in Copilot Studio / Agentforce). The same
     governor, guards and vault as /v1/evaluate apply; ``allow`` is true only for
     an ALLOW with a capability token."""
-    from fastapi import APIRouter, Depends, HTTPException
+    from fastapi import APIRouter, Depends, HTTPException, Request
 
     from marshall_x.gateway import runtime_app as rt
     from marshall_x.gateway.auth import caller_tenant, require_api_key
 
     router = APIRouter()
 
+    # FastAPI resolves string annotations (``from __future__ import annotations``)
+    # in the module globals; Request is imported here, so give it the class.
     @router.post("/v1/integrations/{platform}", dependencies=[Depends(require_api_key)])
-    async def platform_check(platform: str, body: dict[str, Any],
+    async def platform_check(platform: str, body: dict[str, Any], request: Request,
                              key_tenant: str | None = Depends(caller_tenant),
                              principal: str = Depends(require_api_key)) -> dict[str, Any]:
         try:
             req = rt.EvaluateRequest(**normalize_platform_call(platform, body))
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)[:200]) from None
-        decision = await rt.evaluate(req, key_tenant=key_tenant, principal=principal)
+        decision = await rt.evaluate(req, request, key_tenant=key_tenant, principal=principal)
         return {"allow": decision["verdict"] == "ALLOW" and bool(decision.get("capability_token")),
                 "verdict": decision["verdict"], "case_id": decision["case_id"],
                 "rule": decision.get("matched_rule", ""), "capability_token": decision.get("capability_token")}
 
+    platform_check.__annotations__["request"] = Request
     return router

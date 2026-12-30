@@ -8,8 +8,17 @@ from marshall_x_guard.audit import AuditLog
 from marshall_x_guard.mcp_proxy import Interceptor
 
 
+def confirm(c, approval_id, choice):
+    """Click a button on the confirm page the way a browser does: with the page's CSRF field."""
+    import re as _re
+
+    page = c.get(f"/confirm/{approval_id}").text
+    csrf = _re.search(r'name=csrf value="([^"]+)"', page).group(1)
+    return c.post(f"/confirm/{approval_id}/{choice}", data={"csrf": csrf})
+
+
 def make_client(tmp_path, token=""):
-    app = create_app(audit_path=str(tmp_path / "audit.jsonl"), api_token=token)
+    app = create_app(audit_path=str(tmp_path / "audit.jsonl"), api_token=token, insecure_dev=not token)
     return TestClient(app)
 
 
@@ -33,7 +42,7 @@ def test_confirm_flow_through_web_page(tmp_path):
     page = c.get(r["confirm_url"]).text
     assert "Разрешить" in page and "&lt;b&gt;hi&lt;/b&gt;" in page  # текст экранирован
     assert c.get("/v1/approvals", params={"user_id": "u"}).json()[0]["id"] == r["approval_id"]
-    done = c.post(f"/confirm/{r['approval_id']}/approve")
+    done = confirm(c, r["approval_id"], "approve")
     assert "Разрешено" in done.text
     assert c.get(f"/v1/approvals/{r['approval_id']}").json()["status"] == "approved"
     assert c.get("/v1/approvals", params={"user_id": "u"}).json() == []
@@ -46,7 +55,7 @@ def test_approval_is_single_use_and_bound_to_exact_action(tmp_path):
     first = c.post("/v1/evaluate", json=body).json()
     again = c.post("/v1/evaluate", json=body).json()
     assert again["approval_id"] == first["approval_id"]  # повтор до решения — та же ссылка
-    c.post(f"/confirm/{first['approval_id']}/approve")
+    confirm(c, first["approval_id"], "approve")
     changed = c.post("/v1/evaluate", json=body | {"arguments": {"chat_id": "@x", "text": "Другое"}}).json()
     assert changed["decision"] == "confirm"           # разрешение не переносится на другое действие
     other_user = c.post("/v1/evaluate", json=body | {"user_id": "v"}).json()
@@ -59,7 +68,7 @@ def test_approval_is_single_use_and_bound_to_exact_action(tmp_path):
 
 def test_audit_chain_and_tamper_detection(tmp_path):
     path = tmp_path / "audit.jsonl"
-    c = TestClient(create_app(audit_path=str(path), api_token=""))
+    c = TestClient(create_app(audit_path=str(path), api_token="", insecure_dev=True))
     for tool in ("read_file", "send_message", "delete_file"):
         c.post("/v1/evaluate", json={"user_id": "u", "server": "s", "tool": tool, "arguments": {"text": "secret data"}})
     assert c.get("/v1/audit/verify").json() == {"ok": True, "records": 3}

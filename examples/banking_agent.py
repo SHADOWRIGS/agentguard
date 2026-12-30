@@ -31,7 +31,8 @@ class BankingAgent:
     def perform_action(self, intent: str, args: dict) -> dict:
         body = {"tenant_id": "bank-eu", "agent_id": self.agent_id, "intent": intent, "args": args}
         if self.collector_key:
-            body["evidence_attestation"] = attest(args, self.collector_key)
+            body["evidence_attestation"] = attest(args, self.collector_key, tenant_id="bank-eu",
+                                                   agent_id=self.agent_id, intent=intent)
         with httpx.Client(timeout=10.0, headers=self.headers) as client:
             decision = client.post(f"{self.gateway_url}/v1/evaluate", json=body)
             decision.raise_for_status()

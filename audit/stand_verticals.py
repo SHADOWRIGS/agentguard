@@ -169,7 +169,8 @@ def run(work: Path | None = None) -> dict[str, Any]:
         for i, c in enumerate(cases()):
             body = {"agent_id": f"stand-{c['policy'].lower()}", "intent": c["intent"], "args": copy.deepcopy(c["args"])}
             if c["attest"]:
-                body["evidence_attestation"] = rt.attest(c["args"], key)
+                body["evidence_attestation"] = rt.attest(c["args"], key, tenant_id="default",
+                                                         agent_id=body["agent_id"], intent=c["intent"])
             t0 = time.perf_counter()
             r = client.post("/v1/evaluate", json=body)
             lat.append((time.perf_counter() - t0) * 1000)

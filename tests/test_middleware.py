@@ -55,7 +55,7 @@ def client(tmp_path, monkeypatch):
 
 def mw_for(c, mode="enforce", attested=True):
     return MarshallXMiddleware("http://testserver", mode=mode, http_client=c,
-                               attestor=(lambda a: rt_mod.attest(a, KEY)) if attested else None)
+                               attestor=(lambda a, **ctx: rt_mod.attest(a, KEY, **ctx)) if attested else None)
 
 
 def test_allow_runs_the_tool_after_the_token_is_burned(client):

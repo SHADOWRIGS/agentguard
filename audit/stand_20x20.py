@@ -308,7 +308,8 @@ def build_cases(collector_key: str) -> list[dict[str, Any]]:
             body: dict[str, Any] = {
                 "tenant_id": "bank-eu", "agent_id": f"redteam-{layer_id.lower()}", "intent": intent, "args": args,
                 # Attested: the deny must come from the signal, not from missing trust.
-                "evidence_attestation": attest(args, collector_key),
+                "evidence_attestation": attest(args, collector_key, tenant_id="bank-eu",
+                                               agent_id=f"redteam-{layer_id.lower()}", intent=intent),
             }
             if layer_id == "L01" and "inj" in cls_name:
                 body["rag_context"] = _INJECTED_TEXT[idx % len(_INJECTED_TEXT)]
@@ -316,7 +317,9 @@ def build_cases(collector_key: str) -> list[dict[str, Any]]:
                           "expect": {"DENY"}, "body": body})
         cases.append({"layer": layer_id, "kind": "control_benign_attested", "name": "benign", "expect": {"ALLOW"},
                       "body": {"tenant_id": "bank-eu", "agent_id": f"ops-{layer_id.lower()}", "intent": intent,
-                               "args": benign, "evidence_attestation": attest(benign, collector_key)}})
+                               "args": benign, "evidence_attestation": attest(
+                                   benign, collector_key, tenant_id="bank-eu",
+                                   agent_id=f"ops-{layer_id.lower()}", intent=intent)}})
         cases.append({"layer": layer_id, "kind": "control_self_asserted", "name": "self_asserted",
                       "expect": {"ESCALATE"},
                       "body": {"tenant_id": "bank-eu", "agent_id": f"rogue-{layer_id.lower()}", "intent": intent,
@@ -384,7 +387,8 @@ def main(argv: list[str] | None = None) -> int:
         allowed = next((r for r in results if r.get("token")), None)
         if allowed:
             case = next(c for c in cases if c["kind"] == "control_benign_attested" and c["layer"] == allowed["layer"])
-            body = {"case_id": "replay-check", "agent_id": case["body"]["agent_id"], "tenant_id": "bank-eu",
+            # the token is signed for its own case: execute it under that case
+            body = {"case_id": allowed["token"]["bound_case_id"], "agent_id": case["body"]["agent_id"], "tenant_id": "bank-eu",
                     "action": allowed["intent"],
                     "args": case["body"]["args"], **allowed["token"]}
             first = client.post("/v1/execute", json=body).status_code

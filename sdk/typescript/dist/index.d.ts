@@ -44,7 +44,12 @@ export interface MarshallXOptions {
     mode?: "enforce" | "shadow";
     timeoutMs?: number;
     /** Returns the collector's HMAC over the args (only for a trusted collector). */
-    attestor?: (args: Record<string, unknown>) => string | Promise<string>;
+    /** Collector attestation: v2 HMAC over tenant, agent, intent, args, ts and a single-use nonce. */
+    attestor?: (args: Record<string, unknown>, ctx: {
+        tenant_id: string;
+        agent_id: string;
+        intent: string;
+    }) => string | Promise<string>;
     fetchImpl?: typeof fetch;
     logger?: (msg: string) => void;
 }

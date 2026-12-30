@@ -147,8 +147,9 @@ def test_logs_do_not_show_another_tenants_cases(two_tenants):
 
 def test_shadow_replay_does_not_read_another_tenants_cases(two_tenants):
     _allow(two_tenants, tenant="bank-a", headers={"X-API-Key": KEY_A})
-    import yaml
     from pathlib import Path
+
+    import yaml
 
     cand = yaml.safe_load((Path(__file__).resolve().parents[1] / "policies/POL-L04-PAYMENT.yaml").read_text())
     r = two_tenants.post("/api/policies/shadow-replay", json={"candidate_policy": cand},
@@ -199,7 +200,7 @@ def test_token_bound_to_its_case(gw):
 def test_token_refused_when_policy_changed_since_evaluate(gw):
     d = _allow(gw)
     pol = deps.get_governor().find_policy("payment.transfer")
-    pol.version = str(pol.version) + "-changed"
+    pol.version = pol.version + 1  # e.g. a newer version published from the console
     r = gw.post("/v1/execute", json=_exec_body(d))
     assert r.status_code in (403, 409), r.text
     assert "POLICY" in r.text.upper()

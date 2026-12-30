@@ -50,7 +50,8 @@ export interface MarshallXOptions {
   mode?: "enforce" | "shadow";
   timeoutMs?: number;
   /** Returns the collector's HMAC over the args (only for a trusted collector). */
-  attestor?: (args: Record<string, unknown>) => string | Promise<string>;
+  /** Collector attestation: v2 HMAC over tenant, agent, intent, args, ts and a single-use nonce. */
+  attestor?: (args: Record<string, unknown>, ctx: { tenant_id: string; agent_id: string; intent: string }) => string | Promise<string>;
   fetchImpl?: typeof fetch;
   logger?: (msg: string) => void;
 }
@@ -120,7 +121,7 @@ export class MarshallXClient {
       tenant_id: this.tenantId, agent_id: agentId, intent, args, mode: this.mode, ...extra,
     };
     if (this.attestor && body.evidence_attestation === undefined) {
-      body.evidence_attestation = await this.attestor(args);
+      body.evidence_attestation = await this.attestor(args, { tenant_id: this.tenantId, agent_id: agentId, intent });
     }
     const data = await this.post("/v1/evaluate", body);
     if (!data || typeof data !== "object" || typeof data.verdict !== "string") {
@@ -207,7 +208,7 @@ export async function handleOpenAIToolCalls(
       content = JSON.stringify(await fn(args));
     } catch (err) {
       const d = err instanceof MarshallXBlocked ? err.decision : undefined;
-      content = JSON.stringify({ error: "blocked_by_marshall-x", verdict: d?.verdict ?? "NO_VERDICT",
+      content = JSON.stringify({ error: "blocked_by_marshall_x", verdict: d?.verdict ?? "NO_VERDICT",
         rule: d?.matched_rule ?? (err as Error).message });
     }
     out.push({ tool_call_id: call.id, role: "tool" as const, content });

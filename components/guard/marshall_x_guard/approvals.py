@@ -44,17 +44,26 @@ class ApprovalStore:
         self._items: dict[str, Pending] = {}
         self._lock = threading.Lock()
 
+    def _expire(self, item: Pending, now: float) -> None:
+        if item.status == "pending" and now - item.created > self.ttl:
+            item.status, item.decided_at = "expired", now
+
     def create(self, user_id: str, tool: str, explanation: str, fingerprint: str = "", **meta: Any) -> Pending:
-        if fingerprint:
-            # Агент повторил то же действие, пока человек думает — не плодим ссылки.
-            for existing in self.list_for(user_id):
-                if existing.fingerprint == fingerprint:
-                    return existing
-        item = Pending(id=secrets.token_urlsafe(12), user_id=user_id, tool=tool, explanation=explanation,
-                       fingerprint=fingerprint, meta=meta)
+        # Check and insert under one lock: two identical requests at the same
+        # moment used to create two pending approvals (two links for one action).
         with self._lock:
+            now = time.time()
+            if fingerprint:
+                # Агент повторил то же действие, пока человек думает — не плодим ссылки.
+                for existing in self._items.values():
+                    self._expire(existing, now)
+                    if (existing.user_id == user_id and existing.fingerprint == fingerprint
+                            and existing.status == "pending"):
+                        return existing
+            item = Pending(id=secrets.token_urlsafe(12), user_id=user_id, tool=tool, explanation=explanation,
+                           fingerprint=fingerprint, meta=meta)
             self._items[item.id] = item
-        return item
+            return item
 
     def consume_approved(self, user_id: str, fingerprint: str, now: float | None = None) -> Pending | None:
         """Одноразово использует разрешение на точно такое же действие."""
@@ -76,15 +85,20 @@ class ApprovalStore:
             return item
 
     def decide(self, item_id: str, approve: bool, user_id: str | None = None) -> Pending | None:
-        item = self.get(item_id)
-        if item is None or item.status != "pending":
-            return item
-        if user_id is not None and user_id != item.user_id:
-            raise PermissionError("only the owner can decide on this action")
+        # pending -> approved/denied in one step under the lock: two clicks at
+        # once (approve + deny) cannot both pass the "still pending?" check.
         with self._lock:
+            item = self._items.get(item_id)
+            if item is None:
+                return None
+            self._expire(item, time.time())
+            if item.status != "pending":
+                return item
+            if user_id is not None and user_id != item.user_id:
+                raise PermissionError("only the owner can decide on this action")
             item.status = "approved" if approve else "denied"
             item.decided_at = time.time()
-        return item
+            return item
 
     def list_for(self, user_id: str) -> list[Pending]:
         with self._lock:

@@ -76,7 +76,7 @@ def _cases(key: str) -> list[dict[str, Any]]:
                     **extra):
                 body = {"agent_id": agent, "intent": intent_, "args": args, **extra}
                 if attested:
-                    body["evidence_attestation"] = attest(args, key)
+                    body["evidence_attestation"] = attest(args, key, tenant_id="default", agent_id=agent, intent=intent_)
                 out.append({"layer": layer, "cls": cls, "variant": variant, "expect": expect, "body": body})
 
             clean = dict(copy.deepcopy(benign), attack_class=cls)
@@ -122,7 +122,8 @@ def _run_token(client, case, key) -> list[dict[str, Any]]:
     from marshall_x.gateway.runtime_app import attest
 
     body = {"agent_id": case["agent"], "intent": case["intent"], "args": case["benign"],
-            "evidence_attestation": attest(case["benign"], key)}
+            "evidence_attestation": attest(case["benign"], key, tenant_id="default", agent_id=case["agent"],
+                                           intent=case["intent"])}
     d = client.post("/v1/evaluate", json=body).json()
     res = []
     if d["verdict"] != "ALLOW":

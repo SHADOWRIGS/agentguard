@@ -77,7 +77,7 @@ export class MarshallXClient {
             tenant_id: this.tenantId, agent_id: agentId, intent, args, mode: this.mode, ...extra,
         };
         if (this.attestor && body.evidence_attestation === undefined) {
-            body.evidence_attestation = await this.attestor(args);
+            body.evidence_attestation = await this.attestor(args, { tenant_id: this.tenantId, agent_id: agentId, intent });
         }
         const data = await this.post("/v1/evaluate", body);
         if (!data || typeof data !== "object" || typeof data.verdict !== "string") {
@@ -162,7 +162,7 @@ export async function handleOpenAIToolCalls(client, agentId, toolCalls, tools) {
         }
         catch (err) {
             const d = err instanceof MarshallXBlocked ? err.decision : undefined;
-            content = JSON.stringify({ error: "blocked_by_marshall-x", verdict: d?.verdict ?? "NO_VERDICT",
+            content = JSON.stringify({ error: "blocked_by_marshall_x", verdict: d?.verdict ?? "NO_VERDICT",
                 rule: d?.matched_rule ?? err.message });
         }
         out.push({ tool_call_id: call.id, role: "tool", content });

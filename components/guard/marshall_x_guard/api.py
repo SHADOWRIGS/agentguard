@@ -13,8 +13,12 @@ GET  /health
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import html
 import os
+import secrets
+from urllib.parse import parse_qs, urlsplit
 from pathlib import Path
 from typing import Any
 
@@ -50,17 +54,35 @@ def create_app(
     api_token: str | None = None,
     approval_ttl: float = 300,
     telegram: TelegramNotifier | None | str = "env",
+    insecure_dev: bool | None = None,
 ) -> FastAPI:
     policy = policy or Policy.from_file(os.environ.get("MARSHALL_X_GUARD_POLICY", DEFAULT_POLICY))
     audit = AuditLog(audit_path or os.environ.get("MARSHALL_X_GUARD_AUDIT", "data/audit.jsonl"))
     approvals = ApprovalStore(ttl_seconds=approval_ttl)
     token = api_token if api_token is not None else os.environ.get("MARSHALL_X_GUARD_TOKEN", "")
+    if insecure_dev is None:
+        insecure_dev = os.environ.get("MARSHALL_X_GUARD_INSECURE_DEV", "") == "1"
+    if not token and not insecure_dev:
+        # Fail closed (MARSHALL_X_RULES.md section 2): no token used to mean "no
+        # auth at all", so anyone could approve a pending action over the API.
+        raise RuntimeError(
+            "MARSHALL_X_GUARD_TOKEN is empty: set a token (python -c \"import secrets;"
+            "print(secrets.token_hex(32))\"), or MARSHALL_X_GUARD_INSECURE_DEV=1 for a local demo only"
+        )
+    expected_auth = f"Bearer {token}".encode()
+    # Per-process key for the confirm page's anti-CSRF field (bound to one approval).
+    csrf_key = secrets.token_bytes(32)
+
+    def csrf_for(approval_id: str) -> str:
+        return hmac.new(csrf_key, approval_id.encode(), hashlib.sha256).hexdigest()
     notifier = telegram_from_env(audit.path.parent) if telegram == "env" else telegram
 
     app = FastAPI(title="Marshall X Guard", version=__version__)
 
     def require_token(authorization: str = Header(default="")) -> None:
-        if token and authorization != f"Bearer {token}":
+        if not token:
+            return  # MARSHALL_X_GUARD_INSECURE_DEV=1: explicit local demo mode only
+        if not hmac.compare_digest(authorization.encode(), expected_auth):
             raise HTTPException(status_code=401, detail="bad token")
 
     @app.get("/health")
@@ -149,13 +171,25 @@ def create_app(
         return _CONFIRM_PAGE.format(
             text=html.escape(item.explanation), status=_STATUS_RU.get(item.status, item.status), id=html.escape(item.id),
             pending="" if item.status == "pending" else "hidden", telegram=tg,
+            csrf=csrf_for(item.id),
         )
 
     @app.post("/confirm/{approval_id}/{choice}", response_class=HTMLResponse)
-    def confirm_click(approval_id: str, choice: str, background: BackgroundTasks) -> str:
+    async def confirm_click(approval_id: str, choice: str, request: Request, background: BackgroundTasks) -> str:
         if choice not in ("approve", "deny"):
             raise HTTPException(status_code=400, detail="bad choice")
-        item = _decide(approval_id, choice == "approve", background)
+        # Anti-CSRF: a form posted from another site has neither our page's token
+        # nor our origin. Sec-Fetch-Site / Origin are checked when the browser sends them.
+        if request.headers.get("sec-fetch-site", "") == "cross-site":
+            raise HTTPException(status_code=403, detail="cross-site request")
+        origin = request.headers.get("origin", "")
+        if origin and origin != "null" and urlsplit(origin).netloc != request.headers.get("host", ""):
+            raise HTTPException(status_code=403, detail="foreign origin")
+        form = parse_qs((await request.body()).decode("utf-8", "replace"), max_num_fields=4)
+        sent = (form.get("csrf") or [""])[0]
+        if not hmac.compare_digest(sent.encode(), csrf_for(approval_id).encode()):
+            raise HTTPException(status_code=403, detail="missing or wrong page token")
+        item = await run_in_threadpool(_decide, approval_id, choice == "approve", background)
         word = {"approved": "Разрешено ✓", "denied": "Запрещено ✕", "expired": "Время вышло",
                 "used": "Уже выполнено"}.get(item["status"], item["status"])
         hint = "Вернитесь в чат и напишите «готово» — агент выполнит действие." if item["status"] == "approved" else "Можно вернуться в чат."
@@ -211,8 +245,8 @@ button{{width:100%;padding:16px;border:0;border-radius:12px;font-size:18px;font-
 .y{{background:#2fbf71;color:#06140c}}.n{{background:#262b36;color:#f2f3f5}}[hidden]{{display:none}}.tg{{color:#7cc4ff}}</style>
 <main><div class=top>Marshall X · Защищено Marshall X</div><h2>Нужно ваше решение</h2>
 <div class=card>{text}</div><div class=st>Статус: {status}</div>
-<div class=row {pending}><form method=post action="/confirm/{id}/approve"><button class=y>Разрешить</button></form>
-<form method=post action="/confirm/{id}/deny"><button class=n>Запретить</button></form></div>
+<div class=row {pending}><form method=post action="/confirm/{id}/approve"><input type=hidden name=csrf value="{csrf}"><button class=y>Разрешить</button></form>
+<form method=post action="/confirm/{id}/deny"><input type=hidden name=csrf value="{csrf}"><button class=n>Запретить</button></form></div>
 <p class=st>Если вы не просили агента об этом — нажмите «Запретить».</p>{telegram}</main></html>"""
 
 # Запуск: uvicorn --factory marshall_x_guard.api:create_app --host 0.0.0.0 --port 8787

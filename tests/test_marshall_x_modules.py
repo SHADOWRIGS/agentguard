@@ -119,14 +119,21 @@ def test_gateway_rag_poison_denied():
     assert body["verdict"] == "DENY" and body["matched_rule"] == "POISONED_RAG_DOCUMENT"
 
 
-def test_gateway_rate_limit_denies_after_capacity():
+def test_gateway_rate_limit_denies_after_capacity(monkeypatch):
+    # Refill near zero: with the default 10/s refill the result depended on how
+    # fast 22 requests ran (it went green or red with machine load).
+    from marshall_x.gateway import runtime_app
+
+    monkeypatch.setenv("MARSHALL_X_RATE_CAPACITY", "20")
+    monkeypatch.setenv("MARSHALL_X_RATE_PER_SEC", "0.0001")
+    runtime_app.reset_runtime()
     c = _client()
-    # module RATE_LIMITER capacity=20; a fresh key gets 20 allows then DENY
     verdicts = []
     for _ in range(22):
         r = c.post("/v1/evaluate", json={"agent_id": "rl-agent", "intent": "rl.unique.key", "args": {}})
         verdicts.append(r.json()["matched_rule"])
-    assert "RATE_LIMIT_EXCEEDED" in verdicts
+    runtime_app.reset_runtime()
+    assert verdicts.count("RATE_LIMIT_EXCEEDED") == 2, verdicts  # exactly capacity, then refused
 
 
 def test_gateway_execute_rejects_bad_token():

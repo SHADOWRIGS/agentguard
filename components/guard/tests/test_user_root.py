@@ -130,7 +130,7 @@ def test_policy_rejects_bad_user_roots(bad):
 
 
 def test_api_and_proxy_pass_path_args(tmp_path):
-    client = TestClient(create_app(Policy.from_file(POLICY), audit_path=str(tmp_path / "a.jsonl"), telegram=None))
+    client = TestClient(create_app(Policy.from_file(POLICY), audit_path=str(tmp_path / "a.jsonl"), telegram=None, insecure_dev=True))
     r = client.post("/v1/evaluate", json={"user_id": "alice", "server": "filesystem", "tool": "copy_file",
                                           "action_class": "write", "server_risk": "low", "path_args": ["from"],
                                           "arguments": {"from": "/workspace/bob/a"}})

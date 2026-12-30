@@ -10,9 +10,15 @@ Order of checks on ``POST /v1/evaluate`` (each one can only make the verdict str
 6. access graph (discovery) registration
 7. deterministic Governor over the YAML policies  -> ALLOW / DENY / ESCALATE / ...
 8. evidence attestation: an ALLOW stands only when the evidence was attested by
-   a trusted collector (HMAC with MARSHALL_X_COLLECTOR_KEY). Evidence the agent
-   asserts about itself ("verified": true) can make a verdict stricter, never
-   looser, so an unattested ALLOW becomes ESCALATE.
+   a trusted collector (HMAC with MARSHALL_X_COLLECTOR_KEY over tenant, agent,
+   intent, arguments, a timestamp and a single-use nonce, see :func:`attest`).
+   Evidence the agent asserts about itself ("verified": true) can make a verdict
+   stricter, never looser, so an unattested ALLOW becomes ESCALATE.
+
+``POST /v1/execute`` checks again, at execution time: global kill-switch, the
+agent's own kill-switch, the token (signed over case, policy version, tenant,
+agent, intent and arguments) and, in live mode, that a real connector exists
+(none is wired here, so live execution is refused with 501, never faked).
 
 Every decision is written to the hash-chained vault (SQLite when
 MARSHALL_X_VAULT_PATH is a file), signed with Ed25519, and optionally pushed to a
@@ -36,18 +42,18 @@ import uuid
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from marshall_x.config import assert_prod_safe, get_settings
 from marshall_x.discovery.graph import AccessGraph, AgentEdge
 from marshall_x.gateway.auth import caller_tenant, require_api_key, require_approver
-from marshall_x.governance.agent_control import AgentControl, AgentControlError, apply_mode
 from marshall_x.gateway.deps import get_governor, get_vault
+from marshall_x.governance.agent_control import AgentControl, AgentControlError, apply_mode
 from marshall_x.governor.capability_tokens import CapabilityToken, CapabilityTokenIssuer
 from marshall_x.models import EvidenceBundle, Fact, VaultEventType
 from marshall_x.notifications.dispatcher import send_alert
-from marshall_x.remediation.payload_scan import coerce_bool_strings, scan_payload
+from marshall_x.remediation.payload_scan import scan_payload
 from marshall_x.remediation.rag_integrity import check_rag_document_integrity
 from marshall_x.resilience.cost_guard import AgentCostGuard
 from marshall_x.resilience.rate_limiter import TenantRateLimiter
@@ -93,7 +99,12 @@ class _Runtime:
         # DENY on the runtime path, not a trip to the human queue.
         self.rule_error_verdict = os.getenv("MARSHALL_X_RULE_ERROR_VERDICT", "DENY").upper()
         self.behavior = BehavioralAnomalyDetector(window_size=100)
-        self.graph = AccessGraph()
+        self.graph = AccessGraph()  # every tenant (single-tenant callers)
+        self.tenant_graphs: dict[str, AccessGraph] = {}
+        # Collector attestation nonces already used in this process; the vault
+        # claim "attestation:<nonce>" covers restarts and replicas sharing it.
+        self.used_nonces: set[str] = set()
+        self.attestation_max_age = _env_float("MARSHALL_X_ATTESTATION_MAX_AGE_SEC", 300.0)
         self.collector_key = os.getenv("MARSHALL_X_COLLECTOR_KEY", "")
         self.siem_url = os.getenv("MARSHALL_X_SIEM_URL", "")
         self.siem_token = os.getenv("MARSHALL_X_SIEM_TOKEN", "") or None
@@ -133,10 +144,67 @@ def reset_runtime() -> None:
     _RT = None
 
 
-def attest(args: dict[str, Any], collector_key: str) -> str:
-    """HMAC a trusted collector puts on the evidence it vouches for."""
-    raw = json.dumps(args, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
-    return hmac.new(collector_key.encode(), raw.encode(), hashlib.sha256).hexdigest()
+ATTESTATION_VERSION = "v2"
+
+
+def _attestation_message(args: dict[str, Any], *, tenant_id: str, agent_id: str, intent: str,
+                         ts: str, nonce: str) -> bytes:
+    return json.dumps(
+        {"v": ATTESTATION_VERSION, "tenant_id": tenant_id, "agent_id": agent_id,
+         "intent": intent.strip().lower(), "args": args, "ts": ts, "nonce": nonce},
+        sort_keys=True, ensure_ascii=True, separators=(",", ":"),
+    ).encode()
+
+
+def attest(args: dict[str, Any], collector_key: str, *, tenant_id: str, agent_id: str, intent: str,
+           ts: float | None = None, nonce: str | None = None) -> str:
+    """What a trusted collector puts on the evidence it vouches for.
+
+    ``v2.<unix ts>.<nonce>.<hex HMAC-SHA256>`` over the canonical JSON of tenant,
+    agent, intent, arguments, ts and nonce. So the same arguments cannot be
+    re-used for another tenant, another agent or another intent, an old
+    attestation expires (MARSHALL_X_ATTESTATION_MAX_AGE_SEC, default 300) and
+    each one is accepted once."""
+    import secrets as _secrets
+    import time as _time
+
+    ts_s = f"{(_time.time() if ts is None else ts):.3f}"
+    nonce = nonce or _secrets.token_hex(16)
+    mac = hmac.new(collector_key.encode(), _attestation_message(
+        args, tenant_id=tenant_id, agent_id=agent_id, intent=intent, ts=ts_s, nonce=nonce),
+        hashlib.sha256).hexdigest()
+    return f"{ATTESTATION_VERSION}.{ts_s}.{nonce}.{mac}"
+
+
+_NONCE_RE = re.compile(r"^[0-9a-f]{16,64}$")
+
+
+def check_attestation(token: str, args: dict[str, Any], collector_key: str, *, tenant_id: str,
+                      agent_id: str, intent: str, max_age: float, now: float | None = None) -> tuple[bool, str, str]:
+    """(valid, reason, nonce). Does not mark the nonce used; the caller does."""
+    import time as _time
+
+    if not collector_key or not token:
+        return False, "missing", ""
+    parts = token.split(".")
+    if len(parts) != 5 or parts[0] != ATTESTATION_VERSION:  # "v2", ts int, ts frac, nonce, mac
+        return False, "format", ""
+    ts_s, nonce, mac = f"{parts[1]}.{parts[2]}", parts[3], parts[4]
+    if not _NONCE_RE.fullmatch(nonce):
+        return False, "format", ""
+    try:
+        ts = float(ts_s)
+    except ValueError:
+        return False, "format", ""
+    want = hmac.new(collector_key.encode(), _attestation_message(
+        args, tenant_id=tenant_id, agent_id=agent_id, intent=intent, ts=ts_s, nonce=nonce),
+        hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(mac, want):
+        return False, "signature", ""
+    now = _time.time() if now is None else now
+    if not math.isfinite(ts) or abs(now - ts) > max_age:
+        return False, "stale", ""
+    return True, "ok", nonce
 
 
 def _has_non_finite(value: Any) -> bool:
@@ -186,6 +254,8 @@ class ExecuteRequest(BaseModel):
     expires_at: float
     signature: str
     subject: str = ""  # echoed from the token; ignored, the server works it out itself
+    bound_case_id: str = ""  # signed into the token; must equal case_id
+    policy_ref: str = ""  # signed into the token; must equal the policy in force now
 
 
 _INTENT_RE = re.compile(r"^[a-z0-9_]+(\.[a-z0-9_]+){0,4}$")
@@ -212,13 +282,37 @@ async def health() -> dict[str, Any]:
     return {"status": "ok", "public_key_b64": runtime().signer.public_key_b64}
 
 
+async def _verify_agent_identity(request: Request, body_agent_id: str, intent: str) -> None:
+    """MARSHALL_X_AGENT_KEYS set: the agent must sign the raw body (401 otherwise)
+    and may only speak for itself (403 when the body names another agent) and
+    only for the intents it is pinned to (403). Same check as /api/cases."""
+    from marshall_x.gateway.agent_identity import (
+        AGENT_ID_HEADER,
+        AGENT_SIG_HEADER,
+        assert_intent_allowed,
+        verify_agent,
+    )
+
+    settings = get_settings()
+    agent_id = verify_agent(settings, request.headers.get(AGENT_ID_HEADER),
+                            request.headers.get(AGENT_SIG_HEADER), await request.body())
+    if agent_id is None:
+        return
+    if body_agent_id != agent_id:
+        raise HTTPException(status_code=403, detail="agent_id in the body is not the signing agent")
+    assert_intent_allowed(settings, agent_id, intent.strip().lower())
+
+
 @app.post("/v1/evaluate", dependencies=[Depends(require_api_key)])
 async def evaluate(
     req: EvaluateRequest,
+    request: Request,
     key_tenant: str | None = Depends(caller_tenant),
     principal: str = Depends(require_api_key),
 ) -> dict[str, Any]:
     import time as _time
+
+    await _verify_agent_identity(request, req.agent_id, req.intent)
 
     from marshall_x.observability import METRICS, span
 
@@ -336,28 +430,50 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
     anomaly = rt.behavior.observe(req.agent_id, req.intent, payload_bytes)
 
     # 6. Discovery.
-    rt.graph.register(AgentEdge(agent_id=req.agent_id, llm_provider="gateway", tools=[req.intent], managed=True))
+    edge = AgentEdge(agent_id=req.agent_id, llm_provider="gateway", tools=[req.intent], managed=True)
+    rt.graph.register(edge)
+    rt.tenant_graphs.setdefault(tenant, AccessGraph()).register(edge)
 
     # 7. Governor.
-    attested = bool(rt.collector_key) and hmac.compare_digest(
-        req.evidence_attestation, attest(req.args, rt.collector_key)
-    )
+    attested, att_reason, nonce = check_attestation(
+        req.evidence_attestation, req.args, rt.collector_key, tenant_id=tenant, agent_id=req.agent_id,
+        intent=req.intent, max_age=rt.attestation_max_age)
+    if attested and nonce in rt.used_nonces:
+        attested, att_reason = False, "replayed"
     provenance = "collector:attested" if attested else "agent:asserted"
     governor = get_governor()
     if rt.tenants is not None:
         governor = rt.tenants.governor_for(tenant, governor)
     policy = governor.find_policy(req.intent)
-    evidence_args = coerce_bool_strings(req.args)
-    facts = [
-        Fact(type=k, value=v if isinstance(v, dict) else {"raw": v}, provenance=provenance)
-        for k, v in evidence_args.items()
-    ]
+
+    def _facts(prov: str) -> list[Fact]:
+        # The values exactly as sent: no "false"/"NO"/"yes" -> bool coercion. A
+        # string where a rule expects a boolean is a type error, and the
+        # Governor fails closed on it (rule_error / no allow match).
+        return [Fact(type=k, value=v if isinstance(v, dict) else {"raw": v}, provenance=prov)
+                for k, v in req.args.items()]
+
+    facts = _facts(provenance)
     bundle = EvidenceBundle(case_id=case_id, facts=facts)
     bundle.compute_hash()
-    vault.append(VaultEventType.EVIDENCE_FIXED, case_id, {
+    evidence_payload = lambda: {
         "bundle_hash": bundle.bundle_hash,
         "facts": [f.model_dump(mode="json") for f in facts],
-    })
+        "attestation": "ok" if attested else att_reason,
+    }
+    if attested:
+        try:  # single use across restarts and replicas that share the vault
+            vault.append(VaultEventType.EVIDENCE_FIXED, case_id, evidence_payload(),
+                         claim=f"attestation:{nonce}")
+            rt.used_nonces.add(nonce)
+        except ClaimTaken:
+            attested, att_reason, provenance = False, "replayed", "agent:asserted"
+            facts = _facts(provenance)
+            bundle = EvidenceBundle(case_id=case_id, facts=facts)
+            bundle.compute_hash()
+            vault.append(VaultEventType.EVIDENCE_FIXED, case_id, evidence_payload())
+    else:
+        vault.append(VaultEventType.EVIDENCE_FIXED, case_id, evidence_payload())
     decision = governor.govern(bundle, [], policy)
     verdict = decision.verdict.value
     rule = decision.matched_rule or "DEFAULT"
@@ -367,6 +483,7 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
         "policy_id": decision.policy_id,
         "policy_version": decision.policy_version,
         "evidence": provenance,
+        "attestation": "ok" if attested else att_reason,
         "anomaly": {"is_anomalous": anomaly.is_anomalous, "score": anomaly.score, "reasons": anomaly.reasons},
         "cost": cost_state,
         "call_cost_usd": round(max(0.0, req.estimated_cost_usd), 6),
@@ -431,9 +548,27 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
             extra["masked"] = sorted(set(hits))
 
     # Nothing runs through the gateway on an unenforced (observe) verdict.
-    token = (rt.tokens.issue(req.intent, exec_args, subject=_subject(tenant, req.agent_id))
+    token = (rt.tokens.issue(req.intent, exec_args, subject=_subject(tenant, req.agent_id),
+                             bound_case_id=case_id, policy_ref=policy_ref(policy))
              if verdict == "ALLOW" and enforced else None)
     return await _finalize(case_id, tenant, req, verdict, rule, token, extra)
+
+
+def policy_ref(policy) -> str:
+    """Which policy, version and content a token was issued under. A token is
+    refused at /v1/execute when the policy that would decide the call now is not
+    the one that allowed it (hot reload or publish between evaluate and execute)."""
+    if policy is None:
+        return ""
+    return f"{policy.policy_id}@{policy.version}:{policy.sha256()[:16]}"
+
+
+def _policy_for(tenant: str, intent: str):
+    rt = runtime()
+    governor = get_governor()
+    if rt.tenants is not None:
+        governor = rt.tenants.governor_for(tenant, governor)
+    return governor.find_policy(intent)
 
 
 def _mask_applies(intent: str) -> bool:
@@ -503,7 +638,7 @@ async def _finalize(
 
 @app.post("/v1/execute", dependencies=[Depends(require_api_key)])
 async def execute_with_token(
-    req: ExecuteRequest, key_tenant: str | None = Depends(caller_tenant)
+    req: ExecuteRequest, request: Request, key_tenant: str | None = Depends(caller_tenant)
 ) -> dict[str, Any]:
     """Run only with a one-shot capability token (TOCTOU and replay protection).
 
@@ -511,21 +646,53 @@ async def execute_with_token(
     another agent fails its signature check."""
     rt = runtime()
     tenant = _effective_tenant(req.tenant_id, key_tenant)
+    await _verify_agent_identity(request, req.agent_id, req.action)
+    from marshall_x.gateway import approvals as _approvals
+    from marshall_x.observability import METRICS
+
+    vault = get_vault()
+    # Fail closed at execution time too: a token issued before an emergency stop,
+    # or before this agent was stopped, does not run.
+    if _approvals.kill_switch_active(vault):
+        METRICS.execute("refused")
+        raise HTTPException(status_code=409, detail="Execution refused: KILL_SWITCH_ACTIVE")
+    if AgentControl(vault).state(tenant, req.agent_id).killed:
+        METRICS.execute("refused")
+        raise HTTPException(status_code=409, detail="Execution refused: AGENT_KILLED")
     tok = CapabilityToken(
         token_id=req.token_id,
         action=req.action.strip().lower(),
         args_hash=req.args_hash,
         expires_at=req.expires_at,
         signature=req.signature,
+        bound_case_id=req.bound_case_id,
+        policy_ref=req.policy_ref,
     )
-    ok, reason = rt.tokens.consume(tok, req.action, req.args, subject=_subject(tenant, req.agent_id))
+    ok, reason = rt.tokens.consume(
+        tok, req.action, req.args, subject=_subject(tenant, req.agent_id), case_id=req.case_id,
+        current_policy_ref=policy_ref(_policy_for(tenant, req.action.strip().lower())),
+    )
     if not ok:
         from marshall_x.observability import METRICS
 
         METRICS.execute("replay" if "USED" in str(reason).upper() else "refused")
         raise HTTPException(status_code=403, detail=f"Execution refused: {reason}")
+    if not get_settings().dry_run:
+        # No real connector is wired on the runtime gateway. In live mode it must
+        # not answer as if something ran: the token is spent, nothing executes,
+        # and the vault says so.
+        try:
+            vault.append(VaultEventType.EXECUTION_RESULT, req.case_id,
+                         {"agent_id": req.agent_id, "action": tok.action, "token_id": tok.token_id,
+                          "status": "REFUSED_NO_CONNECTOR"}, claim=f"captoken:{tok.token_id}")
+        except ClaimTaken:
+            METRICS.execute("replay")
+            raise HTTPException(status_code=403, detail="Execution refused: TOKEN_ALREADY_USED") from None
+        METRICS.execute("refused")
+        raise HTTPException(status_code=501, detail="Execution refused: NO_LIVE_CONNECTOR "
+                            "(the runtime gateway has no connector; run the tool in the caller)")
     try:
-        get_vault().append(
+        vault.append(
             VaultEventType.EXECUTION_RESULT,
             req.case_id,
             {"agent_id": req.agent_id, "action": tok.action, "token_id": tok.token_id,
@@ -533,13 +700,9 @@ async def execute_with_token(
             claim=f"captoken:{tok.token_id}",
         )
     except ClaimTaken:
-        from marshall_x.observability import METRICS
-
         METRICS.execute("replay")
         raise HTTPException(status_code=403, detail="Execution refused: TOKEN_ALREADY_USED") from None
-    # No real connector is wired on the runtime gateway: execution is a dry run.
-    from marshall_x.observability import METRICS
-
+    # Dry-run mode (MARSHALL_X_DRY_RUN unset or true): nothing real is executed.
     METRICS.execute("ok")
     return {"status": "EXECUTED_DRY_RUN", "case_id": req.case_id, "action": tok.action}
 
@@ -556,22 +719,39 @@ async def list_policies() -> dict[str, Any]:
     }
 
 
+def _tenant_case_ids(vault, tenant: str) -> set[str]:
+    return {e.case_id for e in vault.all_entries()
+            if e.event_type == VaultEventType.CASE_OPENED and e.payload.get("tenant_id", "default") == tenant}
+
+
+def _tenant_entries(vault, tenant: str | None) -> list:
+    """All entries for a single-tenant caller; with tenant keys, only the
+    caller's own cases and records that name its tenant."""
+    entries = vault.all_entries()
+    if tenant is None:
+        return entries
+    cases = _tenant_case_ids(vault, tenant)
+    return [e for e in entries if e.case_id in cases or e.payload.get("tenant_id") == tenant]
+
+
 @app.get("/api/logs", dependencies=[Depends(require_api_key)])
-async def view_logs(limit: int = 50) -> dict[str, Any]:
+async def view_logs(limit: int = 50, key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
     vault = get_vault()
     limit = max(1, min(limit, 1000))
-    entries = vault.all_entries()[-limit:]
+    own = _tenant_entries(vault, key_tenant)
+    entries = own[-limit:]
     return {
         "chain_valid": vault.verify_chain(),
-        "total": len(vault),
+        "total": len(own),
         "count": len(entries),
         "events": [e.model_dump(mode="json") for e in entries],
     }
 
 
 @app.get("/api/discovery/graph", dependencies=[Depends(require_api_key)])
-async def discovery_graph() -> dict[str, Any]:
-    g = runtime().graph
+async def discovery_graph(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    rt = runtime()
+    g = rt.graph if key_tenant is None else rt.tenant_graphs.get(key_tenant, AccessGraph())
     return {"agents": g.to_dict(), "shadow_agents": [a.agent_id for a in g.shadow_agents()]}
 
 
@@ -580,7 +760,8 @@ class ShadowReplayRequest(BaseModel):
 
 
 @app.post("/api/policies/shadow-replay", dependencies=[Depends(require_api_key)])
-async def shadow_replay(req: ShadowReplayRequest) -> dict[str, Any]:
+async def shadow_replay(req: ShadowReplayRequest,
+                        key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
     """Replay a candidate policy over the vault's recorded cases; read-only."""
     import tempfile
 
@@ -593,7 +774,7 @@ async def shadow_replay(req: ShadowReplayRequest) -> dict[str, Any]:
         yaml.safe_dump(req.candidate_policy, f, sort_keys=False, allow_unicode=True)
         path = f.name
     try:
-        return _replay(get_vault(), path)
+        return _replay(get_vault(), path, tenant=key_tenant)
     except (PolicyError, ValueError, TypeError) as exc:
         raise HTTPException(status_code=422, detail=f"candidate policy rejected: {exc}") from None
     finally:
