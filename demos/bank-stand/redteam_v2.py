@@ -55,14 +55,14 @@ def tool_sha(m: dict) -> str:
 def env() -> dict[str, str]:
     """Gateway environment for this stand."""
     return {
-        "MARSHALIX_API_KEYS": API_KEY,
-        "MARSHALIX_APPROVER_KEYS": "soc-key,soc-key-2",
-        "MARSHALIX_AGENT_KEYS": ",".join(f"{a}:{k}" for a, k in AGENT_KEYS.items()),
-        "MARSHALIX_AGENT_INTENTS": AGENT_INTENTS,
-        "MARSHALIX_DUAL_APPROVAL_INTENTS": "revoke_token,block_account,modify_policy",
-        "MARSHALIX_VELOCITY_RULES": "payment.authorize:count=120/60,sum=100000/3600",
-        "MARSHALIX_TOOL_PINS": f"authorize_payment:{tool_sha(TOOL)}",
-        "MARSHALIX_DRY_RUN": "false",
+        "MARSHALL_X_API_KEYS": API_KEY,
+        "MARSHALL_X_APPROVER_KEYS": "soc-key,soc-key-2",
+        "MARSHALL_X_AGENT_KEYS": ",".join(f"{a}:{k}" for a, k in AGENT_KEYS.items()),
+        "MARSHALL_X_AGENT_INTENTS": AGENT_INTENTS,
+        "MARSHALL_X_DUAL_APPROVAL_INTENTS": "revoke_token,block_account,modify_policy",
+        "MARSHALL_X_VELOCITY_RULES": "payment.authorize:count=120/60,sum=100000/3600",
+        "MARSHALL_X_TOOL_PINS": f"authorize_payment:{tool_sha(TOOL)}",
+        "MARSHALL_X_DRY_RUN": "false",
     }
 
 

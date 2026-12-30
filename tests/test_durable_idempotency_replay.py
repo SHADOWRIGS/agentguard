@@ -16,12 +16,12 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.executor.idempotency import IdempotencyStore
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.gateway.replay_guard import ReplayCache, ReplayInFlight
-from marshalix.models import ExecutionStatus, StepResult, VaultEventType
+from marshall_x import config as cfg
+from marshall_x.executor.idempotency import IdempotencyStore
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.gateway.replay_guard import ReplayCache, ReplayInFlight
+from marshall_x.models import ExecutionStatus, StepResult, VaultEventType
 
 CASE = {"intent": "data.export", "input": {
     "dataset_id": "ds-1", "data_classification": {"level": "public"},
@@ -143,9 +143,9 @@ def _post(client, body: bytes):
 
 
 def test_gateway_restart_does_not_forget_a_signed_request(monkeypatch, tmp_path):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "vault.db"))
-    monkeypatch.setenv("MARSHALIX_AGENT_KEYS", "bot:s3cret")
-    monkeypatch.setenv("MARSHALIX_REPLAY_WINDOW_SECONDS", "3600")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "vault.db"))
+    monkeypatch.setenv("MARSHALL_X_AGENT_KEYS", "bot:s3cret")
+    monkeypatch.setenv("MARSHALL_X_REPLAY_WINDOW_SECONDS", "3600")
     body = json.dumps(CASE).encode()
     cfg._settings = None
     deps.reset_all()

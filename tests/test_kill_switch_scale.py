@@ -5,9 +5,9 @@ the full scan made every ALLOW ~15x slower (p50 ~400 ms at 20 agents)."""
 
 from __future__ import annotations
 
-from marshalix.gateway import approvals
-from marshalix.models import VaultEventType
-from marshalix.vault.store import VaultStore
+from marshall_x.gateway import approvals
+from marshall_x.models import VaultEventType
+from marshall_x.vault.store import VaultStore
 
 KEY = b"a-real-secret"
 

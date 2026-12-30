@@ -3,21 +3,21 @@ from __future__ import annotations
 
 import os
 
-os.environ.setdefault("MARSHALIX_AGENT_BUDGET_USD", "1000.0")
+os.environ.setdefault("MARSHALL_X_AGENT_BUDGET_USD", "1000.0")
 
 from fastapi.testclient import TestClient
 
-from marshalix.discovery.graph import AccessGraph, AgentEdge
-from marshalix.governor.capability_tokens import CapabilityTokenIssuer
-from marshalix.governor.shadow_replay import run_shadow_replay
-from marshalix.remediation.rag_integrity import (
+from marshall_x.discovery.graph import AccessGraph, AgentEdge
+from marshall_x.governor.capability_tokens import CapabilityTokenIssuer
+from marshall_x.governor.shadow_replay import run_shadow_replay
+from marshall_x.remediation.rag_integrity import (
     check_numeric_grounding,
     check_rag_document_integrity,
 )
-from marshalix.resilience.cost_guard import AgentCostGuard
-from marshalix.resilience.rate_limiter import TenantRateLimiter
-from marshalix.risk_engine.behavioral import BehavioralAnomalyDetector
-from marshalix.vault.ed25519_signer import Ed25519VaultSigner
+from marshall_x.resilience.cost_guard import AgentCostGuard
+from marshall_x.resilience.rate_limiter import TenantRateLimiter
+from marshall_x.risk_engine.behavioral import BehavioralAnomalyDetector
+from marshall_x.vault.ed25519_signer import Ed25519VaultSigner
 
 
 # --- capability tokens: TOCTOU / replay / tamper ---
@@ -100,7 +100,7 @@ def test_shadow_replay_counts_diffs():
 
 # --- gateway: policy-independent runtime guards ---
 def _client():
-    from marshalix.gateway.runtime_app import app
+    from marshall_x.gateway.runtime_app import app
     return TestClient(app)
 
 

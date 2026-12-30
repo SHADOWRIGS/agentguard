@@ -13,8 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from marshalix.models import VaultEventType
-from marshalix.vault.store import VaultIntegrityError, VaultStore, _main
+from marshall_x.models import VaultEventType
+from marshall_x.vault.store import VaultIntegrityError, VaultStore, _main
 
 
 def _filled(db: Path, n: int = 6) -> VaultStore:

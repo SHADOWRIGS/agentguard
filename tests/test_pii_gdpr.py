@@ -7,9 +7,9 @@ import json
 
 import pytest
 
-from marshalix.models import VaultEventType
-from marshalix.vault.pii import PIIVault, SubjectErased, iban_ok, redact_pii, sepa_creditor_id_ok
-from marshalix.vault.store import VaultStore
+from marshall_x.models import VaultEventType
+from marshall_x.vault.pii import PIIVault, SubjectErased, iban_ok, redact_pii, sepa_creditor_id_ok
+from marshall_x.vault.store import VaultStore
 
 
 def test_iban_checked_by_mod97():

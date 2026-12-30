@@ -5,7 +5,7 @@ what /v1/evaluate does around the database: governor decision on attested
 evidence, Ed25519 signature, two vault appends (evidence + decision) on the
 tenant's hash chain under the advisory lock. Reports throughput and p50/p95/p99.
 
-    python3 -m audit.load_postgres --dsn postgresql://marshalix_app:...@host/db --workers 8 --requests 2000
+    python3 -m audit.load_postgres --dsn postgresql://marshall_x_app:...@host/db --workers 8 --requests 2000
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ import uuid
 
 
 def run(dsn: str, workers: int, requests: int, tenants: int = 4) -> dict:
-    from marshalix.gateway.deps import get_governor
-    from marshalix.models import EvidenceBundle, Fact, VaultEventType
-    from marshalix.vault.ed25519_signer import Ed25519VaultSigner
-    from marshalix.vault.pg_store import PostgresVaultStore
+    from marshall_x.gateway.deps import get_governor
+    from marshall_x.models import EvidenceBundle, Fact, VaultEventType
+    from marshall_x.vault.ed25519_signer import Ed25519VaultSigner
+    from marshall_x.vault.pg_store import PostgresVaultStore
 
     gov = get_governor()
     policy = gov.find_policy("payment.transfer")

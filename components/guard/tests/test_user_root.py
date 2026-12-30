@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix_guard.api import create_app
-from marshalix_guard.mcp_proxy import Interceptor
-from marshalix_guard.policy import Decision, Policy, ToolCall, resolve_in_root
-from marshalix_guard.sandbox import SandboxServer, parse_uid_range, run_serve
+from marshall_x_guard.api import create_app
+from marshall_x_guard.mcp_proxy import Interceptor
+from marshall_x_guard.policy import Decision, Policy, ToolCall, resolve_in_root
+from marshall_x_guard.sandbox import SandboxServer, parse_uid_range, run_serve
 
 from test_egress_sandbox import _serve, _session
 
@@ -155,7 +155,7 @@ root_only = pytest.mark.skipif(os.geteuid() != 0 or sys.platform != "linux", rea
 
 @pytest.fixture()
 def base():
-    d = Path(tempfile.mkdtemp(prefix="marshalix-uid-"))
+    d = Path(tempfile.mkdtemp(prefix="marshall-x-uid-"))
     d.chmod(0o711)       # как /workspace в образе: войти можно, перечислить чужие нельзя
     yield d
     shutil.rmtree(d, ignore_errors=True)

@@ -1,6 +1,6 @@
 """Tests for core domain models."""
 
-from marshalix.models import (
+from marshall_x.models import (
     ActionPlan,
     ActionStep,
     Case,

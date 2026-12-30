@@ -1,22 +1,22 @@
-# Local bank stand: a synthetic bank backend governed by Marshalix.
+# Local bank stand: a synthetic bank backend governed by Marshall X.
 #   docker compose up --build
 # Then drive load from the host:
 #   python agents.py --bank-url http://127.0.0.1:8350 --workers 14 --per-worker 80 --out result.json
 #
-# Override MARSHALIX_SIGNING_KEY with a real secret before any non-demo use.
+# Override MARSHALL_X_SIGNING_KEY with a real secret before any non-demo use.
 services:
-  marshalix:
+  marshall-x:
     build:
       context: ../..
       dockerfile: demos/bank-stand/Dockerfile
     command: uvicorn gateway_boot:app --host 0.0.0.0 --port 8300
     environment:
-      MARSHALIX_DRY_RUN: "false"
-      MARSHALIX_SIGNING_KEY: "CHANGE-ME-strong-prod-signing-key-0123456789abcdef"
-      MARSHALIX_API_KEYS: "bank-svc-key"
-      MARSHALIX_APPROVER_KEYS: "soc-key"
-      MARSHALIX_DUAL_APPROVAL_INTENTS: "payment.authorize,revoke_token,block_account,modify_policy"
-      MARSHALIX_VAULT_PATH: "/data/bankvault.db"
+      MARSHALL_X_DRY_RUN: "false"
+      MARSHALL_X_SIGNING_KEY: "CHANGE-ME-strong-prod-signing-key-0123456789abcdef"
+      MARSHALL_X_API_KEYS: "bank-svc-key"
+      MARSHALL_X_APPROVER_KEYS: "soc-key"
+      MARSHALL_X_DUAL_APPROVAL_INTENTS: "payment.authorize,revoke_token,block_account,modify_policy"
+      MARSHALL_X_VAULT_PATH: "/data/bankvault.db"
     volumes:
       - vault:/data
     ports:
@@ -28,10 +28,10 @@ services:
       dockerfile: demos/bank-stand/Dockerfile
     command: uvicorn bank_backend:app --host 0.0.0.0 --port 8350
     environment:
-      MARSHALIX_URL: "http://marshalix:8300"
+      MARSHALL_X_URL: "http://marshall-x:8300"
       BANK_MX_KEY: "bank-svc-key"
     depends_on:
-      - marshalix
+      - marshall-x
     ports:
       - "8350:8350"
 

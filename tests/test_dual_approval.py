@@ -1,6 +1,6 @@
 """Dual control (four-eyes) for high-risk intents.
 
-When an intent is in MARSHALIX_DUAL_APPROVAL_INTENTS, one approval is not enough:
+When an intent is in MARSHALL_X_DUAL_APPROVAL_INTENTS, one approval is not enough:
 the case is parked until a SECOND, distinct approver signs off. The submitter may
 be neither approver, and one approver cannot stand in for two. Intents not in the
 set keep single-approval behaviour.
@@ -11,10 +11,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.models import VaultEventType
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.models import VaultEventType
 
 ESCALATE_CASE = {
     "intent": "revoke_token",
@@ -28,12 +28,12 @@ ESCALATE_CASE = {
 
 
 def _client(monkeypatch, *, dual="revoke_token", api_keys="k1,k2,k3", approver_keys=""):
-    monkeypatch.setenv("MARSHALIX_DUAL_APPROVAL_INTENTS", dual)
+    monkeypatch.setenv("MARSHALL_X_DUAL_APPROVAL_INTENTS", dual)
     # Real identities so the self-approval / distinct-approver checks are live
     # (in open dev mode everyone is "anonymous" and they are skipped).
-    monkeypatch.setenv("MARSHALIX_API_KEYS", api_keys)
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", api_keys)
     if approver_keys:
-        monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", approver_keys)
+        monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", approver_keys)
     cfg._settings = None
     deps.reset_all()
     return TestClient(app)

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pytest
 
-from marshalix.gateway.validation import (
+from marshall_x.gateway.validation import (
     InputTooLargeError,
     validate_case_input,
 )

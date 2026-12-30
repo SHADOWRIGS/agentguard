@@ -8,9 +8,9 @@ import asyncio
 import httpx
 import pytest
 
-from marshalix import net_safety
-from marshalix.vault import siem_export
-from marshalix.vault.siem_export import build_request, detect_format, send_siem_event
+from marshall_x import net_safety
+from marshall_x.vault import siem_export
+from marshall_x.vault.siem_export import build_request, detect_format, send_siem_event
 
 
 @pytest.fixture
@@ -53,7 +53,7 @@ def test_splunk_format_and_pinning(net):
     assert c["url"] == "https://93.184.216.34:8088/services/collector/event"
     assert c["headers"]["Host"] == "acme.splunkcloud.com:8088" and c["sni"] == "acme.splunkcloud.com"
     assert c["headers"]["Authorization"] == "Splunk TOKEN"
-    assert c["json"]["event"]["verdict"] == "DENY" and c["json"]["sourcetype"] == "marshalix:decision"
+    assert c["json"]["event"]["verdict"] == "DENY" and c["json"]["sourcetype"] == "marshall_x:decision"
     assert c["follow"] is False
 
 
@@ -63,7 +63,7 @@ def test_sentinel_and_elastic_formats():
     h, body = build_request("elastic", {"v": 1}, "key")
     assert h["Authorization"] == "ApiKey key" and "@timestamp" in body
     assert detect_format("https://x.ingest.monitor.azure.com/dataCollectionRules/dcr-1/streams/s") == "sentinel"
-    assert detect_format("https://x.es.io/marshalix/_doc") == "elastic"
+    assert detect_format("https://x.es.io/marshall_x/_doc") == "elastic"
 
 
 def test_pii_is_stripped_before_sending(net):
@@ -96,7 +96,7 @@ def test_private_resolution_refused(net):
 def test_custom_host_only_when_listed(net, monkeypatch):
     url = "https://splunk.bank.eu/services/collector/event"
     assert not run(send_siem_event(url, {}, "T", sleep=_nosleep))["ok"]
-    monkeypatch.setenv("MARSHALIX_SIEM_ALLOWED_HOSTS", "splunk.bank.eu")
+    monkeypatch.setenv("MARSHALL_X_SIEM_ALLOWED_HOSTS", "splunk.bank.eu")
     assert run(send_siem_event(url, {}, "T", sleep=_nosleep))["ok"]
 
 

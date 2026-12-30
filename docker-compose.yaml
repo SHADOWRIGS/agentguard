@@ -1,15 +1,15 @@
 services:
-  marshalix:
+  marshall-x:
     build: .
     ports:
       - "8000:8000"
     environment:
-      - MARSHALIX_DRY_RUN=true
-      - MARSHALIX_POLICIES_DIR=/app/policies
-      - MARSHALIX_VAULT_PATH=/data/marshalix.db
+      - MARSHALL_X_DRY_RUN=true
+      - MARSHALL_X_POLICIES_DIR=/app/policies
+      - MARSHALL_X_VAULT_PATH=/data/marshall_x.db
       # Set a real key before exposing the port:
-      # - MARSHALIX_API_KEYS=replace-with-a-strong-key
-      - MARSHALIX_SIGNING_KEY=change-me-in-production
+      # - MARSHALL_X_API_KEYS=replace-with-a-strong-key
+      - MARSHALL_X_SIGNING_KEY=change-me-in-production
     volumes:
       - ./policies:/app/policies:ro
       - vault:/data

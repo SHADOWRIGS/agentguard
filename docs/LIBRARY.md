@@ -7,17 +7,17 @@
 
 | Роль | Где | Для чего |
 |---|---|---|
-| Аналитик, противник, комплаенс | `marshalix/debate/roles/{analyst,adversary,compliance}.md` | совет моделей перед решением Governor; их мнение только советует |
+| Аналитик, противник, комплаенс | `marshall_x/debate/roles/{analyst,adversary,compliance}.md` | совет моделей перед решением Governor; их мнение только советует |
 | Продуктовая команда: builder, docs, factory, ops, reviewer, sales, support, tester | `business/team_agents/` | агенты разработки и сопровождения |
 | Go-to-market: scout, generator, content, monetizer, distributor, analyst, coordinator | `business/agent_factory/agents/` | разведка, тексты, распространение; держим lean (п. 9, 33 лога C) |
 | Красная команда | `audit/redteam.py` | атакует только наш стенд: `python -m audit.redteam` |
 | Правила для любой модели в репозитории | `AGENTS.md`, `HANDOFF.md` | с чего начинать, что нельзя, как передавать работу |
-| Старые системные промпты PROJECT ONE | `business/archive/AGENT_PROMPTS.md` | архив, в работе не используются |
+| Старые системные промпты PROJECT ONE | `docs/archive/business/AGENT_PROMPTS.md` | архив, в работе не используются |
 
 ## Промпты для внешних помощников (документ № 11)
 
 Каждый блок — отдельное задание для Grok / Qwen / GPT / Gemini / DeepSeek. Ответы приносить сюда в
-репозиторий или в канал marshalix: их сводим и проверяем, а не берём как есть.
+репозиторий или в канал marshall-x: их сводим и проверяем, а не берём как есть.
 
 ### 1. Банковское приложение-мишень для теста (песочница)
 

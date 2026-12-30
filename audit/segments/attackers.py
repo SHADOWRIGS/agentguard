@@ -76,7 +76,7 @@ class Stand:
             return f"{role}-{sid}-{self._n}"
 
     def attest(self, args: dict[str, Any], key: str | None = None) -> str:
-        from marshalix.gateway.runtime_app import attest
+        from marshall_x.gateway.runtime_app import attest
         return attest(args, self.key if key is None else key)
 
     def run_op(self, st: SegmentState, layer: Layer, op: dict[str, Any], content: list[dict[str, Any]], *,

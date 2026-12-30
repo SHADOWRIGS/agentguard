@@ -9,8 +9,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from marshalix.discovery.__main__ import main
-from marshalix.discovery.card import (
+from marshall_x.discovery.__main__ import main
+from marshall_x.discovery.card import (
     AgentCard,
     Severity,
     card_hash,
@@ -20,10 +20,10 @@ from marshalix.discovery.card import (
     parse_permitted,
     used_intents,
 )
-from marshalix.discovery.inventory import build_inventory
-from marshalix.discovery.models import Agent, Category, Inventory, Trait
-from marshalix.models import VaultEntry, VaultEventType
-from marshalix.vault.store import VaultStore
+from marshall_x.discovery.inventory import build_inventory
+from marshall_x.discovery.models import Agent, Category, Inventory, Trait
+from marshall_x.models import VaultEntry, VaultEventType
+from marshall_x.vault.store import VaultStore
 
 CARD = {
     "id": "claims-bot", "name": "Claims assistant", "owner": "claims-team",

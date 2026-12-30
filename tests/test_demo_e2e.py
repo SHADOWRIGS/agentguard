@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 
-import marshalix.config as cfg
-from marshalix import demo
-from marshalix.gateway import deps
-from marshalix.gateway import runtime_app as rt_mod
+import marshall_x.config as cfg
+from marshall_x import demo
+from marshall_x.gateway import deps
+from marshall_x.gateway import runtime_app as rt_mod
 
 
 def test_demo_end_to_end(tmp_path):

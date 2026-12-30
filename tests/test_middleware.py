@@ -13,20 +13,20 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-import marshalix.config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway import runtime_app as rt_mod
-from marshalix.gateway.app import app
-from marshalix.integrations.middleware import (
+import marshall_x.config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway import runtime_app as rt_mod
+from marshall_x.gateway.app import app
+from marshall_x.integrations.middleware import (
     GovernedTool,
-    MarshalixBlocked,
-    MarshalixMiddleware,
+    MarshallXBlocked,
+    MarshallXMiddleware,
     govern_langgraph_tools,
     handle_anthropic_tool_use,
     handle_openai_tool_calls,
     normalize_platform_call,
 )
-from marshalix.models import VaultEventType
+from marshall_x.models import VaultEventType
 
 KEY = "c0ffee" * 10
 SAFE_PAY = {"payment_ctx": {"amount": 200, "verified": True, "dual_control": False}}
@@ -42,11 +42,11 @@ def _reset():
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "vault.db"))
-    monkeypatch.setenv("MARSHALIX_COLLECTOR_KEY", KEY)
-    monkeypatch.setenv("MARSHALIX_RATE_CAPACITY", "1000")
-    monkeypatch.delenv("MARSHALIX_API_KEYS", raising=False)
-    monkeypatch.delenv("MARSHALIX_TENANT_KEYS", raising=False)
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "vault.db"))
+    monkeypatch.setenv("MARSHALL_X_COLLECTOR_KEY", KEY)
+    monkeypatch.setenv("MARSHALL_X_RATE_CAPACITY", "1000")
+    monkeypatch.delenv("MARSHALL_X_API_KEYS", raising=False)
+    monkeypatch.delenv("MARSHALL_X_TENANT_KEYS", raising=False)
     _reset()
     with TestClient(app) as c:
         yield c
@@ -54,7 +54,7 @@ def client(tmp_path, monkeypatch):
 
 
 def mw_for(c, mode="enforce", attested=True):
-    return MarshalixMiddleware("http://testserver", mode=mode, http_client=c,
+    return MarshallXMiddleware("http://testserver", mode=mode, http_client=c,
                                attestor=(lambda a: rt_mod.attest(a, KEY)) if attested else None)
 
 
@@ -82,14 +82,14 @@ def test_deny_blocks_in_enforce_mode(client):
     def transfer(payment_ctx):
         ran.append(1)
 
-    with pytest.raises(MarshalixBlocked) as e:
+    with pytest.raises(MarshallXBlocked) as e:
         transfer(**EVIL_PAY)
     assert e.value.decision["verdict"] == "DENY" and ran == []
 
 
 def test_unattested_allow_is_escalated_and_blocked(client):
     mw = mw_for(client, attested=False)
-    with pytest.raises(MarshalixBlocked) as e:
+    with pytest.raises(MarshallXBlocked) as e:
         mw.authorize("pay-bot", "payment.transfer", SAFE_PAY)
     assert e.value.decision["verdict"] == "ESCALATE"
 
@@ -98,14 +98,14 @@ def test_gateway_down_enforce_fails_closed():
     def down(request):
         raise httpx.ConnectError("refused")
 
-    mw = MarshalixMiddleware("http://gw", transport=httpx.MockTransport(down))
+    mw = MarshallXMiddleware("http://gw", transport=httpx.MockTransport(down))
     ran = []
 
     @mw.wrap_tool("a", "payment.transfer")
     def tool(**kw):
         ran.append(1)
 
-    with pytest.raises(MarshalixBlocked, match="NO_VERDICT"):
+    with pytest.raises(MarshallXBlocked, match="NO_VERDICT"):
         tool(x=1)
     assert ran == []
 
@@ -113,13 +113,13 @@ def test_gateway_down_enforce_fails_closed():
 @pytest.mark.parametrize("resp", [httpx.Response(500), httpx.Response(200, json=["no verdict"]),
                                   httpx.Response(200, content=b"not json")])
 def test_broken_gateway_answer_fails_closed(resp):
-    mw = MarshalixMiddleware("http://gw", transport=httpx.MockTransport(lambda r: resp))
-    with pytest.raises(MarshalixBlocked):
+    mw = MarshallXMiddleware("http://gw", transport=httpx.MockTransport(lambda r: resp))
+    with pytest.raises(MarshallXBlocked):
         mw.authorize("a", "x.y", {})
 
 
 def test_gateway_down_shadow_only_logs(caplog):
-    mw = MarshalixMiddleware("http://gw", mode="shadow",
+    mw = MarshallXMiddleware("http://gw", mode="shadow",
                              transport=httpx.MockTransport(lambda r: (_ for _ in ()).throw(httpx.ConnectError("x"))))
     ran = []
 
@@ -149,9 +149,9 @@ def test_shadow_runs_on_deny_and_records_mode(client, caplog):
 
 
 def test_old_constructor_flag_and_bad_mode():
-    assert MarshalixMiddleware(shadow=True).mode == "shadow"
+    assert MarshallXMiddleware(shadow=True).mode == "shadow"
     with pytest.raises(ValueError):
-        MarshalixMiddleware(mode="yolo")
+        MarshallXMiddleware(mode="yolo")
 
 
 def test_positional_args_refused(client):
@@ -186,7 +186,7 @@ def test_langgraph_tools_are_governed(client):
     mw = mw_for(client)
     [gt] = govern_langgraph_tools([Tool()], mw, "pay-bot")
     assert gt.invoke(SAFE_PAY) == "sent 200"
-    with pytest.raises(MarshalixBlocked):
+    with pytest.raises(MarshallXBlocked):
         gt.invoke(EVIL_PAY)
 
 
@@ -253,17 +253,17 @@ def test_real_langchain_structured_tool(client):
         """Move money."""
         return f"sent {payment_ctx['amount']}"
 
-    from marshalix.integrations.middleware import govern_langchain_tool
+    from marshall_x.integrations.middleware import govern_langchain_tool
 
     gt = govern_langchain_tool(transfer, mw_for(client), "pay-bot")
     assert isinstance(gt, lc.BaseTool)  # drop-in for a LangGraph ToolNode
     assert gt.invoke(SAFE_PAY) == "sent 200"
-    with pytest.raises(MarshalixBlocked):
+    with pytest.raises(MarshallXBlocked):
         gt.invoke(EVIL_PAY)
 
 
 def test_crewai_autogen_llamaindex_adapters(client):
-    from marshalix.integrations.middleware import (
+    from marshall_x.integrations.middleware import (
         govern_autogen_functions,
         govern_crewai_tool,
         govern_llamaindex_tool,
@@ -279,12 +279,12 @@ def test_crewai_autogen_llamaindex_adapters(client):
 
     t = govern_crewai_tool(CrewTool(), mw, "crew-agent")
     assert t._run(**SAFE_PAY) == "crew ok"
-    with pytest.raises(MarshalixBlocked):
+    with pytest.raises(MarshallXBlocked):
         t._run(**EVIL_PAY)
 
     fns = govern_autogen_functions({"payment.transfer": lambda payment_ctx: "autogen ok"}, mw, "ag-agent")
     assert fns["payment.transfer"](**SAFE_PAY) == "autogen ok"
-    with pytest.raises(MarshalixBlocked):
+    with pytest.raises(MarshallXBlocked):
         fns["payment.transfer"](**EVIL_PAY)
 
     class Meta:
@@ -301,5 +301,5 @@ def test_crewai_autogen_llamaindex_adapters(client):
 
     lt = govern_llamaindex_tool(LlamaTool(), mw, "li-agent")
     assert lt(**SAFE_PAY) == "llama ok"
-    with pytest.raises(MarshalixBlocked):
+    with pytest.raises(MarshallXBlocked):
         lt(**EVIL_PAY)

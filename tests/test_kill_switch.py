@@ -3,8 +3,8 @@ the switch can be released so normal execution resumes."""
 
 from __future__ import annotations
 
-from marshalix.gateway import approvals
-from marshalix.vault.store import VaultStore
+from marshall_x.gateway import approvals
+from marshall_x.vault.store import VaultStore
 
 KEY = b"a-real-secret"
 
@@ -24,9 +24,9 @@ def test_active_state_tracks_latest_record():
 def _run_once(intent, input_data, engage: bool):
     import asyncio
 
-    from marshalix import config
-    from marshalix.gateway import deps
-    from marshalix.gateway.app import _process_case
+    from marshall_x import config
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.app import _process_case
 
     config._settings = None
     for attr in ("_vault", "_evidence", "_debate", "_governor", "_executor"):

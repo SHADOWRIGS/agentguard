@@ -1,6 +1,6 @@
 """Agent identity: authenticate the agent and its allowed intents, pre-policy.
 
-When MARSHALIX_AGENT_KEYS is set, a case submission must carry X-Agent-Id and an
+When MARSHALL_X_AGENT_KEYS is set, a case submission must carry X-Agent-Id and an
 X-Agent-Signature (HMAC-SHA256 of the raw body with the agent's secret). The
 check runs before evidence/debate/policy, so a spoofed agent, a body tampered in
 flight, or an agent asking for an intent it is not pinned to never reaches the
@@ -16,9 +16,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
 
 CASE = {
     "intent": "revoke_token",
@@ -36,8 +36,8 @@ def _sign(secret: str, body: bytes) -> str:
 
 
 def _client(monkeypatch, *, keys="", intents=""):
-    monkeypatch.setenv("MARSHALIX_AGENT_KEYS", keys)
-    monkeypatch.setenv("MARSHALIX_AGENT_INTENTS", intents)
+    monkeypatch.setenv("MARSHALL_X_AGENT_KEYS", keys)
+    monkeypatch.setenv("MARSHALL_X_AGENT_INTENTS", intents)
     cfg._settings = None
     deps.reset_all()
     return TestClient(app)

@@ -10,10 +10,10 @@ import sqlite3
 import httpx
 import pytest
 
-from marshalix.models import VaultEventType
-from marshalix.vault import anchor as A
-from marshalix.vault.merkle import inclusion_proof, merkle_root, verify_inclusion
-from marshalix.vault.store import VaultStore
+from marshall_x.models import VaultEventType
+from marshall_x.vault import anchor as A
+from marshall_x.vault.merkle import inclusion_proof, merkle_root, verify_inclusion
+from marshall_x.vault.store import VaultStore
 
 
 def _fill(v, n=7):
@@ -143,29 +143,29 @@ def test_rfc3161_refused_status_raises():
 
 def test_build_from_env(tmp_path):
     assert A.build_anchor_provider({}) is None
-    assert isinstance(A.build_anchor_provider({"MARSHALIX_ANCHOR_PROVIDER": "file",
-                                               "MARSHALIX_ANCHOR_FILE": str(tmp_path / "a")}), A.FileAnchor)
+    assert isinstance(A.build_anchor_provider({"MARSHALL_X_ANCHOR_PROVIDER": "file",
+                                               "MARSHALL_X_ANCHOR_FILE": str(tmp_path / "a")}), A.FileAnchor)
     with pytest.raises(ValueError):
-        A.build_anchor_provider({"MARSHALIX_ANCHOR_PROVIDER": "blockchain"})
+        A.build_anchor_provider({"MARSHALL_X_ANCHOR_PROVIDER": "blockchain"})
 
 
 def test_anchor_endpoints(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    import marshalix.config as cfg
-    from marshalix.gateway import deps
-    from marshalix.gateway.app import app
+    import marshall_x.config as cfg
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.app import app
 
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "v.db"))
-    monkeypatch.delenv("MARSHALIX_API_KEYS", raising=False)
-    monkeypatch.delenv("MARSHALIX_ANCHOR_PROVIDER", raising=False)
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "v.db"))
+    monkeypatch.delenv("MARSHALL_X_API_KEYS", raising=False)
+    monkeypatch.delenv("MARSHALL_X_ANCHOR_PROVIDER", raising=False)
     cfg._settings = None
     deps.reset_all()
     try:
         c = TestClient(app)
         assert c.post("/api/journal/anchor").status_code == 409
-        monkeypatch.setenv("MARSHALIX_ANCHOR_PROVIDER", "file")
-        monkeypatch.setenv("MARSHALIX_ANCHOR_FILE", str(tmp_path / "anchor.jsonl"))
+        monkeypatch.setenv("MARSHALL_X_ANCHOR_PROVIDER", "file")
+        monkeypatch.setenv("MARSHALL_X_ANCHOR_FILE", str(tmp_path / "anchor.jsonl"))
         _fill(deps.get_vault(), 3)
         assert c.post("/api/journal/anchor").json()["checkpoint"]["count"] == 3
         r = c.get("/api/journal/anchors").json()

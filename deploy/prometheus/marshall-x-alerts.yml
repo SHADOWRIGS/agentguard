@@ -1,0 +1,40 @@
+# Prometheus alert rules for the Marshall X runtime gateway (series from GET /metrics).
+# SLOs: p99 decision under 50 ms; gateway answers; replayed tokens are attacks.
+groups:
+  - name: marshall-x-slo
+    rules:
+      - alert: MarshallXDecisionLatencyP99High
+        expr: histogram_quantile(0.99, sum(rate(marshall_x_evaluate_seconds_bucket[5m])) by (le)) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "p99 decision time above 50 ms for 10 minutes"
+      - alert: MarshallXGatewayDown
+        expr: up{job="marshall-x"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Marshall X gateway is not answering; agents in enforce mode are blocked (fail closed)"
+  - name: marshall-x-security
+    rules:
+      - alert: MarshallXTokenReplay
+        expr: increase(marshall_x_execute_total{result="replay"}[5m]) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "A capability token was presented twice (replay attempt)"
+      - alert: MarshallXDenySpike
+        expr: sum(rate(marshall_x_decisions_total{verdict="DENY"}[10m])) > 3 * sum(rate(marshall_x_decisions_total{verdict="DENY"}[6h] offset 10m)) and sum(rate(marshall_x_decisions_total{verdict="DENY"}[10m])) > 0.1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "DENY rate is 3x the 6-hour baseline: an agent may be compromised or a policy changed"
+      - alert: MarshallXKillSwitchHits
+        expr: increase(marshall_x_rule_hits_total{rule=~"AGENT_KILLED|KILL_SWITCH_ACTIVE"}[5m]) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "A stopped agent is still calling the gateway"
+      - alert: MarshallXInjectionSignals
+        expr: increase(marshall_x_detector_hits_total[15m]) > 10
+        labels: {severity: warning}
+        annotations:
+          summary: "More than 10 injection-detector hits in 15 minutes"

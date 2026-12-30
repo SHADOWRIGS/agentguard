@@ -17,11 +17,11 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import approvals, deps
-from marshalix.gateway.app import app
-from marshalix.models import VaultEventType
-from marshalix.vault.store import ClaimTaken, VaultStore
+from marshall_x import config as cfg
+from marshall_x.gateway import approvals, deps
+from marshall_x.gateway.app import app
+from marshall_x.models import VaultEventType
+from marshall_x.vault.store import ClaimTaken, VaultStore
 
 N = 10
 ESCALATE_CASE = {
@@ -44,8 +44,8 @@ def _reset():
 
 def _escalated_case(monkeypatch, tmp_path, dual: str = "") -> tuple[str, str]:
     db = str(tmp_path / "vault.db")
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", db)
-    monkeypatch.setenv("MARSHALIX_DUAL_APPROVAL_INTENTS", dual)
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", db)
+    monkeypatch.setenv("MARSHALL_X_DUAL_APPROVAL_INTENTS", dual)
     cfg._settings = None
     deps.reset_all()
     r = TestClient(app).post("/api/cases", json=ESCALATE_CASE)

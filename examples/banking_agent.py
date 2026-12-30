@@ -2,8 +2,8 @@
 
 Start the gateway, then the agent:
 
-    MARSHALIX_COLLECTOR_KEY=demo-collector uvicorn marshalix.gateway.runtime_app:app --port 8000 &
-    MARSHALIX_COLLECTOR_KEY=demo-collector python3 examples/banking_agent.py
+    MARSHALL_X_COLLECTOR_KEY=demo-collector uvicorn marshall_x.gateway.runtime_app:app --port 8000 &
+    MARSHALL_X_COLLECTOR_KEY=demo-collector python3 examples/banking_agent.py
 
 In a bank the collector key sits with the systems that vouch for evidence (core
 banking, IAM, approvals), never with the agent. Here the demo plays both roles so
@@ -17,16 +17,16 @@ import os
 
 import httpx
 
-from marshalix.gateway.runtime_app import attest
+from marshall_x.gateway.runtime_app import attest
 
 
 class BankingAgent:
     def __init__(self, gateway_url: str = "http://localhost:8000", agent_id: str = "banking-assistant-1") -> None:
         self.gateway_url = gateway_url.rstrip("/")
         self.agent_id = agent_id
-        api_key = os.getenv("MARSHALIX_API_KEY", "")
+        api_key = os.getenv("MARSHALL_X_API_KEY", "")
         self.headers = {"X-API-Key": api_key} if api_key else {}
-        self.collector_key = os.getenv("MARSHALIX_COLLECTOR_KEY", "")
+        self.collector_key = os.getenv("MARSHALL_X_COLLECTOR_KEY", "")
 
     def perform_action(self, intent: str, args: dict) -> dict:
         body = {"tenant_id": "bank-eu", "agent_id": self.agent_id, "intent": intent, "args": args}
@@ -47,7 +47,7 @@ class BankingAgent:
 
 
 if __name__ == "__main__":
-    agent = BankingAgent(os.getenv("MARSHALIX_GATEWAY_URL", "http://localhost:8000"))
+    agent = BankingAgent(os.getenv("MARSHALL_X_GATEWAY_URL", "http://localhost:8000"))
     print("1. Safe payment:", agent.perform_action(
         "payment.transfer", {"payment_ctx": {"amount": 200, "verified": True, "dual_control": False}}))
     print("2. Over limit, no dual control:", agent.perform_action(

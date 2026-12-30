@@ -2,8 +2,8 @@
 
 from fastapi.testclient import TestClient
 
-from marshalix_guard.api import create_app
-from marshalix_guard.telegram_notify import TelegramError, TelegramLinks, TelegramNotifier
+from marshall_x_guard.api import create_app
+from marshall_x_guard.telegram_notify import TelegramError, TelegramLinks, TelegramNotifier
 
 SECRET = "hook_secret-123"
 OWNER_CHAT = 111
@@ -23,7 +23,7 @@ class FakeBot:
         if self.fail:
             raise TelegramError("down")
         if method == "getMe":
-            return {"username": "marshalix_bot"}
+            return {"username": "marshall_x_bot"}
         if method == "sendMessage":
             self.next_id += 1
             return {"message_id": self.next_id, "chat": {"id": params["chat_id"]}}
@@ -33,7 +33,7 @@ class FakeBot:
         return [p for m, p in self.calls if m == method]
 
 
-def setup(tmp_path, linked=True, fail=False, public="https://marshalix.example"):
+def setup(tmp_path, linked=True, fail=False, public="https://marshall-x.example"):
     bot = FakeBot(fail=fail)
     links = TelegramLinks(tmp_path / "links.json", static={"u": OWNER_CHAT} if linked else None)
     notifier = TelegramNotifier(bot, links, public_url=public, webhook_secret=SECRET)
@@ -62,7 +62,7 @@ def test_confirm_sends_buttons_to_owner_without_markup(tmp_path):
     assert msg["chat_id"] == OWNER_CHAT and "parse_mode" not in msg  # разметку агента не исполняем
     kb = msg["reply_markup"]["inline_keyboard"]
     assert kb[0][0]["callback_data"] == f"nxg:a:{r['approval_id']}" and kb[0][1]["callback_data"] == f"nxg:d:{r['approval_id']}"
-    assert kb[1][0]["url"] == f"https://marshalix.example/confirm/{r['approval_id']}"
+    assert kb[1][0]["url"] == f"https://marshall-x.example/confirm/{r['approval_id']}"
     assert all(len(b["callback_data"].encode()) <= 64 for b in kb[0])
     # повтор того же действия до решения — второе сообщение не шлём
     c.post("/v1/evaluate", json=SEND)
@@ -165,7 +165,7 @@ def test_unlinked_user_gets_link_on_confirm_page_and_links_once(tmp_path):
     r = c.post("/v1/evaluate", json=SEND).json()
     assert "telegram" not in r and bot.of("sendMessage") == []  # не привязан — только ссылка в чате
     page = c.get(r["confirm_url"]).text
-    assert "https://t.me/marshalix_bot?start=" in page
+    assert "https://t.me/marshall_x_bot?start=" in page
     code = page.split("start=")[1].split('"')[0]
 
     def start(chat, text):
@@ -208,10 +208,10 @@ def test_telegram_down_does_not_break_guard(tmp_path):
 
 def test_set_webhook_params(tmp_path):
     bot = FakeBot()
-    n = TelegramNotifier(bot, TelegramLinks(None), public_url="https://marshalix.example/", webhook_secret=SECRET)
+    n = TelegramNotifier(bot, TelegramLinks(None), public_url="https://marshall-x.example/", webhook_secret=SECRET)
     n.set_webhook()
     [p] = bot.of("setWebhook")
-    assert p["url"] == "https://marshalix.example/telegram/webhook" and p["secret_token"] == SECRET
+    assert p["url"] == "https://marshall-x.example/telegram/webhook" and p["secret_token"] == SECRET
     assert p["allowed_updates"] == ["message", "callback_query"]
     import pytest
     with pytest.raises(TelegramError):

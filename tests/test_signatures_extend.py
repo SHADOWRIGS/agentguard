@@ -7,9 +7,9 @@ import json
 import pytest
 import yaml
 
-from marshalix.discovery.__main__ import main
-from marshalix.discovery.endpoint import scan_endpoint
-from marshalix.discovery.signatures import default_signatures, load_signatures
+from marshall_x.discovery.__main__ import main
+from marshall_x.discovery.endpoint import scan_endpoint
+from marshall_x.discovery.signatures import default_signatures, load_signatures
 
 
 def _extra(tmp_path, data, name="bank.yaml"):

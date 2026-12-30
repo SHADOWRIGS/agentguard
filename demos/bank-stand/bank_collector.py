@@ -1,6 +1,6 @@
 """Trusted evidence collector for the bank stand.
 
-In a real deployment Marshalix sits behind a trusted internal service. The
+In a real deployment Marshall X sits behind a trusted internal service. The
 facts it reasons over come from that service's own systems (ledger, fraud
 engine, IAM), NOT from the end customer's HTTP request. This collector models
 exactly that: facts the bank backend submits about an account / transaction
@@ -20,8 +20,8 @@ Two protections are deliberately preserved from the base collector:
 
 from __future__ import annotations
 
-from marshalix.evidence.collector import _FORBIDDEN_INPUT_KEYS, EvidenceCollector
-from marshalix.models import Case, EvidenceBundle, Fact
+from marshall_x.evidence.collector import _FORBIDDEN_INPUT_KEYS, EvidenceCollector
+from marshall_x.models import Case, EvidenceBundle, Fact
 
 TRUSTED_PREFIX = "bank_core"
 

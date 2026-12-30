@@ -18,9 +18,9 @@ import os
 import sys
 from typing import Any
 
-from marshalix.governor.dsl import load_policy
-from marshalix.governor.engine import GovernorEngine
-from marshalix.models import EvidenceBundle, Fact, VaultEventType
+from marshall_x.governor.dsl import load_policy
+from marshall_x.governor.engine import GovernorEngine
+from marshall_x.models import EvidenceBundle, Fact, VaultEventType
 
 
 def _bundle_for_case(vault, case_id: str) -> EvidenceBundle | None:
@@ -85,8 +85,8 @@ def main() -> int:
         print("usage: python -m audit.shadow_replay <candidate_policy.yaml> [vault_path]")
         return 2
     policy_path = sys.argv[1]
-    vault_path = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("MARSHALIX_VAULT_PATH", ":memory:")
-    from marshalix.vault.store import VaultStore
+    vault_path = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("MARSHALL_X_VAULT_PATH", ":memory:")
+    from marshall_x.vault.store import VaultStore
 
     report = shadow_replay(VaultStore(vault_path), policy_path)
     print(f"Shadow replay of {report['candidate_policy']} v{report['candidate_version']}")

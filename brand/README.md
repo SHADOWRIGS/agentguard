@@ -1,8 +1,8 @@
 # Marshall X brand
 
-One set for the site (`landing/`), the console (`marshalix/console/static/`) and Security Lab.
+One set for the site (`landing/`), the console (`marshall_x/console/static/`) and Security Lab.
 
-**Name:** Marshall X in text, `marshalix` in code.
+**Name:** Marshall X in text, `marshall-x` in code.
 **Slogan:** Prove every agent decision / Докажи каждое решение агента.
 
 ## Logo

@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import pytest
 
-from marshalix import config as cfg
-from marshalix.config import DEFAULT_SIGNING_KEY, Settings, assert_live_mode_secure
-from marshalix.gateway import deps
+from marshall_x import config as cfg
+from marshall_x.config import DEFAULT_SIGNING_KEY, Settings, assert_live_mode_secure
+from marshall_x.gateway import deps
 from tests.live_env import live_settings
 
 # --- the fail-closed guard ---
@@ -44,7 +44,7 @@ def test_live_secure_config_ok():
     "a" * 64,                                               # not random
 ])
 def test_live_weak_or_template_signing_key_refused(key):
-    with pytest.raises(RuntimeError, match="MARSHALIX_SIGNING_KEY"):
+    with pytest.raises(RuntimeError, match="MARSHALL_X_SIGNING_KEY"):
         assert_live_mode_secure(live_settings(signing_key=key))
 
 
@@ -82,17 +82,17 @@ def _reset():
 
 
 def test_executor_uses_configured_signing_key(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_SIGNING_KEY", "my-real-secret")
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_SIGNING_KEY", "my-real-secret")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
     assert deps.get_executor().signing_key == b"my-real-secret"
 
 
 def test_executor_refuses_live_with_default_key(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_DRY_RUN", "false")
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "k1")
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_DRY_RUN", "false")
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "k1")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
     # signing key left as the built-in default
     cfg._settings = None
     deps.reset_all()

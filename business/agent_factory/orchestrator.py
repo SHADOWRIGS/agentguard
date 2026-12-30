@@ -121,7 +121,7 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(name)s | %(message)s")
     orch = Orchestrator()
 
-    print("Agent Factory — 7 Agents for Marshalix")
+    print("Agent Factory — 7 Agents for Marshall X")
     print("=" * 50)
     print()
 

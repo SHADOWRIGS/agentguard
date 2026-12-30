@@ -7,10 +7,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.models import VaultEventType
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.models import VaultEventType
 
 ESCALATE_CASE = {
     "intent": "revoke_token",
@@ -24,9 +24,9 @@ ESCALATE_CASE = {
 
 
 def _client(monkeypatch, api_keys: str, approver_keys: str = "") -> TestClient:
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
-    monkeypatch.setenv("MARSHALIX_API_KEYS", api_keys)
-    monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", approver_keys)
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", api_keys)
+    monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", approver_keys)
     cfg._settings = None
     deps.reset_all()
     return TestClient(app)

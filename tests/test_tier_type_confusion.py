@@ -15,10 +15,10 @@ import asyncio
 
 import pytest
 
-from marshalix.evidence.collector import EvidenceCollector
-from marshalix.governor.dsl import load_policies_dir
-from marshalix.governor.engine import GovernorEngine
-from marshalix.models import Case, Verdict
+from marshall_x.evidence.collector import EvidenceCollector
+from marshall_x.governor.dsl import load_policies_dir
+from marshall_x.governor.engine import GovernorEngine
+from marshall_x.models import Case, Verdict
 
 POLICIES = load_policies_dir("policies")
 

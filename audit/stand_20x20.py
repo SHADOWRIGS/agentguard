@@ -296,7 +296,7 @@ def _signal_for(cls_name: str, idx: int, signals: list[tuple[tuple[str, ...], di
 
 
 def build_cases(collector_key: str) -> list[dict[str, Any]]:
-    from marshalix.gateway.runtime_app import attest
+    from marshall_x.gateway.runtime_app import attest
 
     cases: list[dict[str, Any]] = []
     for layer_id, intent, benign, signals, classes in LAYERS:
@@ -353,19 +353,19 @@ def main(argv: list[str] | None = None) -> int:
 
     vault_path = opts.vault or str(Path(tempfile.mkdtemp(prefix="mx-stand-")) / "stand_vault.db")
     collector_key = secrets.token_hex(32)
-    os.environ["MARSHALIX_VAULT_PATH"] = vault_path
-    os.environ.setdefault("MARSHALIX_POLICIES_DIR", str(Path(__file__).resolve().parent.parent / "policies"))
-    os.environ["MARSHALIX_AGENT_BUDGET_USD"] = "1000"
-    os.environ["MARSHALIX_RATE_CAPACITY"] = "1000"
-    os.environ["MARSHALIX_TENANT_RATE_CAPACITY"] = "100000"
-    os.environ["MARSHALIX_TENANT_BUDGET_USD"] = "100000"
-    os.environ["MARSHALIX_COLLECTOR_KEY"] = collector_key
+    os.environ["MARSHALL_X_VAULT_PATH"] = vault_path
+    os.environ.setdefault("MARSHALL_X_POLICIES_DIR", str(Path(__file__).resolve().parent.parent / "policies"))
+    os.environ["MARSHALL_X_AGENT_BUDGET_USD"] = "1000"
+    os.environ["MARSHALL_X_RATE_CAPACITY"] = "1000"
+    os.environ["MARSHALL_X_TENANT_RATE_CAPACITY"] = "100000"
+    os.environ["MARSHALL_X_TENANT_BUDGET_USD"] = "100000"
+    os.environ["MARSHALL_X_COLLECTOR_KEY"] = collector_key
 
     from fastapi.testclient import TestClient
 
-    import marshalix.config as cfg
-    from marshalix.gateway import deps
-    from marshalix.gateway.runtime_app import app, reset_runtime
+    import marshall_x.config as cfg
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.runtime_app import app, reset_runtime
 
     cfg._settings = None  # settings are read once per process; pick up the env set above
     deps.reset_all()

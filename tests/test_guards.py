@@ -6,9 +6,9 @@ from __future__ import annotations
 
 import pytest
 
-from marshalix.guards import VelocityGuard, apply_guards, parse_velocity_rules
-from marshalix.guards.engine import manifest_sha256
-from marshalix.models import ActionPlan, Decision, Verdict
+from marshall_x.guards import VelocityGuard, apply_guards, parse_velocity_rules
+from marshall_x.guards.engine import manifest_sha256
+from marshall_x.models import ActionPlan, Decision, Verdict
 
 
 def _allow(tools=("authorize_payment",)) -> Decision:
@@ -140,13 +140,13 @@ def test_guards_never_loosen():
 def test_gateway_salami_slicing_escalates_and_replays(monkeypatch):
     import asyncio
 
-    from marshalix import config
-    from marshalix.gateway import deps
-    from marshalix.gateway.app import _process_case, _replay
-    from marshalix.models import VaultEventType
+    from marshall_x import config
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.app import _process_case, _replay
+    from marshall_x.models import VaultEventType
 
-    monkeypatch.setenv("MARSHALIX_VELOCITY_RULES", "payment.authorize:sum=6000/3600")
-    monkeypatch.setenv("MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE", "true")
+    monkeypatch.setenv("MARSHALL_X_VELOCITY_RULES", "payment.authorize:sum=6000/3600")
+    monkeypatch.setenv("MARSHALL_X_ALLOW_UNTRUSTED_EVIDENCE", "true")
     attrs = ("_vault", "_evidence", "_debate", "_governor", "_executor", "_velocity")
     config._settings = None
     for attr in attrs:

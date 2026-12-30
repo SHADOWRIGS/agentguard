@@ -1,4 +1,4 @@
-"""Security-hardening tests ported from the build/marshalix line.
+"""Security-hardening tests ported from the build/marshall_x line.
 
 Covers the net-new gaps the audit found that main did not yet cover:
   * the executor must reject an UNSIGNED decision (empty signature), not just a
@@ -13,10 +13,10 @@ Covers the net-new gaps the audit found that main did not yet cover:
 
 from __future__ import annotations
 
-from marshalix.executor.engine import ExecutionEngine
-from marshalix.governor.engine import _build_context, strictest
-from marshalix.governor.sign import sign_decision
-from marshalix.models import (
+from marshall_x.executor.engine import ExecutionEngine
+from marshall_x.governor.engine import _build_context, strictest
+from marshall_x.governor.sign import sign_decision
+from marshall_x.models import (
     ActionPlan,
     ActionStep,
     Decision,

@@ -1,0 +1,12 @@
+{{- if .Values.metrics.serviceMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "marshall_x.fullname" . }}
+  labels: {{- include "marshall_x.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels: {{- include "marshall_x.selector" . | nindent 6 }}
+  endpoints:
+    - {port: http, path: /metrics, interval: 30s}
+{{- end }}

@@ -1,8 +1,8 @@
 """Tests for the debate orchestrator."""
 
-from marshalix.debate.orchestrator import DebateOrchestrator
-from marshalix.evidence.bundle import EvidenceCollector
-from marshalix.models import Case, EvidenceBundle, Fact, Role
+from marshall_x.debate.orchestrator import DebateOrchestrator
+from marshall_x.evidence.bundle import EvidenceCollector
+from marshall_x.models import Case, EvidenceBundle, Fact, Role
 
 
 async def test_run_produces_three_roles(debate: DebateOrchestrator, suspicious_bundle: EvidenceBundle):

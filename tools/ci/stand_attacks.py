@@ -178,20 +178,20 @@ def _uvicorn(module: str, port: int) -> list[str]:
 
 def _base_env(workdir: pathlib.Path) -> dict:
     env = dict(os.environ)
-    for k in list(env):  # never inherit Marshalix settings from the host
-        if k.startswith("MARSHALIX_"):
+    for k in list(env):  # never inherit Marshall X settings from the host
+        if k.startswith("MARSHALL_X_"):
             del env[k]
     env.update(
         PYTHONPATH=f"{BANK_DIR}{os.pathsep}{REPO}",
-        MARSHALIX_DRY_RUN="false",
-        MARSHALIX_SIGNING_KEY=secrets.token_hex(32),
+        MARSHALL_X_DRY_RUN="false",
+        MARSHALL_X_SIGNING_KEY=secrets.token_hex(32),
         # Live mode requires asymmetric decision signatures (audit SEC-01).
-        MARSHALIX_SIGNING_ALGO="ed25519",
-        MARSHALIX_ED25519_PRIVATE_KEY=secrets.token_bytes(32).hex(),
-        MARSHALIX_POLICIES_DIR=str(POLICIES),
-        MARSHALIX_VAULT_PATH=str(workdir / "vault.db"),
-        MARSHALIX_USE_LLM="false",
-        MARSHALIX_LOG_LEVEL="WARNING",
+        MARSHALL_X_SIGNING_ALGO="ed25519",
+        MARSHALL_X_ED25519_PRIVATE_KEY=secrets.token_bytes(32).hex(),
+        MARSHALL_X_POLICIES_DIR=str(POLICIES),
+        MARSHALL_X_VAULT_PATH=str(workdir / "vault.db"),
+        MARSHALL_X_USE_LLM="false",
+        MARSHALL_X_LOG_LEVEL="WARNING",
     )
     return env
 
@@ -236,11 +236,11 @@ def suite_bank_load(level: dict, out: pathlib.Path) -> dict:
     svc_key = secrets.token_hex(16)
     gw_env = _base_env(work)
     gw_env.update(
-        MARSHALIX_API_KEYS=svc_key,
-        MARSHALIX_APPROVER_KEYS=secrets.token_hex(16),
-        MARSHALIX_DUAL_APPROVAL_INTENTS="payment.authorize,revoke_token,block_account,modify_policy",
+        MARSHALL_X_API_KEYS=svc_key,
+        MARSHALL_X_APPROVER_KEYS=secrets.token_hex(16),
+        MARSHALL_X_DUAL_APPROVAL_INTENTS="payment.authorize,revoke_token,block_account,modify_policy",
     )
-    bank_env = dict(gw_env, MARSHALIX_URL=f"http://127.0.0.1:{GW_PORT}", BANK_MX_KEY=svc_key)
+    bank_env = dict(gw_env, MARSHALL_X_URL=f"http://127.0.0.1:{GW_PORT}", BANK_MX_KEY=svc_key)
     gw = bank = None
     errs: list[str] = []
     summary: dict = {}

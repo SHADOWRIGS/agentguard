@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
-CONSOLE = ROOT / "marshalix" / "console" / "static"
+CONSOLE = ROOT / "marshall_x" / "console" / "static"
 
 
 def _tokens(text: str) -> dict[str, str]:

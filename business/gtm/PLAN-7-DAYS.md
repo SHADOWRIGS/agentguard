@@ -1,4 +1,4 @@
-# План на 7 дней: Marshalix — AI Agent Governance for Banks
+# План на 7 дней: Marshall X — AI Agent Governance for Banks
 
 **Период:** 16–22 ноября 2026
 
@@ -15,7 +15,7 @@
 
 | День | Что делаем | Кто |
 |---|---|---|
-| пн 16.11 | Собрать Pack из готового демо marshalix.py, evidence_pack.json и маппингов | Generator |
+| пн 16.11 | Собрать Pack из готового демо marshall_x.py, evidence_pack.json и маппингов | Generator |
 | вт 17.11 | Карточка Pack на Gumroad, ссылка на английском лендинге | Monetizer |
 | ср 18.11 | Список 30 финтехов ЕС с AI-агентами, черновики писем | Разведчик + Distributor |
 | чт 19.11 | BOSS одобряет письма, отправка первых 10 | BOSS + Distributor |

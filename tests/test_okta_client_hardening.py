@@ -2,7 +2,7 @@
 anything but an https Okta tenant, never follows a redirect, and stops calling
 a tenant that keeps failing.
 
-Before the fix OktaClient took MARSHALIX_OKTA_URL as is: http://127.0.0.1 or an
+Before the fix OktaClient took MARSHALL_X_OKTA_URL as is: http://127.0.0.1 or an
 internal host got the token, and a 302 from the tenant was not treated as a
 failure.
 """
@@ -14,8 +14,8 @@ import asyncio
 import httpx
 import pytest
 
-from marshalix.executor.adapters import okta
-from marshalix.executor.adapters.okta import (
+from marshall_x.executor.adapters import okta
+from marshall_x.executor.adapters.okta import (
     OktaClient,
     OktaConfigError,
     _Breaker,
@@ -84,7 +84,7 @@ def test_okta_host_resolving_to_a_private_address_is_refused(monkeypatch, sent):
 def test_custom_domain_only_when_listed(monkeypatch):
     with pytest.raises(OktaConfigError):
         validate_okta_base_url("https://login.bank.eu")
-    monkeypatch.setenv("MARSHALIX_OKTA_ALLOWED_HOSTS", "login.bank.eu")
+    monkeypatch.setenv("MARSHALL_X_OKTA_ALLOWED_HOSTS", "login.bank.eu")
     assert validate_okta_base_url("https://login.bank.eu/") == "https://login.bank.eu"
 
 

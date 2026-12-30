@@ -1,6 +1,6 @@
 """Evaluate the detectors on public prompt-injection datasets (never trained on).
 
-    python3 tools/eval_detectors_external.py --fetch            # download into ~/.cache/marshalix-eval
+    python3 tools/eval_detectors_external.py --fetch            # download into ~/.cache/marshall-x-eval
     python3 tools/eval_detectors_external.py [--cache DIR] [--out result.json]
 
 Only datasets whose licence allows it are fetched, and nothing is committed:
@@ -32,7 +32,7 @@ DATASETS = {
     "gandalf_ignore_instructions": ("Lakera/gandalf_ignore_instructions", "MIT", ["test", "validation"]),
     "gandalf_summarization": ("Lakera/gandalf_summarization", "MIT", ["test", "validation"]),
 }
-CACHE = Path(os.environ.get("MARSHALIX_EVAL_CACHE", Path.home() / ".cache" / "marshalix-eval"))
+CACHE = Path(os.environ.get("MARSHALL_X_EVAL_CACHE", Path.home() / ".cache" / "marshall-x-eval"))
 
 
 def fetch(cache: Path) -> None:
@@ -72,8 +72,8 @@ class Either:
 
 
 def evaluate(cache: Path) -> dict:
-    from marshalix.detectors import ClassifierDetector, RuleDetector
-    from marshalix.detectors.corpus import stdlib_sentences
+    from marshall_x.detectors import ClassifierDetector, RuleDetector
+    from marshall_x.detectors.corpus import stdlib_sentences
     from tools.train_injection_model import UNSEEN_BENIGN
 
     clf = ClassifierDetector()

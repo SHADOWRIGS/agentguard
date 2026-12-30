@@ -1,16 +1,16 @@
-# What Marshalix does, and what it does not
+# What Marshall X does, and what it does not
 
 ## One command
 
 ```bash
-pip install -e ".[dev]" && python -m marshalix.demo
+pip install -e ".[dev]" && python -m marshall_x.demo
 ```
 
 Runs a real gateway on localhost and five scenarios end to end: an attested
 safe payment is allowed and executes once through a one-shot token, an
 injection is denied, an unattested request goes to a person, a replayed token
 is refused, a shadow-mode call is recorded without blocking. Then it checks
-the vault chain and writes an export. `python -m marshalix.demo --serve`
+the vault chain and writes an export. `python -m marshall_x.demo --serve`
 leaves the console open at `http://127.0.0.1:8000/`.
 
 Tests: `python -m pytest -q` (927 passed, 9 skipped on 2026-12-30; the 9 need a

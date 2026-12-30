@@ -4,7 +4,7 @@ from __future__ import annotations
 from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
-You are the Docs Agent for Marshalix. Your role is to produce clear, accurate,
+You are the Docs Agent for Marshall X. Your role is to produce clear, accurate,
 and complete documentation.
 
 Guidelines:
@@ -66,21 +66,21 @@ class DocsAgent(BaseAgent):
         return {
             "type": "readme",
             "sections": {
-                "title": "Marshalix",
+                "title": "Marshall X",
                 "tagline": "Runtime governance layer for AI agents in regulated industries",
                 "badges": ["build", "coverage", "license", "python"],
                 "overview": (
-                    "Marshalix ensures that AI agent actions in banking, fintech, and "
+                    "Marshall X ensures that AI agent actions in banking, fintech, and "
                     "regulated industries comply with organizational policies through a "
                     "three-layer architecture: Debate Engine (LLM-based multi-role analysis), "
                     "Governor (deterministic policy engine), and Execution Layer (sandboxed tools)."
                 ),
                 "quickstart": [
-                    "git clone https://github.com/shadowrigs/marshalix",
-                    "cd marshalix",
+                    "git clone https://github.com/shadowrigs/marshall_x",
+                    "cd marshall_x",
                     "pip install -e '.[dev]'",
                     "pytest",
-                    "python -m marshalix",
+                    "python -m marshall_x",
                 ],
                 "architecture": "See docs/ARCHITECTURE.md",
                 "api_reference": "See docs/API.md or visit http://localhost:8000/docs",

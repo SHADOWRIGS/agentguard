@@ -28,13 +28,13 @@ def _free_port() -> int:
 def test_ts_sdk_against_real_gateway(tmp_path, monkeypatch):
     import uvicorn
 
-    from marshalix.gateway import runtime_app as rt_mod
+    from marshall_x.gateway import runtime_app as rt_mod
     from tests.test_runtime_gateway import KEY, SAFE_PAY, _reset
 
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "v.db"))
-    monkeypatch.setenv("MARSHALIX_COLLECTOR_KEY", KEY)
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "ts-key-" + "a" * 32)
-    monkeypatch.setenv("MARSHALIX_RATE_CAPACITY", "1000")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "v.db"))
+    monkeypatch.setenv("MARSHALL_X_COLLECTOR_KEY", KEY)
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "ts-key-" + "a" * 32)
+    monkeypatch.setenv("MARSHALL_X_RATE_CAPACITY", "1000")
     _reset()
     port = _free_port()
     server = uvicorn.Server(uvicorn.Config(rt_mod.app, host="127.0.0.1", port=port, log_level="warning"))
@@ -45,9 +45,9 @@ def test_ts_sdk_against_real_gateway(tmp_path, monkeypatch):
             break
         time.sleep(0.05)
     try:
-        env = {**os.environ, "MARSHALIX_E2E_URL": f"http://127.0.0.1:{port}",
-               "MARSHALIX_E2E_KEY": "ts-key-" + "a" * 32,
-               "MARSHALIX_E2E_SAFE": json.dumps({"args": SAFE_PAY,
+        env = {**os.environ, "MARSHALL_X_E2E_URL": f"http://127.0.0.1:{port}",
+               "MARSHALL_X_E2E_KEY": "ts-key-" + "a" * 32,
+               "MARSHALL_X_E2E_SAFE": json.dumps({"args": SAFE_PAY,
                                                  "attestation": rt_mod.attest(SAFE_PAY, KEY)})}
         files = sorted(str(p) for p in (SDK / "test").glob("*.test.mjs"))
         out = subprocess.run([NODE, "--test", *files], cwd=SDK, env=env, capture_output=True,

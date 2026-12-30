@@ -9,15 +9,15 @@ import json
 
 import pytest
 
-from marshalix.evidence.collector import bundle_is_trusted
-from marshalix.evidence.collectors.commerce_webhooks import (
+from marshall_x.evidence.collector import bundle_is_trusted
+from marshall_x.evidence.collectors.commerce_webhooks import (
     AdyenCollector,
     ERPCollector,
     StripeCollector,
     WebhookRejected,
     adyen_signature,
 )
-from marshalix.models import EvidenceBundle
+from marshall_x.models import EvidenceBundle
 
 NOW = 1_800_000_000
 

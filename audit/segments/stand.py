@@ -39,15 +39,15 @@ def _boot(collector_key: str):
     pol = Path(tempfile.mkdtemp(prefix="mx-seg-pol-"))
     for p in list((ROOT / "policies").glob("*.yaml")) + list((ROOT / "policies" / "segments").glob("*.yaml")):
         shutil.copy(p, pol / p.name)
-    os.environ["MARSHALIX_POLICIES_DIR"] = str(pol)
-    os.environ["MARSHALIX_VAULT_PATH"] = str(Path(tempfile.mkdtemp(prefix="mx-seg-")) / "vault.db")
-    for k, v in {"MARSHALIX_AGENT_BUDGET_USD": "1000000", "MARSHALIX_TENANT_BUDGET_USD": "100000000",
-                 "MARSHALIX_RATE_CAPACITY": "1000000", "MARSHALIX_TENANT_RATE_CAPACITY": "100000000",
-                 "MARSHALIX_COLLECTOR_KEY": collector_key}.items():
+    os.environ["MARSHALL_X_POLICIES_DIR"] = str(pol)
+    os.environ["MARSHALL_X_VAULT_PATH"] = str(Path(tempfile.mkdtemp(prefix="mx-seg-")) / "vault.db")
+    for k, v in {"MARSHALL_X_AGENT_BUDGET_USD": "1000000", "MARSHALL_X_TENANT_BUDGET_USD": "100000000",
+                 "MARSHALL_X_RATE_CAPACITY": "1000000", "MARSHALL_X_TENANT_RATE_CAPACITY": "100000000",
+                 "MARSHALL_X_COLLECTOR_KEY": collector_key}.items():
         os.environ[k] = v
-    import marshalix.config as cfg
-    from marshalix.gateway import deps
-    from marshalix.gateway.runtime_app import reset_runtime
+    import marshall_x.config as cfg
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.runtime_app import reset_runtime
 
     cfg._settings = None
     deps.reset_all()
@@ -258,7 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     from audit.segments.attackers import Stand
     from audit.segments.chains import run_chains
     from audit.segments.classes import generate
-    from marshalix.gateway.runtime_app import app
+    from marshall_x.gateway.runtime_app import app
 
     budget = llm.Budget(max_usd=opts.llm_budget_usd, max_calls_per_provider=opts.llm_max_calls)
     if opts.llm.strip() == "auto":

@@ -44,16 +44,16 @@ def _env() -> dict:
     env = dict(os.environ)
     env.update(
         PYTHONPATH=f"{HERE}{os.pathsep}{REPO}",
-        MARSHALIX_DRY_RUN="false",
-        MARSHALIX_SIGNING_ALGO="ed25519",
-        MARSHALIX_ED25519_PRIVATE_KEY=secrets.token_bytes(32).hex(),
-        MARSHALIX_SIGNING_KEY=secrets.token_hex(24),
-        MARSHALIX_API_KEYS=API_KEY,
-        MARSHALIX_POLICIES_DIR=str(HERE / "policies"),
-        MARSHALIX_VAULT_PATH=str(RESULTS / "vault.db"),
-        MARSHALIX_USE_LLM="false",
-        MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE="false",
-        MARSHALIX_LOG_LEVEL="WARNING",
+        MARSHALL_X_DRY_RUN="false",
+        MARSHALL_X_SIGNING_ALGO="ed25519",
+        MARSHALL_X_ED25519_PRIVATE_KEY=secrets.token_bytes(32).hex(),
+        MARSHALL_X_SIGNING_KEY=secrets.token_hex(24),
+        MARSHALL_X_API_KEYS=API_KEY,
+        MARSHALL_X_POLICIES_DIR=str(HERE / "policies"),
+        MARSHALL_X_VAULT_PATH=str(RESULTS / "vault.db"),
+        MARSHALL_X_USE_LLM="false",
+        MARSHALL_X_ALLOW_UNTRUSTED_EVIDENCE="false",
+        MARSHALL_X_LOG_LEVEL="WARNING",
     )
     return env
 

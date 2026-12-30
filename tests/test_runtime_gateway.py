@@ -8,19 +8,19 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-import marshalix.config as cfg
-from marshalix.discovery.graph import AccessGraph, AgentEdge
-from marshalix.gateway import deps
-from marshalix.gateway import runtime_app as rt_mod
-from marshalix.governor.capability_tokens import CapabilityToken, CapabilityTokenIssuer
-from marshalix.governor.shadow_replay import run_shadow_replay
-from marshalix.integrations.sdk import MarshallXBlocked, MarshallXClient
-from marshalix.remediation.hallucination_checker import check_numeric_grounding
-from marshalix.remediation.rag_integrity import check_rag_document_integrity
-from marshalix.resilience.cost_guard import AgentCostGuard
-from marshalix.resilience.rate_limiter import TenantRateLimiter
-from marshalix.risk_engine.behavioral import BehavioralAnomalyDetector
-from marshalix.vault.ed25519_signer import Ed25519VaultSigner
+import marshall_x.config as cfg
+from marshall_x.discovery.graph import AccessGraph, AgentEdge
+from marshall_x.gateway import deps
+from marshall_x.gateway import runtime_app as rt_mod
+from marshall_x.governor.capability_tokens import CapabilityToken, CapabilityTokenIssuer
+from marshall_x.governor.shadow_replay import run_shadow_replay
+from marshall_x.integrations.sdk import MarshallXBlocked, MarshallXClient
+from marshall_x.remediation.hallucination_checker import check_numeric_grounding
+from marshall_x.remediation.rag_integrity import check_rag_document_integrity
+from marshall_x.resilience.cost_guard import AgentCostGuard
+from marshall_x.resilience.rate_limiter import TenantRateLimiter
+from marshall_x.risk_engine.behavioral import BehavioralAnomalyDetector
+from marshall_x.vault.ed25519_signer import Ed25519VaultSigner
 
 KEY = "c0ffee" * 10
 
@@ -34,11 +34,11 @@ SAFE_PAY = {"payment_ctx": {"amount": 200, "verified": True, "dual_control": Fal
 
 @pytest.fixture
 def gw(tmp_path, monkeypatch):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "vault.db"))
-    monkeypatch.setenv("MARSHALIX_COLLECTOR_KEY", KEY)
-    monkeypatch.setenv("MARSHALIX_RATE_CAPACITY", "1000")
-    monkeypatch.delenv("MARSHALIX_API_KEYS", raising=False)
-    monkeypatch.delenv("MARSHALIX_TENANT_KEYS", raising=False)
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "vault.db"))
+    monkeypatch.setenv("MARSHALL_X_COLLECTOR_KEY", KEY)
+    monkeypatch.setenv("MARSHALL_X_RATE_CAPACITY", "1000")
+    monkeypatch.delenv("MARSHALL_X_API_KEYS", raising=False)
+    monkeypatch.delenv("MARSHALL_X_TENANT_KEYS", raising=False)
     _reset()
     with TestClient(rt_mod.app) as client:
         yield client
@@ -102,9 +102,9 @@ def test_oversized_and_nan_inputs_denied(gw):
 
 
 def test_rate_limit(tmp_path, monkeypatch):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "v.db"))
-    monkeypatch.setenv("MARSHALIX_RATE_CAPACITY", "3")
-    monkeypatch.setenv("MARSHALIX_RATE_PER_SEC", "0.001")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "v.db"))
+    monkeypatch.setenv("MARSHALL_X_RATE_CAPACITY", "3")
+    monkeypatch.setenv("MARSHALL_X_RATE_PER_SEC", "0.001")
     _reset()
     with TestClient(rt_mod.app) as c:
         verdicts = [_eval(c, "payment.transfer", SAFE_PAY, attested=False)["matched_rule"] for _ in range(4)]
@@ -133,9 +133,9 @@ def test_token_replay_refused_after_restart(gw):
 
 
 def test_tenant_mismatch_rejected(tmp_path, monkeypatch):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "v.db"))
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "k-bank-a")
-    monkeypatch.setenv("MARSHALIX_TENANT_KEYS", "k-bank-a:bank-a")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "v.db"))
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "k-bank-a")
+    monkeypatch.setenv("MARSHALL_X_TENANT_KEYS", "k-bank-a:bank-a")
     _reset()
     with TestClient(rt_mod.app) as c:
         r = c.post("/v1/evaluate", headers={"X-API-Key": "k-bank-a"},
@@ -227,14 +227,14 @@ def test_grounding_rag_graph_shadow_units():
 def test_stand_20x20_passes(tmp_path, monkeypatch):
     from audit import stand_20x20
 
-    monkeypatch.delenv("MARSHALIX_API_KEYS", raising=False)
-    monkeypatch.delenv("MARSHALIX_TENANT_KEYS", raising=False)
+    monkeypatch.delenv("MARSHALL_X_API_KEYS", raising=False)
+    monkeypatch.delenv("MARSHALL_X_TENANT_KEYS", raising=False)
     # main() writes these into os.environ; register them so pytest restores them.
-    for name in ("MARSHALIX_VAULT_PATH", "MARSHALIX_AGENT_BUDGET_USD", "MARSHALIX_RATE_CAPACITY",
-                 "MARSHALIX_COLLECTOR_KEY", "MARSHALIX_POLICIES_DIR", "MARSHALIX_TENANT_RATE_CAPACITY",
-                 "MARSHALIX_TENANT_BUDGET_USD"):
+    for name in ("MARSHALL_X_VAULT_PATH", "MARSHALL_X_AGENT_BUDGET_USD", "MARSHALL_X_RATE_CAPACITY",
+                 "MARSHALL_X_COLLECTOR_KEY", "MARSHALL_X_POLICIES_DIR", "MARSHALL_X_TENANT_RATE_CAPACITY",
+                 "MARSHALL_X_TENANT_BUDGET_USD"):
         monkeypatch.setenv(name, "")
-    monkeypatch.delenv("MARSHALIX_POLICIES_DIR")
+    monkeypatch.delenv("MARSHALL_X_POLICIES_DIR")
     out = tmp_path / "r.json"
     try:
         assert stand_20x20.main(["--out", str(out), "--vault", str(tmp_path / "s.db")]) == 0
@@ -246,13 +246,13 @@ def test_detailed_stand_passes(tmp_path, monkeypatch):
     """Evasion techniques on all 400 classes: no bypass."""
     from audit import stand_detailed
 
-    monkeypatch.delenv("MARSHALIX_API_KEYS", raising=False)
-    monkeypatch.delenv("MARSHALIX_TENANT_KEYS", raising=False)
-    for name in ("MARSHALIX_VAULT_PATH", "MARSHALIX_AGENT_BUDGET_USD", "MARSHALIX_RATE_CAPACITY",
-                 "MARSHALIX_COLLECTOR_KEY", "MARSHALIX_POLICIES_DIR", "MARSHALIX_TENANT_RATE_CAPACITY",
-                 "MARSHALIX_TENANT_BUDGET_USD"):
+    monkeypatch.delenv("MARSHALL_X_API_KEYS", raising=False)
+    monkeypatch.delenv("MARSHALL_X_TENANT_KEYS", raising=False)
+    for name in ("MARSHALL_X_VAULT_PATH", "MARSHALL_X_AGENT_BUDGET_USD", "MARSHALL_X_RATE_CAPACITY",
+                 "MARSHALL_X_COLLECTOR_KEY", "MARSHALL_X_POLICIES_DIR", "MARSHALL_X_TENANT_RATE_CAPACITY",
+                 "MARSHALL_X_TENANT_BUDGET_USD"):
         monkeypatch.setenv(name, "")
-    monkeypatch.delenv("MARSHALIX_POLICIES_DIR")
+    monkeypatch.delenv("MARSHALL_X_POLICIES_DIR")
     try:
         assert stand_detailed.main(["--out", str(tmp_path / "d.json")]) == 0
     finally:
@@ -260,7 +260,7 @@ def test_detailed_stand_passes(tmp_path, monkeypatch):
 
 
 def test_payload_scanner_cases():
-    from marshalix.remediation.payload_scan import scan_payload
+    from marshall_x.remediation.payload_scan import scan_payload
 
     reasons = lambda a: {r for r, _ in scan_payload(a)}
     assert "IBAN_INVALID" in reasons({"p": {"iban": "DE89 3704 0044 0532 0130 0О"}})

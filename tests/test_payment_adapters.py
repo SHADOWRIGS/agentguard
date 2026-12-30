@@ -5,8 +5,8 @@ import asyncio
 
 import pytest
 
-from marshalix.executor.adapters import payments as P
-from marshalix.executor.engine import ADAPTER_REGISTRY, ExecutionEngine
+from marshall_x.executor.adapters import payments as P
+from marshall_x.executor.engine import ADAPTER_REGISTRY, ExecutionEngine
 
 
 def run(c):
@@ -15,9 +15,9 @@ def run(c):
 
 @pytest.fixture(autouse=True)
 def _clean(monkeypatch):
-    for k in ("MARSHALIX_STRIPE_API_KEY", "MARSHALIX_STRIPE_API_BASE", "MARSHALIX_ADYEN_API_KEY",
-              "MARSHALIX_ADYEN_API_BASE", "MARSHALIX_ERP_API_KEY", "MARSHALIX_ERP_API_BASE",
-              "MARSHALIX_ERP_ALLOWED_HOSTS", "MARSHALIX_PAYMENTS_MAX_MINOR"):
+    for k in ("MARSHALL_X_STRIPE_API_KEY", "MARSHALL_X_STRIPE_API_BASE", "MARSHALL_X_ADYEN_API_KEY",
+              "MARSHALL_X_ADYEN_API_BASE", "MARSHALL_X_ERP_API_KEY", "MARSHALL_X_ERP_API_BASE",
+              "MARSHALL_X_ERP_ALLOWED_HOSTS", "MARSHALL_X_PAYMENTS_MAX_MINOR"):
         monkeypatch.delenv(k, raising=False)
 
     async def boom(*a, **k):  # any real network call is a test failure
@@ -50,7 +50,7 @@ def test_bad_currency_refused():
 
 
 def test_cap_from_env(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_PAYMENTS_MAX_MINOR", "500")
+    monkeypatch.setenv("MARSHALL_X_PAYMENTS_MAX_MINOR", "500")
     with pytest.raises(P.PaymentArgError):
         run(P.StripeRefundAdapter().call({"charge_id": "ch_123", "amount": 501}))
     assert run(P.StripeRefundAdapter().call({"charge_id": "ch_123", "amount": 500}))["backend"] == "mock"
@@ -66,17 +66,17 @@ def test_mock_modes():
 
 
 def test_ssrf_base_url_refused(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_STRIPE_API_KEY", "sk_test_dummy")
+    monkeypatch.setenv("MARSHALL_X_STRIPE_API_KEY", "sk_test_dummy")
     for base in ("http://api.stripe.com", "https://evil.example", "https://169.254.169.254",
                  "https://api.stripe.com.evil.example"):
-        monkeypatch.setenv("MARSHALIX_STRIPE_API_BASE", base)
+        monkeypatch.setenv("MARSHALL_X_STRIPE_API_BASE", base)
         r = run(P.StripeRefundAdapter().call({"charge_id": "ch_123", "amount": 100}))
         assert r["status"] == "failed" and r["error"].startswith("unsafe_target")
 
 
 def test_erp_needs_explicit_host_allowlist(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_ERP_API_KEY", "k")
-    monkeypatch.setenv("MARSHALIX_ERP_API_BASE", "https://erp.corp.example")
+    monkeypatch.setenv("MARSHALL_X_ERP_API_KEY", "k")
+    monkeypatch.setenv("MARSHALL_X_ERP_API_BASE", "https://erp.corp.example")
     # no allowed hosts -> stays mock, never calls out
     r = run(P.ErpPurchaseOrderAdapter().call({"supplier_id": "SUP-1", "sku": "SKU-9", "quantity": 1, "amount": 10}))
     assert r["backend"] == "mock"
@@ -94,7 +94,7 @@ def test_live_sends_idempotency_key(monkeypatch):
         seen.update(host=target.host, path=target.path, headers=headers, kw=kw)
         return R()
     monkeypatch.setattr(P, "safe_request", fake)
-    monkeypatch.setenv("MARSHALIX_STRIPE_API_KEY", "sk_test_dummy")
+    monkeypatch.setenv("MARSHALL_X_STRIPE_API_KEY", "sk_test_dummy")
     r = run(P.StripeRefundAdapter().call({"charge_id": "ch_123", "amount": 250, "_idempotency_key": "IDEM"}))
     assert r["status"] == "ok" and r["provider_id"] == "re_1"
     assert seen["host"] == "api.stripe.com" and seen["path"] == "/v1/refunds"
@@ -109,7 +109,7 @@ def test_breaker_opens(monkeypatch):
         calls["n"] += 1
         raise OSError("down")
     monkeypatch.setattr(P, "safe_request", down)
-    monkeypatch.setenv("MARSHALIX_STRIPE_API_KEY", "sk_test_dummy")
+    monkeypatch.setenv("MARSHALL_X_STRIPE_API_KEY", "sk_test_dummy")
     conn = P.StripeConnector()
     for _ in range(5):
         r = run(conn.send("/v1/refunds", headers={}))

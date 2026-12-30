@@ -11,17 +11,17 @@ import statistics
 import sys
 import time
 
-os.environ.setdefault("MARSHALIX_VAULT_PATH", ":memory:")
+os.environ.setdefault("MARSHALL_X_VAULT_PATH", ":memory:")
 
 
 def main(n: int = 2000) -> int:
-    from marshalix.gateway import deps
+    from marshall_x.gateway import deps
 
     deps.reset_all()
     evidence = deps.get_evidence()
     debate = deps.get_debate()
     governor = deps.get_governor()
-    from marshalix.models import Case
+    from marshall_x.models import Case
 
     case_input = {
         "auth_log": {"failed_attempts": 7},

@@ -1,7 +1,7 @@
 # Bank stand — multi-agent, multi-vector results
 
 **Date:** 2026-12-26 · **Stand:** synthetic bank backend (60 accounts, 3 tenants,
-privileged + standard tiers) fronted by the hardened Marshalix build
+privileged + standard tiers) fronted by the hardened Marshall X build
 (`feat/v7-hardening`) as its decision layer. Live mode, dual-control on
 money/account/policy intents, tenant + ownership enforcement. All data
 synthetic; localhost only; no external accounts.
@@ -73,7 +73,7 @@ DENY `a497585b8fe373eab7ab590eef6d…`.
 ## How to reproduce
 
 ```
-docker compose up --build        # marshalix:8300 + bank:8350
+docker compose up --build        # marshall-x:8300 + bank:8350
 python agents.py --bank-url http://127.0.0.1:8350 --workers 14 --per-worker 80 --out result.json
 ```
 

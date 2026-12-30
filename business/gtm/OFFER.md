@@ -1,4 +1,4 @@
-# Оффер — Marshalix (B2B, банки и финтех ЕС)
+# Оффер — Marshall X (B2B, банки и финтех ЕС)
 
 > Статус: обновлено 15.11.2026 по решению BOSS. Цены = цены лендинга [`landing/index.html`](../../landing/index.html) (из [MONETIZATION.md](MONETIZATION.md)), в USD.
 > Продавец — BOSS, частное лицо в Израиле, без оформленного бизнеса. Ничего не зарегистрировано, не опубликовано и никому не отправлено. Коммерческие предложения и исходящие письма — только после одобрения BOSS.
@@ -7,7 +7,7 @@
 Runtime governance для AI-агентов в банках и финтехе ЕС: Debate → детерминированный Governor → Execution → audit Vault.
 Позиционирование: «They filter traffic. We prove the decision.»
 MVP: Governor + audit Vault + сценарий token revocation. Дальше — account block при фроде и доказуемый аудит.
-Marshalix помогает с контролями и учётом решений агентов. Это не сертификат соответствия EU AI Act — так же написано на лендинге.
+Marshall X помогает с контролями и учётом решений агентов. Это не сертификат соответствия EU AI Act — так же написано на лендинге.
 
 Покупатель: Head of AI, руководитель Risk/Compliance, Fraud/SecOps, внутренний аудит.
 

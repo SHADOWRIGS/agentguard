@@ -1,4 +1,4 @@
-"""Agent Factory — 7 specialized agents for building, testing, and selling Marshalix."""
+"""Agent Factory — 7 specialized agents for building, testing, and selling Marshall X."""
 
 from team_agents.base import AgentConfig, AgentResult, BaseAgent
 from team_agents.builder import BuilderAgent

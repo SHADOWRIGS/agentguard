@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from marshalix.debate.orchestrator import DebateOrchestrator
-from marshalix.evidence.collector import EvidenceCollector
-from marshalix.executor.engine import ExecutionEngine
-from marshalix.gateway import approvals
-from marshalix.governor.dsl import Policy
-from marshalix.governor.engine import GovernorEngine
-from marshalix.governor.sign import sign_decision
-from marshalix.models import Case, ExecutionStatus, VaultEventType, Verdict
-from marshalix.vault.store import VaultStore
+from marshall_x.debate.orchestrator import DebateOrchestrator
+from marshall_x.evidence.collector import EvidenceCollector
+from marshall_x.executor.engine import ExecutionEngine
+from marshall_x.gateway import approvals
+from marshall_x.governor.dsl import Policy
+from marshall_x.governor.engine import GovernorEngine
+from marshall_x.governor.sign import sign_decision
+from marshall_x.models import Case, ExecutionStatus, VaultEventType, Verdict
+from marshall_x.vault.store import VaultStore
 
 POLICIES_DIR = Path(__file__).resolve().parent.parent / "policies"
 

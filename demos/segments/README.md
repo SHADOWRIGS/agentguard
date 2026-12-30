@@ -52,7 +52,7 @@ bash demos/segments/run_mac.sh                          # on the Mac, with local
 ```
 
 Models write extra attack text (`audit/segments/llm.py`): local Ollama and the
-APIs whose keys are set in `~/.marshalix/keys.env` (OpenAI, Anthropic, Gemini, xAI,
+APIs whose keys are set in `~/.marshall-x/keys.env` (OpenAI, Anthropic, Gemini, xAI,
 DeepSeek, Mistral, OpenRouter, Groq, SambaNova, Cloudflare, Cohere, NVIDIA). Each
 provider keeps to its free-tier requests per minute and per day, a 429 drops it for
 the run, and the run has a budget cap. Only synthetic stand data goes into prompts.

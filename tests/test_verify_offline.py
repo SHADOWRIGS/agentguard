@@ -15,10 +15,10 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.vault import verify_offline as vo
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.vault import verify_offline as vo
 
 INPUT = json.loads((Path(__file__).parent / "fixtures/suspicious_token_input.json").read_text())
 
@@ -32,9 +32,9 @@ def bank(tmp_path, monkeypatch):
     """A gateway signing with Ed25519 into a file vault, with two finished cases."""
     seed = os.urandom(32).hex()
     db = tmp_path / "vault.db"
-    monkeypatch.setenv("MARSHALIX_SIGNING_ALGO", "ed25519")
-    monkeypatch.setenv("MARSHALIX_ED25519_PRIVATE_KEY", seed)
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(db))
+    monkeypatch.setenv("MARSHALL_X_SIGNING_ALGO", "ed25519")
+    monkeypatch.setenv("MARSHALL_X_ED25519_PRIVATE_KEY", seed)
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(db))
     cfg._settings = None
     deps.reset_all()
     client = TestClient(app)
@@ -204,12 +204,12 @@ def test_empty_or_unreadable_input_is_not_a_pass(bank, capsys, tmp_path):
     assert vo.main(["--public-key", "abc", "--export", str(bank["export"])]) == 2
 
 
-def test_runs_as_one_file_without_marshalix(bank, tmp_path):
+def test_runs_as_one_file_without_marshall_x(bank, tmp_path):
     """What the auditor receives: the script alone, in an empty folder."""
     alone = tmp_path / "auditor"
     alone.mkdir()
     shutil.copy(vo.__file__, alone / "verify_offline.py")
-    code = ("import sys, runpy; sys.modules['marshalix'] = None; "
+    code = ("import sys, runpy; sys.modules['marshall_x'] = None; "
             "sys.argv[0] = 'verify_offline.py'; runpy.run_path('verify_offline.py', run_name='__main__')")
     done = subprocess.run([sys.executable, "-c", code, "--public-key", bank["key"], "--export", str(bank["export"])],
                           cwd=alone, capture_output=True, text=True, check=False)
@@ -299,7 +299,7 @@ def test_malformed_reviewer_key_is_refused(bank, bad):
 
 
 def test_real_gateway_approval_and_kill_switch(tmp_path, monkeypatch, capsys):
-    pytest.importorskip("marshalix.gateway.reviewer_keys", reason="per-reviewer signing is not merged yet")
+    pytest.importorskip("marshall_x.gateway.reviewer_keys", reason="per-reviewer signing is not merged yet")
     seeds = {n: os.urandom(32).hex() for n in ("server", "reviewer")}
     who = "key:" + hashlib.sha256(b"approve-key").hexdigest()[:8]
     db = tmp_path / "vault.db"
@@ -307,7 +307,7 @@ def test_real_gateway_approval_and_kill_switch(tmp_path, monkeypatch, capsys):
         "SIGNING_ALGO": "ed25519", "ED25519_PRIVATE_KEY": seeds["server"], "VAULT_PATH": str(db),
         "API_KEYS": "submit-key,approve-key", "APPROVER_KEYS": "approve-key", "REVIEWER_KEYS": f"{who}={seeds['reviewer']}",
     }.items():
-        monkeypatch.setenv("MARSHALIX_" + name, value)
+        monkeypatch.setenv("MARSHALL_X_" + name, value)
     cfg._settings = None
     deps.reset_all()
     try:

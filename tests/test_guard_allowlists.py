@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from marshalix.guards.engine import apply_guards, find_hosts, host_allowed
-from marshalix.models import Decision, Verdict
+from marshall_x.guards.engine import apply_guards, find_hosts, host_allowed
+from marshall_x.models import Decision, Verdict
 
 
 def _d(tools=("okta.revoke_sessions",), verdict=Verdict.ALLOW):

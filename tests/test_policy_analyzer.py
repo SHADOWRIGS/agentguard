@@ -6,15 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from marshalix.governor.analyzer import (
+from marshall_x.governor.analyzer import (
     PolicyError,
     analyze_policy,
     errors,
     warnings,
 )
-from marshalix.governor.dsl import Policy, load_policies_dir, load_policy
-from marshalix.governor.engine import GovernorEngine
-from marshalix.models import EvidenceBundle, Verdict
+from marshall_x.governor.dsl import Policy, load_policies_dir, load_policy
+from marshall_x.governor.engine import GovernorEngine
+from marshall_x.models import EvidenceBundle, Verdict
 
 POLICIES_DIR = Path(__file__).parent.parent / "policies"
 

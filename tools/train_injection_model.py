@@ -1,4 +1,4 @@
-"""Train (and evaluate) the local injection classifier shipped as marshalix/detectors/model_v1.json.gz.
+"""Train (and evaluate) the local injection classifier shipped as marshall_x/detectors/model_v1.json.gz.
 
     python3 tools/train_injection_model.py [--per-template 25] [--eval-only]
 
@@ -24,8 +24,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from marshalix.detectors import DIM, MODEL_PATH, ClassifierDetector, RuleDetector, features  # noqa: E402
-from marshalix.detectors.corpus import generate, split  # noqa: E402
+from marshall_x.detectors import DIM, MODEL_PATH, ClassifierDetector, RuleDetector, features  # noqa: E402
+from marshall_x.detectors.corpus import generate, split  # noqa: E402
 
 # Never used in training: real-looking messages, several of them hard negatives.
 UNSEEN_BENIGN = [
@@ -151,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     tmp = Path("/tmp/_mx_model_eval.json.gz")
     b, w = _train(train)
     _save(b, w, {"trained_on": "even templates"}, tmp)
-    from marshalix.detectors import _load_model
+    from marshall_x.detectors import _load_model
 
     _load_model.cache_clear()
     held = ClassifierDetector(tmp)

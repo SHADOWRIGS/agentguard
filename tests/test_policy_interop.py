@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-from marshalix.governor.dsl import load_policy
-from marshalix.governor.engine import safe_eval
-from marshalix.governor.interop import InteropError, from_cedar, from_rego, to_cedar, to_rego
+from marshall_x.governor.dsl import load_policy
+from marshall_x.governor.engine import safe_eval
+from marshall_x.governor.interop import InteropError, from_cedar, from_rego, to_cedar, to_rego
 from tests.test_policy_editor import H_VIEW, client  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,12 +28,12 @@ def test_allow_rules_are_type_strict():
 def test_rego_and_cedar_text_shape():
     p = load_policy(ROOT / "policies/POL-FIN-001.yaml")
     rego = to_rego(p)
-    assert "package marshalix.policies.pol_fin_001" in rego and 'deny contains "D1"' in rego
+    assert "package marshall_x.policies.pol_fin_001" in rego and 'deny contains "D1"' in rego
     assert 'object.get(input, "fin_ctx_amount", 0) < 0' in rego
     assert 'is_number(input["fin_ctx_amount"])' in rego
     cedar, unsupported = to_cedar(p)
     assert unsupported == [] and 'permit (principal, action in [Action::"fin.payout"' in cedar
-    assert '@marshalix("deny")' in cedar
+    assert '@marshall_x("deny")' in cedar
 
 
 @pytest.mark.parametrize("path", sorted((ROOT / "policies").glob("*.yaml")), ids=lambda p: p.stem)

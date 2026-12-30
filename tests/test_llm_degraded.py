@@ -9,11 +9,11 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.debate.orchestrator import DebateOrchestrator, debate_degraded
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.models import Case, EvidenceBundle, Fact
+from marshall_x import config as cfg
+from marshall_x.debate.orchestrator import DebateOrchestrator, debate_degraded
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.models import Case, EvidenceBundle, Fact
 
 
 class _BoomClient:
@@ -63,7 +63,7 @@ def _reset():
 
 
 def test_gateway_escalates_allow_on_degraded_debate(monkeypatch, _reset):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
     # Force the debate dependency to a live-model orchestrator whose model is down.
