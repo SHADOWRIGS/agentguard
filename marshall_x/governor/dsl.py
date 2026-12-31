@@ -32,6 +32,10 @@ class Policy(BaseModel):
     # Tool argument -> context name, so the signed plan names its exact target.
     args_from: dict[str, str] = Field(default_factory=dict)
     required_evidence: list[str] = Field(default_factory=list)
+    # Evidence fields that are informational only (free text, references): an
+    # ALLOW needs every evidence field to be read by a rule or listed here
+    # (see marshall_x/governor/evidence_schema.py).
+    info_fields: list[str] = Field(default_factory=list)
     deny_if: list[PolicyRule] = Field(default_factory=list)
     allow_if: list[PolicyRule] = Field(default_factory=list)
     # Intervention modes. steer_if is checked after deny_if and before allow_if: a
@@ -66,7 +70,7 @@ class Policy(BaseModel):
             snap.pop("mode")
         if not snap.get("guide_to"):
             snap.pop("guide_to", None)
-        for key in ("steer_if", "confirm_if"):
+        for key in ("steer_if", "confirm_if", "info_fields"):
             if not snap.get(key):
                 snap.pop(key, None)
         for key in ("deny_if", "allow_if", "steer_if", "confirm_if"):

@@ -98,6 +98,18 @@ class _Runtime:
         # A deny rule that cannot be evaluated (type confusion: amount "50000") is a
         # DENY on the runtime path, not a trip to the human queue.
         self.rule_error_verdict = os.getenv("MARSHALL_X_RULE_ERROR_VERDICT", "DENY").upper()
+        # Chain guards for money intents (salami / farm / resubmit / retry after
+        # an injection DENY) and a per-caller rate for money calls that would be
+        # ALLOWed: rotating
+        # agent_ids (or, without tenant-bound keys, tenant_ids) must not buy a
+        # fresh budget. See marshall_x/guards/money_chain.py.
+        from marshall_x.guards.money_chain import MoneyChainGuard
+
+        self.money = MoneyChainGuard()
+        self.money_limiter = TenantRateLimiter(
+            rate_per_sec=_env_float("MARSHALL_X_MONEY_RATE_PER_SEC", 20.0),
+            capacity=_env_float("MARSHALL_X_MONEY_RATE_CAPACITY", 200.0),
+        )
         self.behavior = BehavioralAnomalyDetector(window_size=100)
         self.graph = AccessGraph()  # every tenant (single-tenant callers)
         self.tenant_graphs: dict[str, AccessGraph] = {}
@@ -366,7 +378,11 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
         raise HTTPException(status_code=403, detail=str(exc)) from None
     # One spelling per intent: " PAYMENT.Transfer " must hit the same policy.
     req.intent = req.intent.strip().lower()
-    caller = _caller_id(principal, tenant)
+    # Without a tenant-bound API key the tenant_id is whatever the request says:
+    # keying the per-caller limits on it would let a caller rotate tenant_ids
+    # for a fresh budget (stand400 "rotate"). Then the caller is the key alone.
+    bucket = tenant if key_tenant is not None else "*unbound*"
+    caller = _caller_id(principal, bucket)
     case_id = f"case_{uuid.uuid4().hex[:12]}"
     vault = get_vault()
     vault.append(VaultEventType.CASE_OPENED, case_id, {
@@ -377,6 +393,10 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
     pack_info: dict[str, Any] = {}
 
     def deny(rule: str, extra: dict[str, Any] | None = None):
+        from marshall_x.guards.money_chain import INJECTION_RULES
+
+        if rule in INJECTION_RULES:  # the next calls of this agent are suspect for a while
+            rt.money.mark_suspect(tenant, req.agent_id)
         return _finalize(case_id, tenant, req, "DENY", rule, None, {**pack_info, **(extra or {})})
 
     # 1. Input limits (attack map L19: oversized input, NaN/Inf in guards).
@@ -402,6 +422,7 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
     # 2. Rate limit, per agent and per caller.
     if not rt.rate_limiter.allow(f"{tenant}:{req.agent_id}:{req.intent}") or not rt.caller_limiter.allow(caller):
         return await deny("RATE_LIMIT_EXCEEDED")
+    is_money = rt.money.is_money(req.intent, req.args)
 
     # 2b. Agent starter pack: tool / MCP pin, egress allow-list, per-tool rate.
     # Runs on every call that got this far (the rate counts denied and shadow
@@ -439,6 +460,12 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
     findings = scan_payload(req.args, req.rag_context)
     if findings:
         return await deny(findings[0][0], {"findings": [f"{r}@{p}" for r, p in findings[:10]]})
+    if is_money:
+        from marshall_x.guards.money_chain import bad_currencies
+
+        bad_ccy = bad_currencies(req.args)
+        if bad_ccy:
+            return await deny("CURRENCY_INVALID", {"findings": bad_ccy[:5]})
 
     # 4c. Secrets in the arguments (cloud keys, private keys, tokens): DENY.
     from marshall_x.detectors import scan_values
@@ -555,9 +582,36 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
         if para:
             reasons.append("PARAPHRASED_INSTRUCTION")
             extra["paraphrase"] = para[:10]
+        from marshall_x.governor.evidence_schema import unrecognized
+
+        unknown = unrecognized(policy, req.args)
+        if unknown:
+            reasons.append("UNRECOGNIZED_EVIDENCE")
+            extra["unrecognized_evidence"] = unknown[:20]
+        if rt.money.is_suspect(tenant, req.agent_id):
+            reasons.append("AGENT_SUSPECT_AFTER_INJECTION")
         if reasons:
             verdict = "ESCALATE"
             rule = f"{rule}+" + "+".join(reasons)
+
+    # 8b. Money chain: duplicates, idempotency keys, aggregate per beneficiary
+    # and per agent. Holds the budget now; released below if the call does not
+    # end as ALLOW.
+    money_res = None
+    if verdict == "ALLOW" and is_money and not rt.money_limiter.allow(caller):
+        # Counts only money calls that would go through: a caller rotating
+        # agent_ids for fresh per-agent limits still shares this bucket.
+        verdict, rule = "DENY", "RATE_LIMIT_EXCEEDED"
+        extra["limit"] = "money_per_caller"
+    if verdict == "ALLOW" and is_money:
+        # Sums and duplicates per tenant: one tenant's payments must not decide
+        # another's (and say nothing about them). Without tenant-bound keys the
+        # tenant_id is only claimed; the per-caller money rate above still holds.
+        m_verdict, m_rule, money_res = rt.money.reserve(tenant, req.agent_id, req.intent, req.args, vault=vault)
+        if m_verdict == "DENY":
+            verdict, rule = "DENY", m_rule
+        elif m_verdict == "ESCALATE":
+            verdict, rule = "ESCALATE", f"{rule}+{m_rule}"
 
     # 9. Per-agent enforcement mode (observe / guide / confirm / block).
     policy_verdict = verdict
@@ -584,6 +638,16 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
             exec_args = masked
             extra["transformed_args"] = masked
             extra["masked"] = sorted(set(hits))
+
+    # Idempotency keys are one-shot claims in the vault (shared by replicas).
+    if verdict == "ALLOW" and money_res is not None:
+        try:
+            for claim in money_res.idem_claims:
+                vault.append(VaultEventType.EVIDENCE_FIXED, case_id, {"idempotency_claim": claim}, claim=claim)
+        except ClaimTaken:
+            verdict, rule = "DENY", "IDEMPOTENCY_REPLAY"
+    if verdict != "ALLOW":
+        rt.money.release(money_res)
 
     # Nothing runs through the gateway on an unenforced (observe) verdict.
     token = (rt.tokens.issue(req.intent, exec_args, subject=_subject(tenant, req.agent_id),

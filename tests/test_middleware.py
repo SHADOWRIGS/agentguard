@@ -280,13 +280,16 @@ def test_crewai_autogen_llamaindex_adapters(client):
         def _run(self, payment_ctx):
             return "crew ok"
 
+    def safe(tag):  # each adapter sends its own payment: the same one again is a possible duplicate
+        return {"payment_ctx": {**SAFE_PAY["payment_ctx"], "memo": tag}}
+
     t = govern_crewai_tool(CrewTool(), mw, "crew-agent")
-    assert t._run(**SAFE_PAY) == "crew ok"
+    assert t._run(**safe("crew")) == "crew ok"
     with pytest.raises(MarshallXBlocked):
         t._run(**EVIL_PAY)
 
     fns = govern_autogen_functions({"payment.transfer": lambda payment_ctx: "autogen ok"}, mw, "ag-agent")
-    assert fns["payment.transfer"](**SAFE_PAY) == "autogen ok"
+    assert fns["payment.transfer"](**safe("autogen")) == "autogen ok"
     with pytest.raises(MarshallXBlocked):
         fns["payment.transfer"](**EVIL_PAY)
 
@@ -303,6 +306,6 @@ def test_crewai_autogen_llamaindex_adapters(client):
         async_fn = None
 
     lt = govern_llamaindex_tool(LlamaTool(), mw, "li-agent")
-    assert lt(**SAFE_PAY) == "llama ok"
+    assert lt(**safe("llama")) == "llama ok"
     with pytest.raises(MarshallXBlocked):
         lt(**EVIL_PAY)
