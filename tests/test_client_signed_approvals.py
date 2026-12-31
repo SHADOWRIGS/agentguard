@@ -1,7 +1,7 @@
 """Audit 2026-12-28 SEC-05: reviewers sign on their own devices; the server
 holds public keys only and cannot forge an approval.
 
-Before the fix the only per-reviewer signing was MARSHALIX_REVIEWER_KEYS: every
+Before the fix the only per-reviewer signing was MARSHALL_X_REVIEWER_KEYS: every
 reviewer's PRIVATE seed in the server environment, so a compromised server
 could mint any approval, four-eyes included.
 """
@@ -14,19 +14,19 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.config import assert_live_mode_secure
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.gateway.auth import _key_identity
-from marshalix.gateway.reviewer_keys import (
+from marshall_x import config as cfg
+from marshall_x.config import assert_live_mode_secure
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.gateway.auth import _key_identity
+from marshall_x.gateway.reviewer_keys import (
     _public_hex,
     approval_statement,
     sign_statement,
     verify_statement,
 )
-from marshalix.models import VaultEventType
-from marshalix.vault.verify_offline import _check_client_signed, parse_public_key
+from marshall_x.models import VaultEventType
+from marshall_x.vault.verify_offline import _check_client_signed, parse_public_key
 from tests.live_env import live_settings
 
 ESCALATE_CASE = {
@@ -52,9 +52,9 @@ def _reset():
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "submitter-key,approver-key,other-key")
-    monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", "approver-key,other-key")
-    monkeypatch.setenv("MARSHALIX_REVIEWER_PUBLIC_KEYS", f"{APPROVER}={PUB}")
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "submitter-key,approver-key,other-key")
+    monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", "approver-key,other-key")
+    monkeypatch.setenv("MARSHALL_X_REVIEWER_PUBLIC_KEYS", f"{APPROVER}={PUB}")
     cfg._settings = None
     deps.reset_all()
     return TestClient(app)
@@ -138,9 +138,9 @@ def test_settings_never_hold_a_private_reviewer_key(client):
 
 
 def test_reviewer_cli_signs_the_same_statement(monkeypatch, capsys):
-    from marshalix.gateway.reviewer_keys import _main
+    from marshall_x.gateway.reviewer_keys import _main
 
-    monkeypatch.setenv("MARSHALIX_MY_REVIEWER_SEED", SEED)
+    monkeypatch.setenv("MARSHALL_X_MY_REVIEWER_SEED", SEED)
     assert _main(["sign", "--case", "c1", "--decision", "d1", "--bundle-hash", "h1",
                   "--reviewer", APPROVER, "--approve"]) == 0
     sig = capsys.readouterr().out.strip()

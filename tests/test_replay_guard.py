@@ -10,10 +10,10 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.models import VaultEventType
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.models import VaultEventType
 
 CASE = {"intent": "data.export", "input": {
     "dataset_id": "ds-1", "data_classification": {"level": "public"},
@@ -21,8 +21,8 @@ CASE = {"intent": "data.export", "input": {
 
 
 def _client(monkeypatch, window="3600"):
-    monkeypatch.setenv("MARSHALIX_AGENT_KEYS", "bot:s3cret")
-    monkeypatch.setenv("MARSHALIX_REPLAY_WINDOW_SECONDS", window)
+    monkeypatch.setenv("MARSHALL_X_AGENT_KEYS", "bot:s3cret")
+    monkeypatch.setenv("MARSHALL_X_REPLAY_WINDOW_SECONDS", window)
     cfg._settings = None
     deps.reset_all()
     return TestClient(app)

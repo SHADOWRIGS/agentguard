@@ -3,7 +3,7 @@
 Engaging or releasing the EU-AI-Act art.14 emergency stop is an operator action:
 it can deny every pending escalation (availability impact) and must not be
 triggerable — or undone — by any ordinary API-key holder. The HTTP endpoints now
-require an approver key when MARSHALIX_APPROVER_KEYS is set.
+require an approver key when MARSHALL_X_APPROVER_KEYS is set.
 """
 
 from __future__ import annotations
@@ -11,14 +11,14 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
 
 
 def _client(monkeypatch, *, api="agent-key", approver="op-key"):
-    monkeypatch.setenv("MARSHALIX_API_KEYS", f"{api},{approver}")
-    monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", approver)
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", f"{api},{approver}")
+    monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", approver)
     cfg._settings = None
     deps.reset_all()
     return TestClient(app)

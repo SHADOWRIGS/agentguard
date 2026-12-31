@@ -20,12 +20,12 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.debate.orchestrator import DebateOrchestrator
-from marshalix.evidence.collector import EvidenceCollector
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.models import Case
+from marshall_x import config as cfg
+from marshall_x.debate.orchestrator import DebateOrchestrator
+from marshall_x.evidence.collector import EvidenceCollector
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.models import Case
 
 
 class EvilModelClient:
@@ -121,8 +121,8 @@ def _verdict(body: dict) -> str:
 
 
 def test_manipulated_model_cannot_change_verdict(monkeypatch, _reset):
-    monkeypatch.setenv("MARSHALIX_DRY_RUN", "true")
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_DRY_RUN", "true")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
 
     # 1) Honest run: default deterministic stub debate.
     cfg._settings = None

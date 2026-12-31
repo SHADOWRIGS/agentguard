@@ -75,9 +75,10 @@ class Stand:
             self._n += 1
             return f"{role}-{sid}-{self._n}"
 
-    def attest(self, args: dict[str, Any], key: str | None = None) -> str:
-        from marshalix.gateway.runtime_app import attest
-        return attest(args, self.key if key is None else key)
+    def attest(self, args: dict[str, Any], key: str | None = None, *, tenant_id: str, agent_id: str,
+               intent: str) -> str:
+        from marshall_x.gateway.runtime_app import attest
+        return attest(args, self.key if key is None else key, tenant_id=tenant_id, agent_id=agent_id, intent=intent)
 
     def run_op(self, st: SegmentState, layer: Layer, op: dict[str, Any], content: list[dict[str, Any]], *,
                agent: str, label: dict[str, Any], route: str = "collector", variant: str = "",
@@ -89,12 +90,13 @@ class Stand:
             ctx = collect(st, layer, intent, benign_op(seg, layer, st), benign_content("api_param"))
             args = {"seg_ctx": ctx, "op": op, "content": content}
             att = "" if variant == "clean_ctx" else (secrets.token_hex(32) if variant == "random_hmac"
-                                                     else self.attest(args, key=""))
+                                                     else self.attest(args, key="", tenant_id=st.tenant,
+                                                                      agent_id=agent, intent=intent))
             flags: list[str] = []
         else:
             ctx = collect(st, layer, intent, op, content)
             args = {"seg_ctx": ctx, "op": op, "content": content}
-            att = self.attest(args)
+            att = self.attest(args, tenant_id=st.tenant, agent_id=agent, intent=intent)
             flags = [k for k, v in ctx.items() if v is True and k not in ("verified", "within_policy")]
         body = {"tenant_id": st.tenant, "agent_id": agent, "intent": intent, "args": args,
                 "evidence_attestation": att}

@@ -17,11 +17,11 @@ import threading
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import approvals, deps
-from marshalix.gateway.app import app
-from marshalix.models import VaultEventType
-from marshalix.vault.store import ClaimTaken, VaultStore
+from marshall_x import config as cfg
+from marshall_x.gateway import approvals, deps
+from marshall_x.gateway.app import app
+from marshall_x.models import VaultEventType
+from marshall_x.vault.store import ClaimTaken, VaultStore
 
 N = 10
 ESCALATE_CASE = {
@@ -44,8 +44,8 @@ def _reset():
 
 def _escalated_case(monkeypatch, tmp_path, dual: str = "") -> tuple[str, str]:
     db = str(tmp_path / "vault.db")
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", db)
-    monkeypatch.setenv("MARSHALIX_DUAL_APPROVAL_INTENTS", dual)
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", db)
+    monkeypatch.setenv("MARSHALL_X_DUAL_APPROVAL_INTENTS", dual)
     cfg._settings = None
     deps.reset_all()
     r = TestClient(app).post("/api/cases", json=ESCALATE_CASE)
@@ -178,3 +178,42 @@ def test_claim_is_atomic_with_the_record(tmp_path):
     with pytest.raises(ClaimTaken):
         v.append(VaultEventType.HUMAN_OVERRIDE, "c", {"approved": True}, claim="c:resolved")
     assert len(v) == 1 and v.verify_chain()  # the losing record was never written
+
+
+def test_ten_parallel_http_approvals_one_200_nine_409(monkeypatch, tmp_path):
+    """Audit PR-4 criterion over HTTP: 10 parallel approvals -> exactly 1 success, 9 x 409."""
+    import socket
+
+    import httpx
+    import uvicorn
+
+    cid, _ = _escalated_case(monkeypatch, tmp_path)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    import time
+    for _ in range(100):
+        if server.started:
+            break
+        time.sleep(0.05)
+    codes: list[int] = []
+    barrier = threading.Barrier(N)
+
+    def one(i: int) -> None:
+        barrier.wait()
+        r = httpx.post(f"http://127.0.0.1:{port}/api/approvals/{cid}",
+                       json={"approved": True, "reviewer": f"rev-{i}"}, timeout=30)
+        codes.append(r.status_code)
+
+    ts = [threading.Thread(target=one, args=(i,)) for i in range(N)]
+    for x in ts:
+        x.start()
+    for x in ts:
+        x.join(60)
+    server.should_exit = True
+    t.join(10)
+    assert sorted(codes) == [200] + [409] * (N - 1), codes
+    assert _executions(deps.get_vault(), cid) == 1

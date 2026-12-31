@@ -3,9 +3,9 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix.governor.dsl import Policy
-from marshalix.governor.modes import apply_mode
-from marshalix.models import ActionPlan, Decision, Verdict
+from marshall_x.governor.dsl import Policy
+from marshall_x.governor.modes import apply_mode
+from marshall_x.models import ActionPlan, Decision, Verdict
 
 BASE = {"policy": "P", "version": 1, "scope": "action.x"}
 
@@ -54,8 +54,8 @@ def test_default_mode_keeps_the_old_policy_hash():
 
 
 def test_confirm_through_the_gateway_and_replay():
-    from marshalix.gateway import deps
-    from marshalix.gateway.app import app
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.app import app
 
     deps.reset_all()
     try:

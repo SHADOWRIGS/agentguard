@@ -1,6 +1,6 @@
 # Офлайн-проверка решений аудитором
 
-`marshalix/vault/verify_offline.py` — один файл. Аудитору нужны Python и пакет `cryptography`,
+`marshall_x/vault/verify_offline.py` — один файл. Аудитору нужны Python и пакет `cryptography`,
 сам Marshall X и доступ к секретам не нужны. Файлы открываются только на чтение.
 
 ```bash
@@ -13,7 +13,7 @@ python verify_offline.py --public-key KEY_HEX --vault vault.db --expect-head HAS
 Открытый ключ банк передаёт аудитору отдельным каналом. Получить его на сервере:
 
 ```bash
-python -c "import os;from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K;print(K.from_private_bytes(bytes.fromhex(os.environ['MARSHALIX_ED25519_PRIVATE_KEY'])).public_key().public_bytes_raw().hex())"
+python -c "import os;from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey as K;print(K.from_private_bytes(bytes.fromhex(os.environ['MARSHALL_X_ED25519_PRIVATE_KEY'])).public_key().public_bytes_raw().hex())"
 ```
 
 Ключ, записанный внутри проверяемого файла, для проверки не используется: его мог подставить
@@ -37,7 +37,7 @@ python verify_offline.py --public-key KEY_HEX --vault vault.db \
 Отказы самого сервера (истёк срок ответа, аварийная остановка) людьми не подписаны и ничего не разрешают,
 поэтому ошибкой не считаются. Без `--reviewer-key` одобрения не проверяются, об этом сказано в `notes`.
 
-**Не передавайте аудитору `MARSHALIX_REVIEWER_KEYS`: там закрытые ключи.** Нужны только открытые,
+**Не передавайте аудитору `MARSHALL_X_REVIEWER_KEYS`: там закрытые ключи.** Нужны только открытые,
 их получают той же командой, что и ключ сервера выше.
 
 | Код | Значение |

@@ -1,0 +1,17 @@
+{
+  "name": "@marshall-x/sdk",
+  "version": "0.1.0",
+  "description": "Marshall X runtime gateway client for TypeScript / Node agents: fail-closed tool authorization with one-shot capability tokens.",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "devDependencies": { "typescript": "^5.6.0" }
+}

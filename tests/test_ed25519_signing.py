@@ -8,20 +8,20 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from marshalix.config import (
+from marshall_x.config import (
     DEFAULT_ED25519_SEED,
     DEFAULT_SIGNING_KEY,
     Settings,
     assert_live_mode_secure,
 )
-from marshalix.executor.engine import ExecutionEngine
-from marshalix.governor.sign import (
+from marshall_x.executor.engine import ExecutionEngine
+from marshall_x.governor.sign import (
     ALGO_ED25519,
     ALGO_HMAC,
     sign_decision,
     verify_signature,
 )
-from marshalix.models import ActionPlan, ActionStep, Decision, Verdict
+from marshall_x.models import ActionPlan, ActionStep, Decision, Verdict
 from tests.live_env import live_settings
 
 
@@ -170,13 +170,13 @@ def test_approved_decision_binds_evidence_hash(monkeypatch):
     evidence (same guarantee as the automated path)."""
     from fastapi.testclient import TestClient
 
-    from marshalix import config as cfg
-    from marshalix.evidence.bundle import EvidenceBundle
-    from marshalix.gateway import deps
-    from marshalix.gateway.app import app
-    from marshalix.models import Fact, VaultEventType
+    from marshall_x import config as cfg
+    from marshall_x.evidence.bundle import EvidenceBundle
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.app import app
+    from marshall_x.models import Fact, VaultEventType
 
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
     try:

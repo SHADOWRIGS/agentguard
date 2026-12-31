@@ -21,10 +21,10 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-VER = str(REPO / "marshalix" / "vault" / "verify_offline.py")
+VER = str(REPO / "marshall_x" / "vault" / "verify_offline.py")
 sys.path.insert(0, str(REPO))
 
-from marshalix.models import VaultEntry, VaultEventType
+from marshall_x.models import VaultEntry, VaultEventType
 
 
 def verify(path: str, pub: str, *extra: str) -> tuple[int, dict]:
@@ -90,8 +90,8 @@ def main() -> None:
                              "seconds": round(time.perf_counter() - t0, 2)}
     head = rep.get("chain_head", "")
 
-    os.environ["MARSHALIX_VAULT_PATH"] = copy(src, tmp, "replay.db")
-    from marshalix.gateway.app import _replay
+    os.environ["MARSHALL_X_VAULT_PATH"] = copy(src, tmp, "replay.db")
+    from marshall_x.gateway.app import _replay
 
     ids = [r[0] for r in sqlite3.connect(src).execute(
         "SELECT DISTINCT case_id FROM vault WHERE event_type='decision'")]

@@ -1,4 +1,4 @@
-# Поиск агентов (`marshalix/discovery`)
+# Поиск агентов (`marshall_x/discovery`)
 
 Отвечает на вопрос «какие ИИ-агенты уже работают в компании и кто за них отвечает».
 Работает пассивно: читает выгруженные файлы, в сеть не ходит, код клиента не запускает.
@@ -9,7 +9,7 @@
 ## Запуск
 
 ```bash
-python -m marshalix.discovery \
+python -m marshall_x.discovery \
   --proxy-log proxy.jsonl --proxy-log access.log \
   --saas-audit entra.json --saas-audit ./cloudtrail \
   --endpoint-log edr.jsonl \
@@ -35,7 +35,7 @@ agents:
 
 ## Свои признаки (`--signatures`)
 
-Все признаки лежат в `marshalix/discovery/signatures.yaml`: адреса моделей, User-Agent, пакеты,
+Все признаки лежат в `marshall_x/discovery/signatures.yaml`: адреса моделей, User-Agent, пакеты,
 ИИ-приложения, программы на хостах (интерпретаторы, браузеры, общие учётки). Банк дополняет их
 своим файлом, код не меняется:
 
@@ -51,7 +51,7 @@ endpoint:
 ```
 
 ```bash
-python -m marshalix.discovery --proxy-log proxy.jsonl --signatures bank.yaml
+python -m marshall_x.discovery --proxy-log proxy.jsonl --signatures bank.yaml
 ```
 
 Списки только дополняются: свой файл может расширить поиск, но не сузить его. Неизвестный раздел,
@@ -61,7 +61,7 @@ python -m marshalix.discovery --proxy-log proxy.jsonl --signatures bank.yaml
 ## Архитектура
 
 ```
-marshalix/discovery/
+marshall_x/discovery/
   signatures.yaml   признаки: адреса моделей, User-Agent, пакеты, файлы конфигов (данные, не код)
   signatures.py     сопоставление с признаками
   proxy_logs.py     чтение логов: JSON Lines, CSV с заголовком, Squid

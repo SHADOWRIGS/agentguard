@@ -3,7 +3,7 @@
 The governance proxy (proxy.py) stands in for each bank's own core systems: it
 resolves the caller's real identity/role and the target's real owner/status from
 a trusted directory, never from the attacker's request. Those facts are submitted
-to Marshalix under ordinary keys and get a trusted provenance here, so a
+to Marshall X under ordinary keys and get a trusted provenance here, so a
 legitimate low-risk action can auto-ALLOW.
 
 Two base protections are preserved:
@@ -14,8 +14,8 @@ Two base protections are preserved:
 
 from __future__ import annotations
 
-from marshalix.evidence.collector import _FORBIDDEN_INPUT_KEYS, EvidenceCollector
-from marshalix.models import Case, EvidenceBundle, Fact
+from marshall_x.evidence.collector import _FORBIDDEN_INPUT_KEYS, EvidenceCollector
+from marshall_x.models import Case, EvidenceBundle, Fact
 
 TRUSTED_PREFIX = "bank_core"
 

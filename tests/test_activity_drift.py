@@ -4,8 +4,8 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
-from marshalix.gateway import app as gateway
-from marshalix.gateway import deps
+from marshall_x.gateway import app as gateway
+from marshall_x.gateway import deps
 
 ALLOW = {"user_id": "u1", "auth_log": {"failed_attempts": 7}, "geoip": {"countries_10min": 4, "distance_km": 9000},
          "siem_alert": {"severity": "high"}, "account_profile": {"tier": "standard"}}
@@ -61,8 +61,8 @@ def test_activity_and_policies_through_the_api():
 
 
 def test_new_routes_need_a_key(monkeypatch):
-    from marshalix.config import Settings
-    from marshalix.gateway import auth
+    from marshall_x.config import Settings
+    from marshall_x.gateway import auth
     value = Settings(api_keys=("k1",))
     monkeypatch.setattr(auth, "get_settings", lambda: value)
     monkeypatch.setattr(gateway, "get_settings", lambda: value)

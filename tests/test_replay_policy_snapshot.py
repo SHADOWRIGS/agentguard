@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from marshalix import config
-from marshalix.gateway import deps
-from marshalix.gateway.app import _process_case, _replay
-from marshalix.governor.dsl import Policy
+from marshall_x import config
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import _process_case, _replay
+from marshall_x.governor.dsl import Policy
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 

@@ -6,9 +6,9 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from marshalix.executor.engine import ExecutionEngine
-from marshalix.governor.sign import sign_decision
-from marshalix.models import ActionPlan, ActionStep, Decision, ExecutionStatus, Verdict
+from marshall_x.executor.engine import ExecutionEngine
+from marshall_x.governor.sign import sign_decision
+from marshall_x.models import ActionPlan, ActionStep, Decision, ExecutionStatus, Verdict
 
 KEY = b"a-real-secret"
 

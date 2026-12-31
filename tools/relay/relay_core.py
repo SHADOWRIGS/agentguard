@@ -417,7 +417,7 @@ def safe_path(root: pathlib.Path, rel: str, protected: tuple[str, ...], write: b
 
 # --------------------------------------------------------------------------- prompts
 
-SYSTEM = """You are one runner in a relay of AI models working on the Marshalix repository \
+SYSTEM = """You are one runner in a relay of AI models working on the Marshall X repository \
 (runtime governance for AI agents). Other models worked before you and others continue after \
 you. The single source of truth is HANDOFF.md. Follow the "Решения пользователя" section \
 in it strictly. Never ask to merge into main, never touch secrets, never act outside the repo.

@@ -9,10 +9,10 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix_guard.api import create_app
-from marshalix_guard.mcp_proxy import Interceptor
-from marshalix_guard.policy import Decision, Policy, ToolCall, resolve_in_root
-from marshalix_guard.sandbox import SandboxServer, parse_uid_range, run_serve
+from marshall_x_guard.api import create_app
+from marshall_x_guard.mcp_proxy import Interceptor
+from marshall_x_guard.policy import Decision, Policy, ToolCall, resolve_in_root
+from marshall_x_guard.sandbox import SandboxServer, parse_uid_range, run_serve
 
 from test_egress_sandbox import _serve, _session
 
@@ -130,7 +130,7 @@ def test_policy_rejects_bad_user_roots(bad):
 
 
 def test_api_and_proxy_pass_path_args(tmp_path):
-    client = TestClient(create_app(Policy.from_file(POLICY), audit_path=str(tmp_path / "a.jsonl"), telegram=None))
+    client = TestClient(create_app(Policy.from_file(POLICY), audit_path=str(tmp_path / "a.jsonl"), telegram=None, insecure_dev=True))
     r = client.post("/v1/evaluate", json={"user_id": "alice", "server": "filesystem", "tool": "copy_file",
                                           "action_class": "write", "server_risk": "low", "path_args": ["from"],
                                           "arguments": {"from": "/workspace/bob/a"}})
@@ -155,7 +155,7 @@ root_only = pytest.mark.skipif(os.geteuid() != 0 or sys.platform != "linux", rea
 
 @pytest.fixture()
 def base():
-    d = Path(tempfile.mkdtemp(prefix="marshalix-uid-"))
+    d = Path(tempfile.mkdtemp(prefix="marshall-x-uid-"))
     d.chmod(0o711)       # как /workspace в образе: войти можно, перечислить чужие нельзя
     yield d
     shutil.rmtree(d, ignore_errors=True)

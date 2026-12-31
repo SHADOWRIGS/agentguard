@@ -3,21 +3,21 @@ from __future__ import annotations
 
 import os
 
-os.environ.setdefault("MARSHALIX_AGENT_BUDGET_USD", "1000.0")
+os.environ.setdefault("MARSHALL_X_AGENT_BUDGET_USD", "1000.0")
 
 from fastapi.testclient import TestClient
 
-from marshalix.discovery.graph import AccessGraph, AgentEdge
-from marshalix.governor.capability_tokens import CapabilityTokenIssuer
-from marshalix.governor.shadow_replay import run_shadow_replay
-from marshalix.remediation.rag_integrity import (
+from marshall_x.discovery.graph import AccessGraph, AgentEdge
+from marshall_x.governor.capability_tokens import CapabilityTokenIssuer
+from marshall_x.governor.shadow_replay import run_shadow_replay
+from marshall_x.remediation.rag_integrity import (
     check_numeric_grounding,
     check_rag_document_integrity,
 )
-from marshalix.resilience.cost_guard import AgentCostGuard
-from marshalix.resilience.rate_limiter import TenantRateLimiter
-from marshalix.risk_engine.behavioral import BehavioralAnomalyDetector
-from marshalix.vault.ed25519_signer import Ed25519VaultSigner
+from marshall_x.resilience.cost_guard import AgentCostGuard
+from marshall_x.resilience.rate_limiter import TenantRateLimiter
+from marshall_x.risk_engine.behavioral import BehavioralAnomalyDetector
+from marshall_x.vault.ed25519_signer import Ed25519VaultSigner
 
 
 # --- capability tokens: TOCTOU / replay / tamper ---
@@ -100,7 +100,7 @@ def test_shadow_replay_counts_diffs():
 
 # --- gateway: policy-independent runtime guards ---
 def _client():
-    from marshalix.gateway.runtime_app import app
+    from marshall_x.gateway.runtime_app import app
     return TestClient(app)
 
 
@@ -119,14 +119,21 @@ def test_gateway_rag_poison_denied():
     assert body["verdict"] == "DENY" and body["matched_rule"] == "POISONED_RAG_DOCUMENT"
 
 
-def test_gateway_rate_limit_denies_after_capacity():
+def test_gateway_rate_limit_denies_after_capacity(monkeypatch):
+    # Refill near zero: with the default 10/s refill the result depended on how
+    # fast 22 requests ran (it went green or red with machine load).
+    from marshall_x.gateway import runtime_app
+
+    monkeypatch.setenv("MARSHALL_X_RATE_CAPACITY", "20")
+    monkeypatch.setenv("MARSHALL_X_RATE_PER_SEC", "0.0001")
+    runtime_app.reset_runtime()
     c = _client()
-    # module RATE_LIMITER capacity=20; a fresh key gets 20 allows then DENY
     verdicts = []
     for _ in range(22):
         r = c.post("/v1/evaluate", json={"agent_id": "rl-agent", "intent": "rl.unique.key", "args": {}})
         verdicts.append(r.json()["matched_rule"])
-    assert "RATE_LIMIT_EXCEEDED" in verdicts
+    runtime_app.reset_runtime()
+    assert verdicts.count("RATE_LIMIT_EXCEEDED") == 2, verdicts  # exactly capacity, then refused
 
 
 def test_gateway_execute_rejects_bad_token():

@@ -7,12 +7,12 @@ from pathlib import Path
 
 import pytest
 
-from marshalix.discovery.__main__ import main
-from marshalix.discovery.inventory import build_inventory, load_registry
-from marshalix.discovery.models import Category, RegistryStatus
-from marshalix.discovery.report import record_in_vault, summary, to_markdown
-from marshalix.discovery.signatures import default_signatures
-from marshalix.vault.store import VaultStore
+from marshall_x.discovery.__main__ import main
+from marshall_x.discovery.inventory import build_inventory, load_registry
+from marshall_x.discovery.models import Category, RegistryStatus
+from marshall_x.discovery.report import record_in_vault, summary, to_markdown
+from marshall_x.discovery.signatures import default_signatures
+from marshall_x.vault.store import VaultStore
 
 FIX = Path(__file__).parent / "fixtures" / "discovery"
 CHROME = "Mozilla/5.0 (Macintosh) Chrome/140"

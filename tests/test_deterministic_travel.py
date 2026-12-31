@@ -6,8 +6,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from marshalix.governor.engine import GovernorEngine
-from marshalix.models import DebateOutput, EvidenceBundle, Fact, Role, Verdict
+from marshall_x.governor.engine import GovernorEngine
+from marshall_x.models import DebateOutput, EvidenceBundle, Fact, Role, Verdict
 
 POLICIES_DIR = str(Path(__file__).resolve().parent.parent / "policies")
 

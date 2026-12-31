@@ -7,8 +7,8 @@ import asyncio
 import json
 from pathlib import Path
 
-from marshalix import config
-from marshalix.gateway import approvals, deps
+from marshall_x import config
+from marshall_x.gateway import approvals, deps
 from tests.live_env import set_live_env
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -23,10 +23,10 @@ def _reset():
 def test_pending_item_carries_evidence_and_debate(monkeypatch):
     # Force live mode so a self-asserted ALLOW escalates and lands in the queue.
     set_live_env(monkeypatch)
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "k1")
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "k1")
     _reset()
     try:
-        from marshalix.gateway.app import _process_case
+        from marshall_x.gateway.app import _process_case
 
         with (FIXTURES / "suspicious_token_input.json").open() as f:
             suspicious = json.load(f)

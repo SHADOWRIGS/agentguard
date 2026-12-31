@@ -1,4 +1,4 @@
-"""Shared test fixtures for Marshalix."""
+"""Shared test fixtures for Marshall X."""
 
 from __future__ import annotations
 
@@ -7,13 +7,13 @@ from pathlib import Path
 
 import pytest
 
-from marshalix.debate.orchestrator import DebateOrchestrator
-from marshalix.evidence.bundle import EvidenceCollector
-from marshalix.executor.engine import ExecutionEngine
-from marshalix.governor.dsl import load_policy, Policy
-from marshalix.governor.engine import GovernorEngine
-from marshalix.models import Case, EvidenceBundle, Fact, Role
-from marshalix.vault.store import VaultStore
+from marshall_x.debate.orchestrator import DebateOrchestrator
+from marshall_x.evidence.bundle import EvidenceCollector
+from marshall_x.executor.engine import ExecutionEngine
+from marshall_x.governor.dsl import load_policy, Policy
+from marshall_x.governor.engine import GovernorEngine
+from marshall_x.models import Case, EvidenceBundle, Fact, Role
+from marshall_x.vault.store import VaultStore
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 POLICIES_DIR = Path(__file__).parent.parent / "policies"

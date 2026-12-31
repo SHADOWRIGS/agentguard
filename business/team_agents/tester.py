@@ -1,10 +1,10 @@
-"""Tester Agent — generates and runs tests for Marshalix components."""
+"""Tester Agent — generates and runs tests for Marshall X components."""
 from __future__ import annotations
 
 from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
-You are the Tester Agent for Marshalix. Your role is to ensure code quality through
+You are the Tester Agent for Marshall X. Your role is to ensure code quality through
 comprehensive testing.
 
 Guidelines:
@@ -117,7 +117,7 @@ class TesterAgent(BaseAgent):
     def _analyze_coverage(self, task: str, ctx: dict) -> dict:
         return {
             "type": "coverage_analysis",
-            "command": "pytest --cov=marshalix --cov-report=term-missing",
+            "command": "pytest --cov=marshall_x --cov-report=term-missing",
             "target_coverage": ctx.get("target", 80),
             "gaps": ctx.get("gaps", []),
         }

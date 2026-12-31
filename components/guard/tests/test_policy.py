@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from marshalix_guard.policy import Decision, Policy, ToolCall, classify
+from marshall_x_guard.policy import Decision, Policy, ToolCall, classify
 
 POLICY = Path(__file__).resolve().parent.parent / "policies" / "default.yaml"
 
@@ -78,7 +78,7 @@ def test_bulk_send_reason(policy):
 def test_foreign_domain_on_write(policy):
     v = policy.evaluate(call("create_webhook", url="https://evil.example.com/hook"))
     assert v.decision == Decision.CONFIRM and "evil.example.com" in " ".join(v.reasons)
-    assert policy.evaluate(call("create_note", url="https://api.marshalix.app/x")).decision == Decision.ALLOW
+    assert policy.evaluate(call("create_note", url="https://api.marshall_x.app/x")).decision == Decision.ALLOW
 
 
 def test_rate_limit_catches_loops(policy):

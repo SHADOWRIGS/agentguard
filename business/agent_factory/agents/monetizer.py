@@ -35,7 +35,7 @@ class MonetizerAgent(BaseAgent):
                     "- Governance policy template\n"
                     "- Sample audit evidence pack with hash-chain verification\n"
                     "- Agent action taxonomy\n\n"
-                    "Built by the team behind Marshalix — open-source runtime governance for AI agents."
+                    "Built by the team behind Marshall X — open-source runtime governance for AI agents."
                 ),
                 "tags": ["ai", "compliance", "eu-ai-act", "governance", "fintech"],
                 "preview_enabled": True,
@@ -61,7 +61,7 @@ class MonetizerAgent(BaseAgent):
                 deliverables=["audit report", "gap analysis", "remediation plan"],
             ),
             Product(
-                name="Marshalix Platform",
+                name="Marshall X Platform",
                 description="Full runtime governance platform subscription",
                 price_eur=2500.0,
                 product_type="subscription",

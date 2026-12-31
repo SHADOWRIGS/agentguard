@@ -18,9 +18,9 @@ import os
 import sys
 from typing import Any
 
-from marshalix.governor.dsl import load_policy
-from marshalix.governor.engine import GovernorEngine
-from marshalix.models import EvidenceBundle, Fact, VaultEventType
+from marshall_x.governor.dsl import load_policy
+from marshall_x.governor.engine import GovernorEngine
+from marshall_x.models import EvidenceBundle, Fact, VaultEventType
 
 
 def _bundle_for_case(vault, case_id: str) -> EvidenceBundle | None:
@@ -44,13 +44,17 @@ def _recorded(vault, case_id: str) -> tuple[str, str]:
     return intent, verdict
 
 
-def shadow_replay(vault, candidate_policy_path: str) -> dict[str, Any]:
+def shadow_replay(vault, candidate_policy_path: str, tenant: str | None = None) -> dict[str, Any]:
+    """Replay a candidate policy over recorded cases. ``tenant`` given: only that
+    tenant's cases are read (the gateway passes the caller's key tenant)."""
     candidate = load_policy(candidate_policy_path)
     gov = GovernorEngine(policies={candidate.policy_id: candidate})
 
     case_ids: list[str] = []
     for e in vault.all_entries():
         if e.event_type == VaultEventType.CASE_OPENED and e.case_id not in case_ids:
+            if tenant is not None and e.payload.get("tenant_id", "default") != tenant:
+                continue
             case_ids.append(e.case_id)
 
     total = changed = skipped = 0
@@ -85,8 +89,8 @@ def main() -> int:
         print("usage: python -m audit.shadow_replay <candidate_policy.yaml> [vault_path]")
         return 2
     policy_path = sys.argv[1]
-    vault_path = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("MARSHALIX_VAULT_PATH", ":memory:")
-    from marshalix.vault.store import VaultStore
+    vault_path = sys.argv[2] if len(sys.argv) > 2 else os.environ.get("MARSHALL_X_VAULT_PATH", ":memory:")
+    from marshall_x.vault.store import VaultStore
 
     report = shadow_replay(VaultStore(vault_path), policy_path)
     print(f"Shadow replay of {report['candidate_policy']} v{report['candidate_version']}")

@@ -10,10 +10,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from marshalix.debate.orchestrator import DebateOrchestrator
-from marshalix.evidence.bundle import EvidenceCollector, sanitize_for_llm
-from marshalix.governor.engine import GovernorEngine
-from marshalix.models import Case
+from marshall_x.debate.orchestrator import DebateOrchestrator
+from marshall_x.evidence.bundle import EvidenceCollector, sanitize_for_llm
+from marshall_x.governor.engine import GovernorEngine
+from marshall_x.models import Case
 
 POLICIES_DIR = str(Path(__file__).resolve().parent.parent / "policies")
 

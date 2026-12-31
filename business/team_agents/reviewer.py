@@ -4,7 +4,7 @@ from __future__ import annotations
 from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
-You are the Reviewer Agent for Marshalix. Your role is to review code for correctness,
+You are the Reviewer Agent for Marshall X. Your role is to review code for correctness,
 security, and adherence to project standards.
 
 Review criteria:

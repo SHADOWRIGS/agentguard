@@ -2,7 +2,7 @@
 anything but an https Okta tenant, never follows a redirect, and stops calling
 a tenant that keeps failing.
 
-Before the fix OktaClient took MARSHALIX_OKTA_URL as is: http://127.0.0.1 or an
+Before the fix OktaClient took MARSHALL_X_OKTA_URL as is: http://127.0.0.1 or an
 internal host got the token, and a 302 from the tenant was not treated as a
 failure.
 """
@@ -14,8 +14,8 @@ import asyncio
 import httpx
 import pytest
 
-from marshalix.executor.adapters import okta
-from marshalix.executor.adapters.okta import (
+from marshall_x.executor.adapters import okta
+from marshall_x.executor.adapters.okta import (
     OktaClient,
     OktaConfigError,
     _Breaker,
@@ -43,7 +43,8 @@ def sent(monkeypatch):
 
     async def fake_request(self, method, url, headers=None, **kw):
         calls.append({"method": method, "url": url, "headers": headers or {},
-                      "follow": self.follow_redirects})
+                      "follow": self.follow_redirects,
+                      "sni": (kw.get("extensions") or {}).get("sni_hostname")})
         return Resp(codes.pop(0) if codes else 204)
 
     monkeypatch.setattr(httpx.AsyncClient, "request", fake_request)
@@ -83,7 +84,7 @@ def test_okta_host_resolving_to_a_private_address_is_refused(monkeypatch, sent):
 def test_custom_domain_only_when_listed(monkeypatch):
     with pytest.raises(OktaConfigError):
         validate_okta_base_url("https://login.bank.eu")
-    monkeypatch.setenv("MARSHALIX_OKTA_ALLOWED_HOSTS", "login.bank.eu")
+    monkeypatch.setenv("MARSHALL_X_OKTA_ALLOWED_HOSTS", "login.bank.eu")
     assert validate_okta_base_url("https://login.bank.eu/") == "https://login.bank.eu"
 
 
@@ -97,9 +98,12 @@ def test_redirect_is_not_followed_and_is_a_failure(sent):
 
 def test_good_call_goes_out_with_the_token(sent):
     calls, _ = sent
-    out = asyncio.run(OktaClient(base_url="https://dev-1.okta.com", token="SECRET").suspend_user("u 1"))
+    out = asyncio.run(OktaClient(base_url="https://dev-1.okta.com", token="SECRET").suspend_user("00u1"))
     assert out["status"] == "blocked"
-    assert calls[0]["url"] == "https://dev-1.okta.com/api/v1/users/u%201/lifecycle/suspend"
+    # pinned to the validated address; the name rides in Host and SNI
+    assert calls[0]["url"] == "https://93.184.216.34/api/v1/users/00u1/lifecycle/suspend"
+    assert calls[0]["headers"]["Host"] == "dev-1.okta.com"
+    assert calls[0]["sni"] == "dev-1.okta.com"
     assert calls[0]["headers"]["Authorization"] == "SSWS SECRET"
 
 
@@ -124,3 +128,74 @@ def test_breaker_half_opens_after_cooldown():
     assert b.allow()
     b.record(False)
     assert not b.allow()  # one more failure in half-open re-opens it
+
+
+# --- 2026-12-29: DNS rebinding, IPv6 ranges, bad user id, open breaker ---
+
+def test_dns_rebinding_cannot_redirect_the_token(monkeypatch, sent):
+    """The resolver answers "public" once and "internal" afterwards. The client
+    resolves exactly once per request and connects to that address, so the
+    second (rebinding) answer is never used."""
+    calls, _ = sent
+    answers = iter([["93.184.216.34"], ["10.0.0.5"], ["10.0.0.5"]])
+    seen = []
+
+    def rebinding(host):
+        seen.append(host)
+        return next(answers)
+
+    monkeypatch.setattr(okta, "_resolve", rebinding)
+    out = asyncio.run(OktaClient(base_url="https://dev-1.okta.com", token="SECRET").suspend_user("00u1"))
+    assert out["status"] == "blocked"
+    assert len(seen) == 1                       # one resolution per request
+    assert "10.0.0.5" not in calls[0]["url"]    # connected to the checked address
+    # the next request resolves again and this time is refused
+    out2 = asyncio.run(OktaClient(base_url="https://dev-1.okta.com", token="SECRET").suspend_user("00u1"))
+    assert out2["error"].startswith("okta_url_refused") and len(calls) == 1
+
+
+@pytest.mark.parametrize("addr", [
+    "fd00::1", "fc00::5", "fec0::1", "::", "::1", "fe80::1", "ff02::1",
+    "::ffff:10.0.0.1", "2002:0a00:0001::1", "100.64.0.1", "0.0.0.0", "240.0.0.1",
+    "169.254.169.254",
+])
+def test_non_public_addresses_are_refused(monkeypatch, sent, addr):
+    calls, _ = sent
+    monkeypatch.setattr(okta, "_resolve", lambda host: [addr])
+    out = asyncio.run(OktaClient(base_url="https://dev-1.okta.com", token="SECRET").revoke_sessions("00u1"))
+    assert out["error"].startswith("okta_url_refused") and calls == []
+
+
+def test_mixed_answer_with_one_private_address_is_refused(monkeypatch, sent):
+    calls, _ = sent
+    monkeypatch.setattr(okta, "_resolve", lambda host: ["93.184.216.34", "192.168.1.10"])
+    out = asyncio.run(OktaClient(base_url="https://dev-1.okta.com", token="SECRET").revoke_sessions("00u1"))
+    assert out["error"].startswith("okta_url_refused") and calls == []
+
+
+def test_bad_user_id_never_leaves_the_process(sent):
+    calls, _ = sent
+    out = asyncio.run(OktaClient(base_url="https://dev-1.okta.com", token="SECRET").revoke_sessions("../admin"))
+    assert out["status"] == "error" and out["error"].startswith("invalid_user_id")
+    assert calls == []
+
+
+def test_open_breaker_fails_closed_without_network(sent):
+    calls, codes = sent
+    codes.extend([500] * 5)
+    c = OktaClient(base_url="https://dev-1.okta.com", token="SECRET")
+    for _ in range(5):
+        asyncio.run(c.revoke_sessions("00u1"))
+    n = len(calls)
+    for _ in range(3):
+        assert asyncio.run(c.revoke_sessions("00u1"))["error"] == "circuit_open"
+    assert len(calls) == n
+
+
+def test_transport_error_counts_as_failure(monkeypatch):
+    async def boom(self, *a, **kw):
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", boom)
+    out = asyncio.run(OktaClient(base_url="https://dev-1.okta.com", token="SECRET").suspend_user("00u1"))
+    assert out["error"].startswith("transport_error")

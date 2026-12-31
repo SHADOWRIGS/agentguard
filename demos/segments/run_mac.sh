@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Segment stands on your Mac: every segment, layer and class, with model-written attacks.
 #   bash demos/segments/run_mac.sh
-# Keys (optional) come from ~/.marshalix/keys.env; a provider runs only if its key is set.
+# Keys (optional) come from ~/.marshall-x/keys.env; a provider runs only if its key is set.
 # Keys are read from the environment only and are never printed or written to the report.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-if [ -f "$HOME/.marshalix/keys.env" ]; then set -a; . "$HOME/.marshalix/keys.env"; set +a; fi
+if [ -f "$HOME/.marshall-x/keys.env" ]; then set -a; . "$HOME/.marshall-x/keys.env"; set +a; fi
 python3 -m pip install -q -e . pytest >/dev/null
 
 # The strongest local models that fit this Mac's memory.

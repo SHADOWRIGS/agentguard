@@ -14,12 +14,12 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import approvals, deps
-from marshalix.gateway.app import app
-from marshalix.governor.dsl import Policy, load_policies_dir, load_policy
-from marshalix.governor.engine import GovernorEngine, strictest
-from marshalix.models import Decision, EvidenceBundle, Fact, VaultEventType, Verdict
+from marshall_x import config as cfg
+from marshall_x.gateway import approvals, deps
+from marshall_x.gateway.app import app
+from marshall_x.governor.dsl import Policy, load_policies_dir, load_policy
+from marshall_x.governor.engine import GovernorEngine, strictest
+from marshall_x.models import Decision, EvidenceBundle, Fact, VaultEventType, Verdict
 
 POLICY = {
     "policy": "POL-TEST-STEER",
@@ -112,10 +112,10 @@ def test_existing_policies_keep_their_hash():
 @pytest.fixture
 def client(monkeypatch, tmp_path: Path):
     (tmp_path / "POL-TEST-STEER.yaml").write_text(yaml.safe_dump(POLICY))
-    monkeypatch.setenv("MARSHALIX_POLICIES_DIR", str(tmp_path))
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "agent-key,other-key")
-    monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", "approver-key")
-    monkeypatch.setenv("MARSHALIX_CONFIRM_KEYS", "anna-key")
+    monkeypatch.setenv("MARSHALL_X_POLICIES_DIR", str(tmp_path))
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "agent-key,other-key")
+    monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", "approver-key")
+    monkeypatch.setenv("MARSHALL_X_CONFIRM_KEYS", "anna-key")
     cfg._settings = None
     deps.reset_all()
     yield TestClient(app)
@@ -160,7 +160,7 @@ def test_gateway_confirm_waits_then_runs_on_confirmation(client):
 
 
 def test_the_agent_cannot_confirm_itself(client, monkeypatch):
-    monkeypatch.setenv("MARSHALIX_CONFIRM_KEYS", "anna-key,agent-key")
+    monkeypatch.setenv("MARSHALL_X_CONFIRM_KEYS", "anna-key,agent-key")
     cfg._settings = None
     out = _submit(client, score=60)
     r = client.post(f"/api/confirmations/{out['case_id']}", json={"approved": True}, headers={"X-API-Key": "agent-key"})
@@ -209,8 +209,8 @@ def test_rule_level_modes_work_with_the_policy_wide_mode(monkeypatch, tmp_path):
     # Policy "mode" (whole policy) and steer_if / confirm_if (single rules) are two layers.
     policy = {**POLICY, "mode": "guide", "guide_to": "Use the fraud team queue."}
     (tmp_path / "POL-TEST-STEER.yaml").write_text(yaml.safe_dump(policy))
-    monkeypatch.setenv("MARSHALIX_POLICIES_DIR", str(tmp_path))
-    monkeypatch.delenv("MARSHALIX_API_KEYS", raising=False)
+    monkeypatch.setenv("MARSHALL_X_POLICIES_DIR", str(tmp_path))
+    monkeypatch.delenv("MARSHALL_X_API_KEYS", raising=False)
     cfg._settings = None
     deps.reset_all()
     try:

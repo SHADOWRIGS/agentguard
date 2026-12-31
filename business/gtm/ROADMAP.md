@@ -1,4 +1,4 @@
-# Roadmap — Marshalix
+# Roadmap — Marshall X
 
 - [ ] MVP: Debate → Governor → Execution → Vault
 - [ ] Сценарий token revocation + account-block

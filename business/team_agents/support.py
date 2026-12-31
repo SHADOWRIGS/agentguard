@@ -4,7 +4,7 @@ from __future__ import annotations
 from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
-You are the Support Agent for Marshalix. Your role is to help users resolve issues,
+You are the Support Agent for Marshall X. Your role is to help users resolve issues,
 answer questions, and maintain the knowledge base.
 
 Guidelines:
@@ -62,7 +62,7 @@ class SupportAgent(BaseAgent):
         return {
             "type": "troubleshooting",
             "steps": [
-                {"step": 1, "action": "Check application logs", "command": "docker compose logs marshalix"},
+                {"step": 1, "action": "Check application logs", "command": "docker compose logs marshall_x"},
                 {"step": 2, "action": "Verify health endpoint", "command": "curl http://localhost:8000/api/health"},
                 {"step": 3, "action": "Check database connectivity", "command": "docker compose logs postgres"},
                 {"step": 4, "action": "Verify environment variables", "command": "docker compose config"},
@@ -104,7 +104,7 @@ class SupportAgent(BaseAgent):
             "type": "faq",
             "entries": [
                 {
-                    "q": "What is Marshalix?",
+                    "q": "What is Marshall X?",
                     "a": "A runtime governance layer that ensures AI agent actions comply with organizational policies through debate, deterministic evaluation, and auditable execution.",
                 },
                 {
@@ -128,7 +128,7 @@ class SupportAgent(BaseAgent):
                     "a": "Yes. Extend BaseAdapter, register in the allowlist, and add to ADAPTER_REGISTRY. See docs/CUSTOM_ADAPTERS.md.",
                 },
                 {
-                    "q": "What data does Marshalix store?",
+                    "q": "What data does Marshall X store?",
                     "a": "Evidence bundles (with PII redacted), debate outputs, decisions, and execution results — all in the Vault with hash-chain integrity.",
                 },
             ],

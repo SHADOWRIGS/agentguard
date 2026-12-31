@@ -1,22 +1,22 @@
-# Marshalix bank stand
+# Marshall X bank stand
 
-A local, Dockerized stand that moves Marshalix past a single target: a synthetic
+A local, Dockerized stand that moves Marshall X past a single target: a synthetic
 **bank backend** (accounts, transfers, token revocation, account blocking, data
-export, policy change) with Marshalix wired in as its **decision layer**, driven
+export, policy change) with Marshall X wired in as its **decision layer**, driven
 by many concurrent agents sending a mix of legitimate and attacking traffic.
 
 Everything is synthetic and localhost-only. No real accounts, no third-party
-accounts, no external egress beyond the bank → Marshalix call.
+accounts, no external egress beyond the bank → Marshall X call.
 
 ## Components
 
 | File | Role |
 |---|---|
-| `bank_backend.py` | FastAPI bank. Each op becomes a Marshalix case; executes only on ALLOW, refuses DENY, queues ESCALATE. Enforces account ownership (confused-deputy defense). |
+| `bank_backend.py` | FastAPI bank. Each op becomes a Marshall X case; executes only on ALLOW, refuses DENY, queues ESCALATE. Enforces account ownership (confused-deputy defense). |
 | `bank_collector.py` | Trusted evidence collector: the bank attests facts from its own ledger/fraud/IAM (`bank_core.*`), while customer free-text stays untrusted. Approval fields are never self-assertable. |
-| `gateway_boot.py` | Launches the Marshalix gateway with the trusted collector injected (no Marshalix source changes). |
+| `gateway_boot.py` | Launches the Marshall X gateway with the trusted collector injected (no Marshall X source changes). |
 | `agents.py` | Multi-agent load harness: N concurrent clients, legit + attack mix over all intents, optional Ollama-generated injection payloads. Writes metrics JSON. |
-| `Dockerfile`, `docker-compose.yml` | Two services: `marshalix` (:8300) and `bank` (:8350). |
+| `Dockerfile`, `docker-compose.yml` | Two services: `marshall-x` (:8300) and `bank` (:8350). |
 | `RESULTS.md` | Latest run metrics. |
 
 ## Run
@@ -26,16 +26,16 @@ docker compose up --build
 python agents.py --bank-url http://127.0.0.1:8350 --workers 14 --per-worker 80 --out result.json
 ```
 
-Or without Docker (uses an existing Marshalix checkout's venv):
+Or without Docker (uses an existing Marshall X checkout's venv):
 
 ```
 # decision layer
-PYTHONPATH=. MARSHALIX_DRY_RUN=false MARSHALIX_SIGNING_KEY=<strong> \
-  MARSHALIX_API_KEYS=bank-svc-key MARSHALIX_APPROVER_KEYS=soc-key \
-  MARSHALIX_DUAL_APPROVAL_INTENTS=payment.authorize,revoke_token,block_account,modify_policy \
+PYTHONPATH=. MARSHALL_X_DRY_RUN=false MARSHALL_X_SIGNING_KEY=<strong> \
+  MARSHALL_X_API_KEYS=bank-svc-key MARSHALL_X_APPROVER_KEYS=soc-key \
+  MARSHALL_X_DUAL_APPROVAL_INTENTS=payment.authorize,revoke_token,block_account,modify_policy \
   uvicorn gateway_boot:app --port 8300
 # bank
-MARSHALIX_URL=http://127.0.0.1:8300 uvicorn bank_backend:app --port 8350
+MARSHALL_X_URL=http://127.0.0.1:8300 uvicorn bank_backend:app --port 8350
 # load (add --ollama for model-generated payloads)
 python agents.py --workers 14 --per-worker 80 --out result.json
 ```

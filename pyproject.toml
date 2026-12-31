@@ -1,5 +1,5 @@
 [project]
-name = "marshalix"
+name = "marshall-x"
 version = "0.1.0"
 description = "Runtime governance layer for AI agents in regulated industries"
 requires-python = ">=3.12"
@@ -18,8 +18,7 @@ dependencies = [
 # or SQLite). Kept as an extra for the planned Postgres / Redis / S3 backends so
 # the production image does not ship unused drivers.
 storage = [
-    "sqlalchemy>=2.0.0",
-    "asyncpg>=0.30.0",
+    "psycopg[binary]>=3.2",
     "redis>=5.0.0",
     "boto3>=1.35.0",
 ]
@@ -27,6 +26,13 @@ dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
     "ruff>=0.8.0",
+    # the detector test retrains the classifier to check its held-out floor
+    "numpy>=1.26",
+    # Cedar engine for the policy-export differential check
+    "cedarpy>=4.1",
+    # real LangGraph run of the governed tools (tests/test_agent_pack.py)
+    "langgraph>=1.0",
+    "langchain-core>=1.0",
 ]
 
 [build-system]

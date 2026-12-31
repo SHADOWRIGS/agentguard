@@ -7,9 +7,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
 
 
 @pytest.fixture(autouse=True)
@@ -20,7 +20,7 @@ def _reset():
 
 
 def test_pii_redacted_before_vault(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
     c = TestClient(app)

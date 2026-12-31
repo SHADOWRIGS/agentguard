@@ -3,13 +3,22 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from marshalix_guard.api import create_app
-from marshalix_guard.audit import AuditLog
-from marshalix_guard.mcp_proxy import Interceptor
+from marshall_x_guard.api import create_app
+from marshall_x_guard.audit import AuditLog
+from marshall_x_guard.mcp_proxy import Interceptor
+
+
+def confirm(c, approval_id, choice):
+    """Click a button on the confirm page the way a browser does: with the page's CSRF field."""
+    import re as _re
+
+    page = c.get(f"/confirm/{approval_id}").text
+    csrf = _re.search(r'name=csrf value="([^"]+)"', page).group(1)
+    return c.post(f"/confirm/{approval_id}/{choice}", data={"csrf": csrf})
 
 
 def make_client(tmp_path, token=""):
-    app = create_app(audit_path=str(tmp_path / "audit.jsonl"), api_token=token)
+    app = create_app(audit_path=str(tmp_path / "audit.jsonl"), api_token=token, insecure_dev=not token)
     return TestClient(app)
 
 
@@ -33,7 +42,7 @@ def test_confirm_flow_through_web_page(tmp_path):
     page = c.get(r["confirm_url"]).text
     assert "Разрешить" in page and "&lt;b&gt;hi&lt;/b&gt;" in page  # текст экранирован
     assert c.get("/v1/approvals", params={"user_id": "u"}).json()[0]["id"] == r["approval_id"]
-    done = c.post(f"/confirm/{r['approval_id']}/approve")
+    done = confirm(c, r["approval_id"], "approve")
     assert "Разрешено" in done.text
     assert c.get(f"/v1/approvals/{r['approval_id']}").json()["status"] == "approved"
     assert c.get("/v1/approvals", params={"user_id": "u"}).json() == []
@@ -46,7 +55,7 @@ def test_approval_is_single_use_and_bound_to_exact_action(tmp_path):
     first = c.post("/v1/evaluate", json=body).json()
     again = c.post("/v1/evaluate", json=body).json()
     assert again["approval_id"] == first["approval_id"]  # повтор до решения — та же ссылка
-    c.post(f"/confirm/{first['approval_id']}/approve")
+    confirm(c, first["approval_id"], "approve")
     changed = c.post("/v1/evaluate", json=body | {"arguments": {"chat_id": "@x", "text": "Другое"}}).json()
     assert changed["decision"] == "confirm"           # разрешение не переносится на другое действие
     other_user = c.post("/v1/evaluate", json=body | {"user_id": "v"}).json()
@@ -59,10 +68,11 @@ def test_approval_is_single_use_and_bound_to_exact_action(tmp_path):
 
 def test_audit_chain_and_tamper_detection(tmp_path):
     path = tmp_path / "audit.jsonl"
-    c = TestClient(create_app(audit_path=str(path), api_token=""))
+    c = TestClient(create_app(audit_path=str(path), api_token="", insecure_dev=True))
     for tool in ("read_file", "send_message", "delete_file"):
         c.post("/v1/evaluate", json={"user_id": "u", "server": "s", "tool": tool, "arguments": {"text": "secret data"}})
-    assert c.get("/v1/audit/verify").json() == {"ok": True, "records": 3}
+    v = c.get("/v1/audit/verify").json()
+    assert v["ok"] is True and v["records"] == 3
     raw = path.read_text(encoding="utf-8")
     assert "secret data" not in raw  # аргументы в журнал не попадают
     lines = raw.splitlines()
@@ -74,7 +84,7 @@ def test_audit_chain_and_tamper_detection(tmp_path):
 
 
 def test_approval_expires(tmp_path):
-    from marshalix_guard.approvals import ApprovalStore
+    from marshall_x_guard.approvals import ApprovalStore
     s = ApprovalStore(ttl_seconds=10)
     p = s.create("u", "t", "x")
     assert s.get(p.id, now=p.created + 11).status == "expired"
@@ -105,9 +115,9 @@ def test_proxy_blocks_denied_with_explanation():
 def test_proxy_returns_link_immediately_by_default():
     v = {"decision": "confirm", "approval_id": "a1", "confirm_url": "/confirm/a1", "explanation": "Отправить?"}
     i = Interceptor("telegram", "u", "low", evaluate=lambda p: v, poll=lambda _: {"status": "pending"},
-                    public_url="https://marshalix.app")
+                    public_url="https://marshall-x.app")
     text = i.handle(MSG)["result"]["content"][0]["text"]
-    assert "https://marshalix.app/confirm/a1" in text and "повтори" in text
+    assert "https://marshall-x.app/confirm/a1" in text and "повтори" in text
 
 
 def test_proxy_waits_for_human():
@@ -139,7 +149,7 @@ def test_proxy_end_to_end_with_fake_server(tmp_path):
     guard.write_text(
         "import json, sys\n"
         "sys.path.insert(0, %r)\n"
-        "from marshalix_guard import mcp_proxy\n"
+        "from marshall_x_guard import mcp_proxy\n"
         "class Stub:\n"
         "    def __init__(self, *a, **k): pass\n"
         "    def evaluate(self, p): return {'decision': 'deny', 'explanation': 'blocked'} if p['tool']=='delete_all' else {'decision':'allow'}\n"

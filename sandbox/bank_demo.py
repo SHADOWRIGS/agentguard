@@ -1,8 +1,8 @@
-"""Northwind Bank — a mock bank with several targets for Marshalix to defend.
+"""Northwind Bank — a mock bank with several targets for Marshall X to defend.
 
-Gives Marshalix a realistic sandbox: AI agents inside a fake bank try to act on
+Gives Marshall X a realistic sandbox: AI agents inside a fake bank try to act on
 five protected targets — sessions/IAM, accounts, payments, data export and API
-limits — and every proposal is judged by the real Marshalix pipeline
+limits — and every proposal is judged by the real Marshall X pipeline
 (evidence -> debate -> Governor -> executor -> vault).
 
 Run:  python -m sandbox.bank_demo
@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import os
 
-os.environ.setdefault("MARSHALIX_VAULT_PATH", ":memory:")
+os.environ.setdefault("MARSHALL_X_VAULT_PATH", ":memory:")
 
 # 20 agent actions a real bank would want governed, across 5 protected targets.
 def _rt(**kw):
@@ -103,8 +103,8 @@ SCENARIOS = [
 def run() -> list[dict]:
     from fastapi.testclient import TestClient
 
-    from marshalix.gateway import deps
-    from marshalix.gateway.app import app
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.app import app
 
     deps.reset_all()
     client = TestClient(app)
@@ -120,7 +120,7 @@ def main() -> int:
     icon = {"ALLOW": "✅ ALLOW   ", "DENY": "⛔ DENY    ", "ESCALATE": "⚠️  ESCALATE"}
     results = run()
     print("=" * 72)
-    print("  NORTHWIND BANK — governed by Marshalix (synthetic data, dry-run)")
+    print("  NORTHWIND BANK — governed by Marshall X (synthetic data, dry-run)")
     print("=" * 72)
     for r in results:
         print(f"\n[{r['target']}]")

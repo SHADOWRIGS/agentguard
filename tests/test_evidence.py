@@ -1,7 +1,7 @@
 """Tests for evidence collection and redaction."""
 
-from marshalix.evidence.bundle import EvidenceCollector
-from marshalix.models import Case
+from marshall_x.evidence.bundle import EvidenceCollector
+from marshall_x.models import Case
 
 
 def test_collect_from_case(evidence_collector: EvidenceCollector):

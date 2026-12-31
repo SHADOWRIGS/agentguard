@@ -7,9 +7,9 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
+from marshall_x import config
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
 
 KEY_A = "key-acme"
 KEY_B = "key-globex"
@@ -17,8 +17,8 @@ KEY_B = "key-globex"
 
 @pytest.fixture
 def client(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_API_KEYS", f"{KEY_A},{KEY_B}")
-    monkeypatch.setenv("MARSHALIX_TENANT_KEYS", f"{KEY_A}:acme,{KEY_B}:globex")
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", f"{KEY_A},{KEY_B}")
+    monkeypatch.setenv("MARSHALL_X_TENANT_KEYS", f"{KEY_A}:acme,{KEY_B}:globex")
     config._settings = None
     for attr in ("_vault", "_evidence", "_debate", "_governor", "_executor"):
         setattr(deps, attr, None)
@@ -94,9 +94,9 @@ def test_cross_tenant_approval_is_404(monkeypatch):
     # distinct submit/approve keys per tenant so the self-approval rule doesn't
     # interfere with the approve path.
     acme_app, glx_sub, glx_app = "acme-app", "glx-sub", "glx-app"
-    monkeypatch.setenv("MARSHALIX_API_KEYS", f"{acme_app},{glx_sub},{glx_app}")
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", f"{acme_app},{glx_sub},{glx_app}")
     monkeypatch.setenv(
-        "MARSHALIX_TENANT_KEYS",
+        "MARSHALL_X_TENANT_KEYS",
         f"{acme_app}:acme,{glx_sub}:globex,{glx_app}:globex",
     )
     config._settings = None

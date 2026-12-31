@@ -161,7 +161,7 @@ async def test_docs_readme():
     agent = DocsAgent()
     result = await agent.execute("Generate a README")
     assert result.output["type"] == "readme"
-    assert result.output["sections"]["title"] == "Marshalix"
+    assert result.output["sections"]["title"] == "Marshall X"
 
 
 async def test_docs_api():
@@ -205,7 +205,7 @@ async def test_sales_competitive():
     agent = SalesAgent()
     result = await agent.execute("Competitive analysis")
     assert result.output["type"] == "competitive_analysis"
-    assert "Marshalix" in result.output["comparison"]
+    assert "Marshall X" in result.output["comparison"]
 
 
 async def test_sales_landing():

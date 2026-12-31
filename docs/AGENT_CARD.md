@@ -1,4 +1,4 @@
-# Agent Card (`marshalix/discovery/card.py`)
+# Agent Card (`marshall_x/discovery/card.py`)
 
 Паспорт агента: что агент **должен** делать по словам владельца, рядом с тем, что ему **разрешено**,
 что он **может** и что он **делал**. Всё, что выходит за паспорт, — расхождение с уровнем важности.
@@ -28,7 +28,7 @@ cards:
 
 | Что | Откуда | Расхождение | Важность |
 |---|---|---|---|
-| Разрешено | `MARSHALIX_AGENT_INTENTS` шлюза | разрешён любой интент (`*`, пусто, агента нет в списке) | высокая |
+| Разрешено | `MARSHALL_X_AGENT_INTENTS` шлюза | разрешён любой интент (`*`, пусто, агента нет в списке) | высокая |
 | | | разрешено больше, чем в паспорте | средняя |
 | Делал | записи `case_opened` в журнале (Vault) | просил интент вне паспорта (дрейф) | высокая |
 | Может | агент из discovery | широкий доступ к данным без `broad_access` | высокая |
@@ -46,11 +46,11 @@ cards:
 ## Запуск
 
 ```bash
-python -m marshalix.discovery --proxy-log proxy.jsonl --endpoint-log edr.jsonl --code ./export \
+python -m marshall_x.discovery --proxy-log proxy.jsonl --endpoint-log edr.jsonl --code ./export \
   --cards cards.yaml --vault vault.db --cards-json cards.json > report.md
 ```
 
-`--permitted-intents` по умолчанию берёт `MARSHALIX_AGENT_INTENTS`. Журнал открывается только для
+`--permitted-intents` по умолчанию берёт `MARSHALL_X_AGENT_INTENTS`. Журнал открывается только для
 чтения (SQLite `mode=ro`): проверка паспортов ничего в него не пишет. `card_hash` — отпечаток паспорта,
 чтобы решение могло сослаться на версию паспорта, на которую опиралось.
 

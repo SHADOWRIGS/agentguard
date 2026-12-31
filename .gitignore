@@ -17,3 +17,7 @@ build/
 # CI: итоги прогона атак стенда
 ci-results/
 data/
+
+# local run outputs
+marshall-x-demo/
+stand-detailed-result.json

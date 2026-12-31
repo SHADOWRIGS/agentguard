@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from marshalix.discovery.__main__ import main
-from marshalix.discovery.endpoint import scan_endpoint, script_of
-from marshalix.discovery.inventory import RegisteredAgent, build_inventory
-from marshalix.discovery.models import Category, RegistryStatus
-from marshalix.discovery.report import to_markdown
-from marshalix.discovery.signatures import default_signatures
+from marshall_x.discovery.__main__ import main
+from marshall_x.discovery.endpoint import scan_endpoint, script_of
+from marshall_x.discovery.inventory import RegisteredAgent, build_inventory
+from marshall_x.discovery.models import Category, RegistryStatus
+from marshall_x.discovery.report import to_markdown
+from marshall_x.discovery.signatures import default_signatures
 
 BOT = "from crewai import Agent\n\nagent = Agent(role='claims triage')  # long enough to hash\n"
 BOT_HASH = hashlib.sha256(BOT.encode()).hexdigest()

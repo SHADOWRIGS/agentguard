@@ -1,10 +1,10 @@
-# Marshalix
+# Marshall X
 
 > **Начинай с [`docs/MASTER_PLAN.md`](docs/MASTER_PLAN.md)**: решения владельца, статусы задач, конкуренты, что дальше.
 
 **Runtime governance for AI agents. Prove every decision.**
 
-Marshalix sits between an AI agent and the systems it acts on. For every action
+Marshall X sits between an AI agent and the systems it acts on. For every action
 the agent asks for, a deterministic Governor applies a versioned policy to
 frozen evidence, signs the verdict, and writes it to a hash-chained vault that
 an auditor can check and replay later, offline.
@@ -33,11 +33,11 @@ Evidence  →  Debate (3 roles)  →  Governor        →  Guards        →  Ex
   Concurrent approvals of one case execute once.
 - **Every decision is signed.** In live mode decisions are Ed25519-signed and
   can be checked offline with the public key
-  (`python -m marshalix.vault.verify_offline`).
+  (`python -m marshall_x.vault.verify_offline`).
 
 ## Live mode refuses insecure configuration
 
-With `MARSHALIX_DRY_RUN=false` the gateway will not start unless: the
+With `MARSHALL_X_DRY_RUN=false` the gateway will not start unless: the
 symmetric key is at least 32 random bytes with no template text; decisions are
 Ed25519 with a random seed; the vault is a file, not `:memory:`; API keys are
 set; and no reviewer private key sits on the server. See `.env.example`.
@@ -45,36 +45,44 @@ set; and no reviewer private key sits on the server. See `.env.example`.
 The vault refuses to open if its records exist but its integrity checkpoint is
 missing or corrupt (a cut tail cannot be accepted as the whole trail).
 Re-baselining is an explicit operator command:
-`python -m marshalix.vault.store --rebaseline <path>`.
+`python -m marshall_x.vault.store --rebaseline <path>`.
 
 ## What is real today, and what is not
 
-Stated plainly, so nobody discovers it during a pilot:
+Stated plainly, so nobody discovers it during a pilot. Full version:
+[`docs/WHAT_IT_DOES.md`](docs/WHAT_IT_DOES.md); the category checklist is
+[`docs/CAPABILITY_MAP.md`](docs/CAPABILITY_MAP.md).
 
 | Area | State |
 |---|---|
-| Okta (revoke sessions, suspend user) | Real connector, https Okta domains only, no redirects, circuit breaker. `revoke_token` ends **all** of a user's sessions: Okta has no per-token revoke there |
-| SIEM (Splunk) | Mock. Wired with the customer's credentials during a pilot |
-| Payment, data export, rate limit | Policies decide, but there is no connector: the executor refuses to act |
-| Evidence | Comes from the request body. Live mode escalates an ALLOW that rests only on the agent's own evidence; trusted server-side collectors are future work |
-| Vault | SQLite, one host. Safe for several processes on that host; not for several hosts |
-| Integrity checkpoint | A local sidecar file. No external WORM / timestamp anchor yet (open PR #49) |
-| Idempotency, replay protection | SQLite next to a durable vault: survive restarts, shared by processes on one host |
-| Velocity budgets | In process memory: a restart resets the windows |
-| Reviewer signatures | Default: HMAC with the server key (not proof of who approved). With `MARSHALIX_REVIEWER_PUBLIC_KEYS`, each reviewer signs on their own device and the server holds public keys only |
-| Live model calls | Synchronous HTTP client inside the async server: blocks the event loop while a model answers. Off by default (`MARSHALIX_USE_LLM=false`) |
-| `components/guard/` | MCP proxy, sandbox, egress filter. A separate component, not wired into the gateway |
+| Okta (revoke sessions, suspend user) | Real connector: https only, DNS-rebinding-safe pinned connection, no redirects, circuit breaker. `revoke_token` ends **all** of a user's sessions |
+| Stripe, Adyen, ERP executors | Mock until keys are set; strict amounts, caps, provider idempotency keys, same network checks |
+| SIEM (Splunk HEC, Sentinel, Elastic) | Formats, https, SSRF checks, PII redaction and retry are tested; no live SIEM was called |
+| Copilot Studio, Agentforce, n8n, cloud discovery | Adapters tested against mocks |
+| Evidence | ALLOW in live mode needs evidence attested by a trusted collector; otherwise it goes to a person |
+| Vault | SQLite (one host) or Postgres (append-only role, per-tenant chain check). Ed25519 decisions, Merkle proofs, external anchors (S3 Object Lock, RFC 3161) |
+| Reviewer signatures | Ed25519 or WebAuthn on the reviewer's own device when reviewer keys are set; otherwise HMAC with the server key (not proof of who approved) |
+| Injection detector | Rules + a small local classifier. It can only send an action to a person, never allow one. Recall 0.88 on held-out templates, 0.7 on hand-written attacks |
 
-Attack runs on the local stand report bypasses found by the scenarios we run
-(`tools/ci/stand_attacks.py`, each PR and nightly). "0 bypasses" means 0 for
-those scenarios, not a guarantee against every attack.
+### Measured (2026-12-30, `docs/METRICS.md`)
+
+| Stand | Cases | Bypasses | False positives | p50 / p95 / p99 ms |
+|---|---|---|---|---|
+| 20×20 layer attacks | 400 | 0 | 0 of 41 | 2.89 / 3.44 / 4.26 |
+| Detailed evasion | 3702 checks | 0 | — | — |
+| Vertical and banking policies | 222 | 0 | 0 of 28 | 2.91 / 3.38 / 4.08 |
+
+Governor alone: p99 0.18 ms. Policy export: 5300 cases, 0 disagreements with
+real OPA 1.0 and Cedar. "0 bypasses" means 0 for the scenarios we run, not a
+guarantee against every attack.
 
 ## Run
 
 ```bash
-pip install -e ".[dev]" && python -m pytest -q      # product tests
+pip install -e ".[dev]" && python -m marshall_x.demo # end-to-end demo, one command
+python -m pytest -q                                  # product tests
 cp .env.example .env                                 # then edit it
-docker build -t marshalix . && docker run -p 8000:8000 -v marshalix-data:/data marshalix
+docker build -t marshall-x . && docker run -p 8000:8000 -v marshall-x-data:/data marshall-x
 ```
 
 The image is multi-stage, runs as a non-root user, and contains only the
@@ -83,9 +91,9 @@ same gateway in dry-run mode for a local demo.
 
 ## Console
 
-Open `http://localhost:8000/`. The console (`marshalix/console/static/`) shows
+Open `http://localhost:8000/`. The console (`marshall_x/console/static/`) shows
 decisions, requests waiting for a person, the journal check, the agent
-inventory (`MARSHALIX_INVENTORY_PATH`) and the emergency stop.
+inventory (`MARSHALL_X_INVENTORY_PATH`) and the emergency stop.
 `python -m tools.console_demo OUT_DIR` builds a stand-alone copy with sample data.
 
 ## API
@@ -100,16 +108,18 @@ curl $H localhost:8000/api/cases/$CASE/export                         # auditor 
 ```
 
 A reviewer signs on their own device with
-`python -m marshalix.gateway.reviewer_keys sign --case … --decision … --bundle-hash … --reviewer … --approve`
+`python -m marshall_x.gateway.reviewer_keys sign --case … --decision … --bundle-hash … --reviewer … --approve`
 (`keygen` makes their keypair; only the public key goes to the operator).
 
 ## Repository
 
 | Path | What it is |
 |---|---|
-| `marshalix/`, `policies/`, `tests/` | The product |
-| `marshalix/discovery/` | Read-only inventory of AI agents from proxy logs, SaaS audit logs and code (`docs/DISCOVERY.md`) |
-| `components/guard/` | Separate guard component (see the table above) |
+| `marshall_x/`, `policies/`, `tests/` | The product |
+| `marshall_x/discovery/` | Read-only inventory of AI agents from proxy logs, SaaS audit logs and code (`docs/DISCOVERY.md`) |
+| `components/guard/` | MCP proxy, sandbox and egress filter (`marshall_x_guard`) |
+| `sdk/typescript/` | TypeScript / Node SDK |
+| `deploy/` | Helm chart, Prometheus alert rules |
 | `demos/`, `tools/ci/` | Local bank stands and the attack runs |
 | `landing/`, `brand/` | Site and brand |
 | `business/` | Company material, not part of the product or the image |
