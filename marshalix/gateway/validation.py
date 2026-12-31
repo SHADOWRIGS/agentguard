@@ -16,6 +16,11 @@ class InputTooLargeError(ValueError):
     """Raised when case input violates a configured limit."""
 
 
+class InvalidInputError(ValueError):
+    """Raised when case input is well-sized but malformed: type confusion
+    (a bool-looking string, a boolean amount) or colliding evidence keys."""
+
+
 def _depth_and_count(value: Any, max_depth: int, _depth: int = 1) -> tuple[int, int]:
     """Return (max nesting depth seen, number of container items) and fail fast
     if depth is exceeded, so a deeply nested payload can't blow the stack."""
@@ -74,3 +79,16 @@ def validate_case_input(
         raise InputTooLargeError(f"input is not serializable: {exc}") from exc
     if len(encoded) > max_input_bytes:
         raise InputTooLargeError(f"input too large (limit {max_input_bytes} bytes)")
+
+    # Fail closed on malformed-but-small input (rule v1 §4), so the main gateway
+    # refuses the same type-confusion and key-collision attacks the runtime
+    # gateway DENYs, instead of letting them through to the Governor as evidence.
+    from marshalix.remediation.payload_scan import key_collisions, strict_type_findings
+
+    collisions = key_collisions(input_data)
+    if collisions:
+        raise InvalidInputError(f"colliding evidence key: {collisions[0]}")
+    type_findings = strict_type_findings(input_data)
+    if type_findings:
+        reason, path = type_findings[0]
+        raise InvalidInputError(f"{reason} at {path or '<root>'}")

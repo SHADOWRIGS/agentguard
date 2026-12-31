@@ -47,7 +47,7 @@ from marshalix.gateway.deps import get_governor, get_vault
 from marshalix.governor.capability_tokens import CapabilityToken, CapabilityTokenIssuer
 from marshalix.models import EvidenceBundle, Fact, VaultEventType
 from marshalix.notifications.dispatcher import send_alert
-from marshalix.remediation.payload_scan import coerce_bool_strings, scan_payload
+from marshalix.remediation.payload_scan import coerce_bool_strings, scan_payload, strict_type_findings
 from marshalix.remediation.rag_integrity import check_rag_document_integrity
 from marshalix.resilience.cost_guard import AgentCostGuard
 from marshalix.resilience.rate_limiter import TenantRateLimiter
@@ -315,7 +315,10 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
 
     # 4b. Payload detectors over every value the agent sent (injection in a
     # description, homoglyph IBAN, SSRF URL, shell/SQL injection, key collisions).
-    findings = scan_payload(req.args, req.rag_context)
+    # Strict typing on the raw payload (rule v1 §4): a bool-looking string or a
+    # boolean amount is type confusion, refused before the Governor sees coerced
+    # evidence — no silent coercion of "true"/"false" to a bool.
+    findings = scan_payload(req.args, req.rag_context) + strict_type_findings(req.args)
     if findings:
         return await deny(findings[0][0], {"findings": [f"{r}@{p}" for r, p in findings[:10]]})
 
