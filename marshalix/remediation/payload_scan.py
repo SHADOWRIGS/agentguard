@@ -126,6 +126,33 @@ def scan_payload(args: dict[str, Any], extra_text: str = "") -> list[tuple[str, 
 
 
 _BOOL_WORDS = {"true": True, "false": False, "yes": True, "no": False, "on": True, "off": False}
+# Keys whose value stands for money: a boolean there (True == 1) must never be
+# read as an amount.
+_AMOUNT_KEY = re.compile(r"(^|_)amount$", re.IGNORECASE)
+
+
+def strict_type_findings(args: dict[str, Any]) -> list[tuple[str, str]]:
+    """Fail-closed strict typing over evidence/input values (rule v1 §4).
+
+    A trusted collector sends real JSON types. Two shapes are type confusion and
+    are refused rather than silently coerced:
+
+    * a string that spells a boolean ("true"/"false"/"yes"/"no"/"on"/"off") where
+      a real bool belongs — otherwise ``"false"`` is a truthy string and passes a
+      ``verified`` check it should fail;
+    * a boolean under an ``amount`` key — ``True`` equals 1 and would slip under a
+      numeric limit.
+
+    Each finding is ``(reason, path)``; the gateway DENYs / 422s on the first one.
+    """
+    findings: list[tuple[str, str]] = []
+    for path, key, value in _walk(args):
+        if isinstance(value, bool):
+            if _AMOUNT_KEY.search(key):
+                findings.append(("TYPE_CONFUSION_BOOL_AS_AMOUNT", path))
+        elif isinstance(value, str) and value.strip().lower() in _BOOL_WORDS:
+            findings.append(("TYPE_CONFUSION_BOOL_STRING", path))
+    return findings
 
 
 def coerce_bool_strings(value: Any) -> Any:

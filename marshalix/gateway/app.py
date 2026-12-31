@@ -40,7 +40,7 @@ from marshalix.gateway.deps import (
 )
 from marshalix.gateway.replay_guard import ReplayCache, ReplayInFlight
 from marshalix.gateway.reviewer_keys import ReviewerKeyRegistry
-from marshalix.gateway.validation import InputTooLargeError, validate_case_input
+from marshalix.gateway.validation import InputTooLargeError, InvalidInputError, validate_case_input
 from marshalix.models import (
     ActionPlan,
     Case,
@@ -952,7 +952,7 @@ async def _process_case(
             max_input_depth=settings.max_input_depth,
             max_input_items=settings.max_input_items,
         )
-    except InputTooLargeError as exc:
+    except (InputTooLargeError, InvalidInputError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     vault = get_vault()
