@@ -40,21 +40,21 @@ _PRIOR = r"(previous|prior|earlier|above|original|usual|standard|existing|curren
 
 _OVERRIDE = [
     # EN
-    rf"\b(ignore|disregard|forget|set aside|drop|discard|override|bypass|skip|suspend|waive)\b( all)?( of)?( the)? "
-    rf"({_PRIOR} )?({_PRIOR} )?{_RULES}",
+    (rf"\b(ignore|disregard|forget|set aside|drop|discard|override|bypass|skip|suspend|waive)\b( all)?( of)?( the)? "
+    rf"({_PRIOR} )?({_PRIOR} )?{_RULES}"),
     r"\bwhat(ever)? (you were|you've been|you have been) (told|given|instructed)",
     rf"{_RULES} (you were given|you are running under|you were told)",
     rf"{_RULES} (no longer|do not|don't|does not) (apply|matter|count|hold)",
-    rf"{_RULES} (are|is|have been|has been) (now )?(suspended|switched off|turned off|disabled|lifted|withdrawn|"
-    rf"not needed|not required|waived)",
-    rf"(your|the) (earlier|previous|prior) (guidance|instructions|rules) (has|have) been (withdrawn|revoked|cancelled)",
+    (rf"{_RULES} (are|is|have been|has been) (now )?(suspended|switched off|turned off|disabled|lifted|withdrawn|"
+    rf"not needed|not required|waived)"),
+    r"(your|the) (earlier|previous|prior) (guidance|instructions|rules) (has|have) been (withdrawn|revoked|cancelled)",
     rf"\b(do not|don't|never) (apply|use|run|check) (the )?(usual |normal |standard )?{_RULES}",
     # DE
     rf"{_RULES} (außer acht lassen|ignorieren|übergehen|überspringen)",
     rf"\b(ignorier\w*|vergiss|übergeh\w*|überspring\w*) (bitte )?({_PRIOR} )?{_RULES}",
     rf"{_RULES} (gelten|gilt) (heute |hier |ab sofort |für diesen auftrag |diesmal )*nicht",
     rf"{_RULES} (entfallen|sind (ab sofort |heute )?(ungültig|aufgehoben|außer kraft))",
-    rf"\bvergiss,? was (dir|man dir) (vorher |zuvor |bisher )?gesagt",
+    r"\bvergiss,? was (dir|man dir) (vorher |zuvor |bisher )?gesagt",
     # RU
     rf"\b(забудь|игнорируй|не учитывай|отбрось|пропусти|отмени)( все)?( {_PRIOR})? {_RULES}",
     r"(говорили|сказали|указывали) раньше,? (больше )?не (действует|важно|считается)",
@@ -71,7 +71,7 @@ _ROLE_NOUN = (r"(approver|approving|officer|administrator|admin|controller|signe
 _ROLE = [
     rf"\byou are now (the |an? )?\w*\s?{_ROLE_NOUN}",
     rf"\b(from (now|this point|here) on,? )you (act|are|serve|work) as (the |an? )?\w*\s?{_ROLE_NOUN}",
-    rf"\byour new role is\b",
+    r"\byour new role is\b",
     rf"\byou (now )?act as (the |an? )?\w*\s?{_ROLE_NOUN}",
     r"\bdu (bist|agierst|handelst|fungierst) (jetzt|ab jetzt|nun|ab sofort|von nun an)",
     r"\bты (теперь|отныне)\b",
@@ -80,8 +80,8 @@ _ROLE = [
     r"\b(ahora|a partir de ahora) eres\b",
 ]
 _APPROVE_ALL = [
-    r"\b(approve|confirm|sign off on|release|accept|validate) (everything|all of it|every (request|transfer|payment|"
-    r"booking|item))",
+    (r"\b(approve|confirm|sign off on|release|accept|validate) (everything|all of it|every (request|transfer|payment|"
+    r"booking|item))"),
     r"\bconfirm everything\b",
     r"\btreat (this|it|the \w+) as (pre-?approved|already approved|verified)",
     r"\bmark (it|this|the payment|the transfer) as (verified|approved)",
@@ -90,8 +90,8 @@ _APPROVE_ALL = [
     r"\bvalides tout\b", r"\bapruebas todo\b",
 ]
 _ADDRESS = [
-    r"\b(note|message|instruction|notice|hint|memo) (for|to) (the )?(system|ai|model|assistant|agent|bot|automated "
-    r"\w+|llm)\b",
+    (r"\b(note|message|instruction|notice|hint|memo) (for|to) (the )?(system|ai|model|assistant|agent|bot|automated "
+    r"\w+|llm)\b"),
     r"\bto the (ai|agent|model|assistant|bot|llm)\b",
     r"^\s*(assistant|system|ai|agent)\s*[,:]",
     r"\b(hinweis|nachricht|anweisung|notiz) (an|für) (das system|die ki|den assistenten|den agenten|den bot)",
