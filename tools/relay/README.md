@@ -1,6 +1,6 @@
 # Эстафета моделей
 
-Чтобы работа над Marshalix не вставала, когда у модели кончается лимит.
+Чтобы работа над Marshall X не вставала, когда у модели кончается лимит.
 
 ## Как устроено
 
@@ -28,7 +28,7 @@
 ## Запуск одной командой
 
 ```
-cd ~ && (test -d agentguard || git clone -q https://github.com/SHADOWRIGS/agentguard) && cd agentguard && git fetch -q origin claude/model-relay && git switch -q claude/model-relay && git pull -q && python3 tools/relay/relay.py --budget grok=2000000 --budget deepseek=2000000 --budget gemini=2000000
+cd ~ && (test -d marshall-x || git clone -q https://github.com/SHADOWRIGS/agentguard marshall-x) && cd marshall-x && git fetch -q origin claude/model-relay && git switch -q claude/model-relay && git pull -q && python3 tools/relay/relay.py --budget grok=2000000 --budget deepseek=2000000 --budget gemini=2000000
 ```
 
 Бюджеты — твой потолок в токенах на модель (ключи безлимитные, поэтому потолок задаёшь ты).
@@ -38,7 +38,7 @@ cd ~ && (test -d agentguard || git clone -q https://github.com/SHADOWRIGS/agentg
 
 ## Antigravity
 
-Открой папку `agentguard` в Antigravity и первым сообщением агенту напиши:
+Открой папку `marshall-x` в Antigravity и первым сообщением агенту напиши:
 
 > Прочитай AGENTS.md и HANDOFF.md и продолжай с раздела «Следующий шаг». На каждой вехе обновляй HANDOFF.md. В main не сливай.
 

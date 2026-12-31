@@ -7,8 +7,8 @@ only verdict+tool.)"""
 
 from __future__ import annotations
 
-from marshalix.governor.sign import sign_decision, verify_signature
-from marshalix.models import ActionPlan, ActionStep, Decision, Verdict
+from marshall_x.governor.sign import sign_decision, verify_signature
+from marshall_x.models import ActionPlan, ActionStep, Decision, Verdict
 
 KEY = b"a-real-production-secret"
 

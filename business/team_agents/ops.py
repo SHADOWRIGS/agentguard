@@ -4,7 +4,7 @@ from __future__ import annotations
 from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
-You are the Ops Agent for Marshalix. Your role is to manage deployment, monitoring,
+You are the Ops Agent for Marshall X. Your role is to manage deployment, monitoring,
 and infrastructure.
 
 Guidelines:
@@ -79,7 +79,7 @@ class OpsAgent(BaseAgent):
                 {
                     "name": "build",
                     "commands": [
-                        "docker compose build --no-cache marshalix",
+                        "docker compose build --no-cache marshall_x",
                         "docker compose pull postgres redis",
                     ],
                 },
@@ -95,7 +95,7 @@ class OpsAgent(BaseAgent):
                     "name": "verify",
                     "commands": [
                         "curl -sf http://localhost:8000/api/health",
-                        "docker compose logs --tail=20 marshalix",
+                        "docker compose logs --tail=20 marshall_x",
                     ],
                 },
                 {
@@ -148,7 +148,7 @@ class OpsAgent(BaseAgent):
                     "method": "pg_dump with custom format",
                     "frequency": "every 6 hours",
                     "retention": "30 days",
-                    "command": "pg_dump -Fc -h postgres -U marshalix marshalix > /backups/vault_$(date +%Y%m%d_%H%M).dump",
+                    "command": "pg_dump -Fc -h postgres -U marshall_x marshall_x > /backups/vault_$(date +%Y%m%d_%H%M).dump",
                 },
                 "policies": {
                     "method": "git repository",
@@ -165,9 +165,9 @@ class OpsAgent(BaseAgent):
             "recovery": {
                 "steps": [
                     "Provision new infrastructure (docker compose up -d postgres redis)",
-                    "Restore database: pg_restore -h postgres -U marshalix -d marshalix backup.dump",
+                    "Restore database: pg_restore -h postgres -U marshall_x -d marshall_x backup.dump",
                     "Verify vault chain: POST /api/cases/{any_id}/replay",
-                    "Deploy application: docker compose up -d marshalix",
+                    "Deploy application: docker compose up -d marshall_x",
                     "Run health check: curl /api/health",
                 ],
                 "rto": "< 1 hour",

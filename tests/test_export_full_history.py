@@ -11,11 +11,11 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.vault.export import export_case
-from marshalix.vault.verify_offline import parse_public_key, verify_export
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.vault.export import export_case
+from marshall_x.vault.verify_offline import parse_public_key, verify_export
 
 ESCALATE_CASE = {
     "intent": "revoke_token",
@@ -36,10 +36,10 @@ def _reset():
 
 
 def _four_eyes_case(monkeypatch) -> str:
-    monkeypatch.setenv("MARSHALIX_DUAL_APPROVAL_INTENTS", "revoke_token")
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "k1,k2,k3")
-    monkeypatch.setenv("MARSHALIX_SIGNING_ALGO", "ed25519")
-    monkeypatch.setenv("MARSHALIX_ED25519_PRIVATE_KEY", "a7" * 16 + "3c" * 16)
+    monkeypatch.setenv("MARSHALL_X_DUAL_APPROVAL_INTENTS", "revoke_token")
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "k1,k2,k3")
+    monkeypatch.setenv("MARSHALL_X_SIGNING_ALGO", "ed25519")
+    monkeypatch.setenv("MARSHALL_X_ED25519_PRIVATE_KEY", "a7" * 16 + "3c" * 16)
     cfg._settings = None
     deps.reset_all()
     c = TestClient(app)

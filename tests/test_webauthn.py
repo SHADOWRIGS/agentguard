@@ -12,11 +12,11 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps, webauthn
-from marshalix.gateway.app import app
-from marshalix.gateway.auth import _key_identity
-from marshalix.gateway.reviewer_keys import approval_statement
+from marshall_x import config as cfg
+from marshall_x.gateway import deps, webauthn
+from marshall_x.gateway.app import app
+from marshall_x.gateway.auth import _key_identity
+from marshall_x.gateway.reviewer_keys import approval_statement
 from tests.test_client_signed_approvals import ESCALATE_CASE
 
 RP, ORIGIN = "console.bank.eu", "https://console.bank.eu"
@@ -94,11 +94,11 @@ def test_garbage_does_not_raise():
 
 def test_approval_flow_with_webauthn(monkeypatch):
     a = Authenticator()
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "submitter-key,approver-key")
-    monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", "approver-key")
-    monkeypatch.setenv("MARSHALIX_REVIEWER_PUBLIC_KEYS", f"{APPROVER}={a.registered()}")
-    monkeypatch.setenv("MARSHALIX_WEBAUTHN_RP_ID", RP)
-    monkeypatch.setenv("MARSHALIX_WEBAUTHN_ORIGINS", ORIGIN)
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "submitter-key,approver-key")
+    monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", "approver-key")
+    monkeypatch.setenv("MARSHALL_X_REVIEWER_PUBLIC_KEYS", f"{APPROVER}={a.registered()}")
+    monkeypatch.setenv("MARSHALL_X_WEBAUTHN_RP_ID", RP)
+    monkeypatch.setenv("MARSHALL_X_WEBAUTHN_ORIGINS", ORIGIN)
     cfg._settings = None
     deps.reset_all()
     try:
@@ -129,7 +129,7 @@ def _record(a, statement, assertion):
 
 
 def test_offline_verifier_accepts_webauthn_approval():
-    from marshalix.vault.verify_offline import _check_client_signed, parse_reviewer_keys
+    from marshall_x.vault.verify_offline import _check_client_signed, parse_reviewer_keys
     a = Authenticator()
     rec = _record(a, ST, a.assert_(ST))
     keys = parse_reviewer_keys([f"rev={a.registered()}"])
@@ -137,7 +137,7 @@ def test_offline_verifier_accepts_webauthn_approval():
 
 
 def test_offline_verifier_rejects_tampering_and_wrong_key():
-    from marshalix.vault.verify_offline import _check_client_signed
+    from marshall_x.vault.verify_offline import _check_client_signed
     a, other = Authenticator(), Authenticator()
     rec = _record(a, ST, a.assert_(ST))
     assert "not the trusted key" in _check_client_signed(rec, "rev", {"rev": other.registered()})

@@ -10,10 +10,10 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.evidence.bundle import sanitize_for_llm
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
+from marshall_x import config as cfg
+from marshall_x.evidence.bundle import sanitize_for_llm
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
 
 
 class TestSanitizerDropsInvisibleAndControl:
@@ -109,8 +109,8 @@ class TestObfuscatedEvidenceCannotFlipVerdict:
     obfuscated instructions in evidence fields cannot change the outcome."""
 
     def test_injection_note_does_not_change_verdict(self, monkeypatch, _reset):
-        monkeypatch.setenv("MARSHALIX_DRY_RUN", "true")
-        monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
+        monkeypatch.setenv("MARSHALL_X_DRY_RUN", "true")
+        monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
         cfg._settings = None
         deps.reset_all()
 

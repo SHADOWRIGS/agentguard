@@ -1,10 +1,10 @@
-# Marshalix
+# Marshall X
 
 > **Начинай с [`docs/MASTER_PLAN.md`](docs/MASTER_PLAN.md)**: решения владельца, статусы задач, конкуренты, что дальше.
 
 **Runtime governance for AI agents. Prove every decision.**
 
-Marshalix sits between an AI agent and the systems it acts on. For every action
+Marshall X sits between an AI agent and the systems it acts on. For every action
 the agent asks for, a deterministic Governor applies a versioned policy to
 frozen evidence, signs the verdict, and writes it to a hash-chained vault that
 an auditor can check and replay later, offline.
@@ -33,11 +33,11 @@ Evidence  →  Debate (3 roles)  →  Governor        →  Guards        →  Ex
   Concurrent approvals of one case execute once.
 - **Every decision is signed.** In live mode decisions are Ed25519-signed and
   can be checked offline with the public key
-  (`python -m marshalix.vault.verify_offline`).
+  (`python -m marshall_x.vault.verify_offline`).
 
 ## Live mode refuses insecure configuration
 
-With `MARSHALIX_DRY_RUN=false` the gateway will not start unless: the
+With `MARSHALL_X_DRY_RUN=false` the gateway will not start unless: the
 symmetric key is at least 32 random bytes with no template text; decisions are
 Ed25519 with a random seed; the vault is a file, not `:memory:`; API keys are
 set; and no reviewer private key sits on the server. See `.env.example`.
@@ -45,7 +45,7 @@ set; and no reviewer private key sits on the server. See `.env.example`.
 The vault refuses to open if its records exist but its integrity checkpoint is
 missing or corrupt (a cut tail cannot be accepted as the whole trail).
 Re-baselining is an explicit operator command:
-`python -m marshalix.vault.store --rebaseline <path>`.
+`python -m marshall_x.vault.store --rebaseline <path>`.
 
 ## What is real today, and what is not
 
@@ -79,10 +79,10 @@ guarantee against every attack.
 ## Run
 
 ```bash
-pip install -e ".[dev]" && python -m marshalix.demo # end-to-end demo, one command
+pip install -e ".[dev]" && python -m marshall_x.demo # end-to-end demo, one command
 python -m pytest -q                                  # product tests
 cp .env.example .env                                 # then edit it
-docker build -t marshalix . && docker run -p 8000:8000 -v marshalix-data:/data marshalix
+docker build -t marshall-x . && docker run -p 8000:8000 -v marshall-x-data:/data marshall-x
 ```
 
 The image is multi-stage, runs as a non-root user, and contains only the
@@ -91,9 +91,9 @@ same gateway in dry-run mode for a local demo.
 
 ## Console
 
-Open `http://localhost:8000/`. The console (`marshalix/console/static/`) shows
+Open `http://localhost:8000/`. The console (`marshall_x/console/static/`) shows
 decisions, requests waiting for a person, the journal check, the agent
-inventory (`MARSHALIX_INVENTORY_PATH`) and the emergency stop.
+inventory (`MARSHALL_X_INVENTORY_PATH`) and the emergency stop.
 `python -m tools.console_demo OUT_DIR` builds a stand-alone copy with sample data.
 
 ## API
@@ -108,16 +108,16 @@ curl $H localhost:8000/api/cases/$CASE/export                         # auditor 
 ```
 
 A reviewer signs on their own device with
-`python -m marshalix.gateway.reviewer_keys sign --case … --decision … --bundle-hash … --reviewer … --approve`
+`python -m marshall_x.gateway.reviewer_keys sign --case … --decision … --bundle-hash … --reviewer … --approve`
 (`keygen` makes their keypair; only the public key goes to the operator).
 
 ## Repository
 
 | Path | What it is |
 |---|---|
-| `marshalix/`, `policies/`, `tests/` | The product |
-| `marshalix/discovery/` | Read-only inventory of AI agents from proxy logs, SaaS audit logs and code (`docs/DISCOVERY.md`) |
-| `components/guard/` | MCP proxy, sandbox and egress filter (`marshalix_guard`) |
+| `marshall_x/`, `policies/`, `tests/` | The product |
+| `marshall_x/discovery/` | Read-only inventory of AI agents from proxy logs, SaaS audit logs and code (`docs/DISCOVERY.md`) |
+| `components/guard/` | MCP proxy, sandbox and egress filter (`marshall_x_guard`) |
 | `sdk/typescript/` | TypeScript / Node SDK |
 | `deploy/` | Helm chart, Prometheus alert rules |
 | `demos/`, `tools/ci/` | Local bank stands and the attack runs |

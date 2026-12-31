@@ -16,7 +16,7 @@ def test_alert_only_by_default(gw):  # noqa: F811
 
 
 def test_tighten_kills_and_sets_confirm(gw, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("MARSHALIX_GUARDIAN_ACTIONS", "tighten")
+    monkeypatch.setenv("MARSHALL_X_GUARDIAN_ACTIONS", "tighten")
     for _ in range(3):
         _eval(gw, "payment.transfer", INJ)
     r = gw.post("/api/guardian/run").json()
@@ -29,7 +29,7 @@ def test_tighten_kills_and_sets_confirm(gw, monkeypatch):  # noqa: F811
 
 
 def test_read_then_send(gw, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("MARSHALIX_GUARDIAN_ACTIONS", "tighten")
+    monkeypatch.setenv("MARSHALL_X_GUARDIAN_ACTIONS", "tighten")
     body = {"agent_id": "crm-bot", "intent": "crm.export", "args": {"crm_ctx": {"rows": 10}}}
     gw.post("/v1/evaluate", json=body)
     gw.post("/v1/evaluate", json={**body, "intent": "email.send", "args": {"email_ctx": {"to_external": True}}})

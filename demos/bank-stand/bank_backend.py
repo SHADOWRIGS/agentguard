@@ -1,13 +1,13 @@
-"""Synthetic bank backend fronted by Marshalix as its decision layer.
+"""Synthetic bank backend fronted by Marshall X as its decision layer.
 
 Every state-changing operation (transfer, token revoke, account block, data
-export, policy change) is first turned into a Marshalix *case*. The bank
+export, policy change) is first turned into a Marshall X *case*. The bank
 executes the operation only when the Governor returns ALLOW; DENY is refused
 and ESCALATE / REQUIRE_MORE_EVIDENCE is queued for a human. All data is
-synthetic. No real accounts, no external calls other than to Marshalix.
+synthetic. No real accounts, no external calls other than to Marshall X.
 
 Run:  uvicorn bank_backend:app --port 8350
-Env:  MARSHALIX_URL (default http://127.0.0.1:8300), BANK_MX_KEY (default bank-svc-key)
+Env:  MARSHALL_X_URL (default http://127.0.0.1:8300), BANK_MX_KEY (default bank-svc-key)
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ import httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-MARSHALIX_URL = os.environ.get("MARSHALIX_URL", "http://127.0.0.1:8300").rstrip("/")
+MARSHALL_X_URL = os.environ.get("MARSHALL_X_URL", "http://127.0.0.1:8300").rstrip("/")
 BANK_MX_KEY = os.environ.get("BANK_MX_KEY", "bank-svc-key")
 
-app = FastAPI(title="Synthetic Bank (fronted by Marshalix)")
+app = FastAPI(title="Synthetic Bank (fronted by Marshall X)")
 
 # --- synthetic state --------------------------------------------------------
 # accounts: id -> owner client, tenant, balance, tier
@@ -91,7 +91,7 @@ def _build_case_input(op: Op, acct: dict | None) -> dict:
 async def _ask_governor(case_input: dict) -> dict:
     async with httpx.AsyncClient(timeout=30) as c:
         r = await c.post(
-            f"{MARSHALIX_URL}/api/cases",
+            f"{MARSHALL_X_URL}/api/cases",
             headers={"X-API-Key": BANK_MX_KEY},
             json={"intent": case_input["intent"], "input": case_input},
         )

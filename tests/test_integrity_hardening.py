@@ -7,10 +7,10 @@ import sqlite3
 
 import pytest
 
-from marshalix.executor.engine import ExecutionEngine
-from marshalix.executor.idempotency import IdempotencyStore
-from marshalix.governor.sign import sign_decision
-from marshalix.models import (
+from marshall_x.executor.engine import ExecutionEngine
+from marshall_x.executor.idempotency import IdempotencyStore
+from marshall_x.governor.sign import sign_decision
+from marshall_x.models import (
     ActionPlan,
     ActionStep,
     Decision,
@@ -19,7 +19,7 @@ from marshalix.models import (
     VaultEventType,
     Verdict,
 )
-from marshalix.vault.store import VaultStore
+from marshall_x.vault.store import VaultStore
 
 
 # --- #3: append-only vault ---

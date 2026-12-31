@@ -8,10 +8,10 @@ import zipfile
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from marshalix.models import VaultEventType
-from marshalix.vault.evidence_pack import build_pack, proof_certificate, verify_pack
-from marshalix.vault.merkle import verify_inclusion
-from marshalix.vault.store import VaultStore
+from marshall_x.models import VaultEventType
+from marshall_x.vault.evidence_pack import build_pack, proof_certificate, verify_pack
+from marshall_x.vault.merkle import verify_inclusion
+from marshall_x.vault.store import VaultStore
 
 
 def _vault():
@@ -68,7 +68,7 @@ def test_proof_certificate_discloses_only_the_session():
 
 
 def test_cli_roundtrip(tmp_path):
-    from marshalix.vault import evidence_pack as ep
+    from marshall_x.vault import evidence_pack as ep
 
     db = tmp_path / "v.db"
     v = VaultStore(str(db))

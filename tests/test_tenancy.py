@@ -11,10 +11,10 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-import marshalix.config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway import runtime_app as rt
-from marshalix.tenancy import (
+import marshall_x.config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway import runtime_app as rt
+from marshall_x.tenancy import (
     TenantError,
     TenantRegistry,
     resolve_tenant_policies_dir,
@@ -64,12 +64,12 @@ def _setup(tmp_path, monkeypatch):
         "strict-co": {"display_name": "Strict Co", "signing_seed_env": "MX_T_STRICT", "brand": {"primary": "#0B3D91"}},
         "relaxed-co": {"display_name": "Relaxed Co"}}}))
     monkeypatch.setenv("MX_T_STRICT", "22" * 32)
-    monkeypatch.setenv("MARSHALIX_TENANTS_FILE", str(reg))
-    monkeypatch.setenv("MARSHALIX_TENANT_POLICIES_BASE", str(base))
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "v.db"))
-    monkeypatch.setenv("MARSHALIX_COLLECTOR_KEY", KEY)
-    monkeypatch.setenv("MARSHALIX_RATE_CAPACITY", "1000")
-    monkeypatch.delenv("MARSHALIX_API_KEYS", raising=False)
+    monkeypatch.setenv("MARSHALL_X_TENANTS_FILE", str(reg))
+    monkeypatch.setenv("MARSHALL_X_TENANT_POLICIES_BASE", str(base))
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "v.db"))
+    monkeypatch.setenv("MARSHALL_X_COLLECTOR_KEY", KEY)
+    monkeypatch.setenv("MARSHALL_X_RATE_CAPACITY", "1000")
+    monkeypatch.delenv("MARSHALL_X_API_KEYS", raising=False)
     cfg._settings = None
     deps.reset_all()
     rt.reset_runtime()
@@ -78,7 +78,8 @@ def _setup(tmp_path, monkeypatch):
 def _eval(c, tenant):
     args = {"payment_ctx": {"amount": 200, "verified": True, "dual_control": False}}
     return c.post("/v1/evaluate", json={"tenant_id": tenant, "agent_id": "a", "intent": "payment.transfer",
-                                        "args": args, "evidence_attestation": rt.attest(args, KEY)})
+                                        "args": args, "evidence_attestation": rt.attest(
+                                            args, KEY, tenant_id=tenant, agent_id="a", intent="payment.transfer")})
 
 
 def test_per_tenant_policy_and_key_on_gateway(tmp_path, monkeypatch):
@@ -87,7 +88,7 @@ def test_per_tenant_policy_and_key_on_gateway(tmp_path, monkeypatch):
         with TestClient(rt.app) as c:
             strict, relaxed = _eval(c, "strict-co").json(), _eval(c, "relaxed-co").json()
             assert strict["verdict"] != "ALLOW" and relaxed["verdict"] == "ALLOW"
-            from marshalix.vault.ed25519_signer import Ed25519VaultSigner
+            from marshall_x.vault.ed25519_signer import Ed25519VaultSigner
 
             tenant_signer = Ed25519VaultSigner.from_seed_hex("22" * 32)
             assert strict["public_key_b64"] == tenant_signer.public_key_b64

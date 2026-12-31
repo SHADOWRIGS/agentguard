@@ -20,7 +20,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-STATIC = Path(__file__).resolve().parent.parent / "marshalix" / "console" / "static"
+STATIC = Path(__file__).resolve().parent.parent / "marshall_x" / "console" / "static"
 AGENTS = {
     "IAM · sessions": "iam-responder", "Accounts": "account-guard", "Payments": "payments-bot",
     "Data export": "report-bot", "API limits": "support-ops",
@@ -31,17 +31,17 @@ VIEWER, APPROVER = {"X-API-Key": "sample-agent"}, {"X-API-Key": "sample-approver
 def record(inventory: Path | None) -> dict:
     work = Path(tempfile.mkdtemp())
     os.environ |= {
-        "MARSHALIX_VAULT_PATH": str(work / "vault.db"), "MARSHALIX_DRY_RUN": "true",
-        "MARSHALIX_USE_LLM": "false", "MARSHALIX_SIGNING_ALGO": "ed25519",
-        "MARSHALIX_SIGNING_KEY": os.urandom(32).hex(),
-        "MARSHALIX_API_KEYS": "sample-agent,sample-approver", "MARSHALIX_APPROVER_KEYS": "sample-approver",
-        "MARSHALIX_AGENT_KEYS": ",".join(f"{a}:sample" for a in AGENTS.values()),
-        "MARSHALIX_INVENTORY_PATH": str(inventory or ""),
+        "MARSHALL_X_VAULT_PATH": str(work / "vault.db"), "MARSHALL_X_DRY_RUN": "true",
+        "MARSHALL_X_USE_LLM": "false", "MARSHALL_X_SIGNING_ALGO": "ed25519",
+        "MARSHALL_X_SIGNING_KEY": os.urandom(32).hex(),
+        "MARSHALL_X_API_KEYS": "sample-agent,sample-approver", "MARSHALL_X_APPROVER_KEYS": "sample-approver",
+        "MARSHALL_X_AGENT_KEYS": ",".join(f"{a}:sample" for a in AGENTS.values()),
+        "MARSHALL_X_INVENTORY_PATH": str(inventory or ""),
     }
     from fastapi.testclient import TestClient
 
-    from marshalix.gateway import deps
-    from marshalix.gateway.app import app
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.app import app
     from sandbox.bank_demo import SCENARIOS
 
     client = TestClient(app)
@@ -105,7 +105,7 @@ def record(inventory: Path | None) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("out", type=Path)
-    parser.add_argument("--inventory", type=Path, help="JSON written by python -m marshalix.discovery")
+    parser.add_argument("--inventory", type=Path, help="JSON written by python -m marshall_x.discovery")
     args = parser.parse_args()
     data = json.dumps(record(args.inventory), ensure_ascii=False, separators=(",", ":"))
     shutil.copytree(STATIC, args.out / "console", dirs_exist_ok=True, ignore=shutil.ignore_patterns("index.html"))

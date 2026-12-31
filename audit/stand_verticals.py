@@ -150,16 +150,16 @@ def _pct(values: list[float], q: float) -> float:
 def run(work: Path | None = None) -> dict[str, Any]:
     work = work or Path(tempfile.mkdtemp())
     key = secrets.token_hex(32)
-    os.environ.update({"MARSHALIX_VAULT_PATH": str(work / "vault.db"), "MARSHALIX_COLLECTOR_KEY": key,
-                       "MARSHALIX_RATE_CAPACITY": "100000", "MARSHALIX_RATE_PER_SEC": "100000",
-                       "MARSHALIX_TENANT_RATE_CAPACITY": "100000", "MARSHALIX_TENANT_RATE_PER_SEC": "100000",
-                       "MARSHALIX_AGENT_BUDGET_USD": "100000", "MARSHALIX_TENANT_BUDGET_USD": "100000"})
-    os.environ.pop("MARSHALIX_API_KEYS", None)
-    import marshalix.config as cfg
+    os.environ.update({"MARSHALL_X_VAULT_PATH": str(work / "vault.db"), "MARSHALL_X_COLLECTOR_KEY": key,
+                       "MARSHALL_X_RATE_CAPACITY": "100000", "MARSHALL_X_RATE_PER_SEC": "100000",
+                       "MARSHALL_X_TENANT_RATE_CAPACITY": "100000", "MARSHALL_X_TENANT_RATE_PER_SEC": "100000",
+                       "MARSHALL_X_AGENT_BUDGET_USD": "100000", "MARSHALL_X_TENANT_BUDGET_USD": "100000"})
+    os.environ.pop("MARSHALL_X_API_KEYS", None)
+    import marshall_x.config as cfg
     from fastapi.testclient import TestClient
 
-    from marshalix.gateway import deps
-    from marshalix.gateway import runtime_app as rt
+    from marshall_x.gateway import deps
+    from marshall_x.gateway import runtime_app as rt
 
     cfg._settings = None
     deps.reset_all()
@@ -169,7 +169,8 @@ def run(work: Path | None = None) -> dict[str, Any]:
         for i, c in enumerate(cases()):
             body = {"agent_id": f"stand-{c['policy'].lower()}", "intent": c["intent"], "args": copy.deepcopy(c["args"])}
             if c["attest"]:
-                body["evidence_attestation"] = rt.attest(c["args"], key)
+                body["evidence_attestation"] = rt.attest(c["args"], key, tenant_id="default",
+                                                         agent_id=body["agent_id"], intent=c["intent"])
             t0 = time.perf_counter()
             r = client.post("/v1/evaluate", json=body)
             lat.append((time.perf_counter() - t0) * 1000)

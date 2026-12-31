@@ -9,11 +9,11 @@ import math
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from marshalix import config as cfg
-from marshalix.governor.keyring import KeyRing, key_id_for, verify_decision
-from marshalix.governor.sign import sign_decision
-from marshalix.models import Decision, Verdict
-from marshalix.vault.ed25519_signer import Ed25519VaultSigner, canonical_bytes
+from marshall_x import config as cfg
+from marshall_x.governor.keyring import KeyRing, key_id_for, verify_decision
+from marshall_x.governor.sign import sign_decision
+from marshall_x.models import Decision, Verdict
+from marshall_x.vault.ed25519_signer import Ed25519VaultSigner, canonical_bytes
 
 
 def _decision():
@@ -101,7 +101,7 @@ def test_canonical_form_is_robust():
 
 def test_trusted_keys_from_env(monkeypatch):
     raw = Ed25519PrivateKey.generate().public_key().public_bytes_raw()
-    monkeypatch.setenv("MARSHALIX_TRUSTED_PUBLIC_KEYS", f"{key_id_for(raw)}={raw.hex()}")
+    monkeypatch.setenv("MARSHALL_X_TRUSTED_PUBLIC_KEYS", f"{key_id_for(raw)}={raw.hex()}")
     assert key_id_for(raw) in KeyRing.from_env()
 
 
@@ -120,7 +120,7 @@ def test_prod_gate_accepts_good_live_config():
 
 
 @pytest.mark.parametrize("field,value", [
-    ("signing_key", "short"), ("signing_key", "marshalix-dev-key"), ("api_keys", ()),
+    ("signing_key", "short"), ("signing_key", "marshall-x-dev-key"), ("api_keys", ()),
     ("vault_path", ":memory:"), ("signing_algo", "hmac"),
 ])
 def test_prod_gate_refuses_weak_live_config(field, value):
@@ -129,15 +129,15 @@ def test_prod_gate_refuses_weak_live_config(field, value):
 
 
 def test_prod_gate_refuses_weak_collector_key(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_COLLECTOR_KEY", "collector")
+    monkeypatch.setenv("MARSHALL_X_COLLECTOR_KEY", "collector")
     with pytest.raises(RuntimeError, match="COLLECTOR"):
         cfg.assert_prod_safe(_live())
 
 
 def test_runtime_gateway_refuses_to_start_in_unsafe_live_mode(monkeypatch):
-    from marshalix.gateway import runtime_app
+    from marshall_x.gateway import runtime_app
 
-    monkeypatch.setenv("MARSHALIX_DRY_RUN", "false")
+    monkeypatch.setenv("MARSHALL_X_DRY_RUN", "false")
     cfg._settings = None
     runtime_app.reset_runtime()
     try:

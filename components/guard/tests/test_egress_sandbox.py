@@ -1,4 +1,4 @@
-"""MARSHALIX Egress (защита от SSRF) и мост в песочницу. Без интернета: DNS и сеть подменены."""
+"""Marshall X Egress (защита от SSRF) и мост в песочницу. Без интернета: DNS и сеть подменены."""
 
 import asyncio
 import io
@@ -8,8 +8,8 @@ import threading
 
 import pytest
 
-from marshalix_guard.egress import EgressPolicy, EgressProxy, Refused, is_public_ip, parse_authority
-from marshalix_guard.sandbox import SandboxServer, connect, hello_line, parse_hello, run_serve
+from marshall_x_guard.egress import EgressPolicy, EgressProxy, Refused, is_public_ip, parse_authority
+from marshall_x_guard.sandbox import SandboxServer, connect, hello_line, parse_hello, run_serve
 
 
 # ---------- какие адреса считаются интернетом ----------
@@ -34,7 +34,7 @@ def test_public_addresses_allowed(ip):
 def test_extra_deny_blocks_own_public_ip():
     import ipaddress
     assert not is_public_ip("1.1.1.1", [ipaddress.ip_network("1.1.1.0/24")])
-    policy = EgressPolicy.from_env({"MARSHALIX_EGRESS_DENY": "8.8.8.8/32, 2606:4700::/32", "MARSHALIX_EGRESS_PORTS": "443"})
+    policy = EgressPolicy.from_env({"MARSHALL_X_EGRESS_DENY": "8.8.8.8/32, 2606:4700::/32", "MARSHALL_X_EGRESS_PORTS": "443"})
     assert policy.ports == {443}
     with pytest.raises(Refused):
         policy.check_ip("8.8.8.8")
@@ -124,7 +124,7 @@ def test_http_forward_to_public_host_and_headers_cleaned():
     req = received[0]
     assert req.startswith("GET /page?q=secret HTTP/1.1\r\n") and "Host: example.com\r\n" in req
     assert "Proxy-Authorization" not in req and "Host: wrong" not in req and "Connection: close" in req
-    assert logs == ["[marshalix-egress] allow example.com:80"]     # без пути и параметров
+    assert logs == ["[marshall-x-egress] allow example.com:80"]     # без пути и параметров
 
 
 @pytest.mark.parametrize("request_line,dns", [
@@ -244,12 +244,12 @@ def test_allow_hosts_refuses_everything_else(host, port, dns):
 
 
 def test_allow_hosts_from_env():
-    policy = EgressPolicy.from_env({"MARSHALIX_EGRESS_ALLOW_HOSTS": " API.Telegram.org. ,", "MARSHALIX_EGRESS_PORTS": "443"})
+    policy = EgressPolicy.from_env({"MARSHALL_X_EGRESS_ALLOW_HOSTS": " API.Telegram.org. ,", "MARSHALL_X_EGRESS_PORTS": "443"})
     assert policy.allow_hosts == {"api.telegram.org"} and policy.ports == {443}
     assert EgressPolicy.from_env({}).allow_hosts == frozenset()                # пусто — любой публичный хост
     for bad in ("149.154.167.220", "user@api.telegram.org", "a b"):
         with pytest.raises((ValueError, Refused)):
-            EgressPolicy.from_env({"MARSHALIX_EGRESS_ALLOW_HOSTS": bad})
+            EgressPolicy.from_env({"MARSHALL_X_EGRESS_ALLOW_HOSTS": bad})
 
 
 # ---------- мост stdio ⇄ unix-сокет ----------
@@ -336,8 +336,8 @@ def test_hello_line_roundtrip_and_rejects_tricks():
     for bad in ("", "..", "../etc", "a/b", "a b", "{{LIBRECHAT_USER_ID}}", "x" * 65, "й"):
         with pytest.raises(ValueError):
             hello_line(bad)
-    for raw in (b"MARSHALIX-SANDBOX/1 user=..\n", b"MARSHALIX-SANDBOX/1 user=a/b\n", b"MARSHALIX-SANDBOX/1 user=ok",
-                b"HELLO user=ok\n", b"MARSHALIX-SANDBOX/1 user=\xff\n", b"MARSHALIX-SANDBOX/1 user=" + b"a" * 200 + b"\n"):
+    for raw in (b"Marshall X-SANDBOX/1 user=..\n", b"Marshall X-SANDBOX/1 user=a/b\n", b"Marshall X-SANDBOX/1 user=ok",
+                b"HELLO user=ok\n", b"Marshall X-SANDBOX/1 user=\xff\n", b"Marshall X-SANDBOX/1 user=" + b"a" * 200 + b"\n"):
         assert parse_hello(raw) is None, raw
 
 
@@ -369,16 +369,16 @@ def test_session_without_valid_hello_never_starts_server(tmp_path):
     stop = _serve(SandboxServer(sock, cmd, user_dirs=[f"{tmp_path}/d/{{user}}"]))
     try:
         assert _raw(sock, b'{"jsonrpc":"2.0","id":1}\n') == b""            # сразу JSON-RPC, без «чей сеанс»
-        assert _raw(sock, b"MARSHALIX-SANDBOX/1 user=../../etc\n{}\n") == b""   # попытка выйти из папки
+        assert _raw(sock, b"Marshall X-SANDBOX/1 user=../../etc\n{}\n") == b""   # попытка выйти из папки
     finally:
         stop()
     assert not marker.exists() and not (tmp_path / "d").exists()
 
 
 def test_connect_refuses_without_user(tmp_path, capsys, monkeypatch):
-    monkeypatch.delenv("MARSHALIX_USER_ID", raising=False)
+    monkeypatch.delenv("MARSHALL_X_USER_ID", raising=False)
     assert connect(str(tmp_path / "x.sock"), stdin=io.BytesIO(b""), stdout=io.BytesIO()) == 2
-    monkeypatch.setenv("MARSHALIX_USER_ID", "{{LIBRECHAT_USER_ID}}")   # LibreChat не подставил id
+    monkeypatch.setenv("MARSHALL_X_USER_ID", "{{LIBRECHAT_USER_ID}}")   # LibreChat не подставил id
     assert connect(str(tmp_path / "x.sock"), stdin=io.BytesIO(b""), stdout=io.BytesIO()) == 2
     assert "чей это сеанс" in capsys.readouterr().err
 

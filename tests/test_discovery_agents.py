@@ -8,11 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from marshalix.discovery import saas_audit
-from marshalix.discovery.__main__ import main
-from marshalix.discovery.inventory import RegisteredAgent, build_inventory
-from marshalix.discovery.models import Category, Inventory, Priority, RegistryStatus, Trait
-from marshalix.discovery.report import summary, to_markdown
+from marshall_x.discovery import saas_audit
+from marshall_x.discovery.__main__ import main
+from marshall_x.discovery.inventory import RegisteredAgent, build_inventory
+from marshall_x.discovery.models import Category, Inventory, Priority, RegistryStatus, Trait
+from marshall_x.discovery.report import summary, to_markdown
 
 ROLE = "arn:aws:iam::111122223333:role/claims-bot"
 

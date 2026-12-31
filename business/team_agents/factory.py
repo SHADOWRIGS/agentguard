@@ -1,4 +1,4 @@
-"""Agent Factory — orchestrates all 7 agents for building, testing, and selling Marshalix."""
+"""Agent Factory — orchestrates all 7 agents for building, testing, and selling Marshall X."""
 from __future__ import annotations
 
 from team_agents.base import AgentResult, AgentRole, BaseAgent

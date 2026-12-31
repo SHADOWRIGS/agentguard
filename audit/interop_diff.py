@@ -1,8 +1,8 @@
-"""Differential check of the policy export: Marshalix vs real OPA and real Cedar.
+"""Differential check of the policy export: Marshall X vs real OPA and real Cedar.
 
 For every policy in ``policies/`` it builds inputs from the constants in the
 rules (each value, ±1 around numbers, True/False, wrong types, missing fields),
-decides each one with the Marshalix Governor, with ``opa eval`` on the Rego
+decides each one with the Marshall X Governor, with ``opa eval`` on the Rego
 export and with ``cedarpy`` (the Cedar engine) on the Cedar export, and counts
 disagreements. It also re-imports both exports and decides again.
 
@@ -25,9 +25,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-from marshalix.governor.dsl import load_policy
-from marshalix.governor.engine import GovernorEngine as Governor
-from marshalix.governor.interop import (
+from marshall_x.governor.dsl import load_policy
+from marshall_x.governor.engine import GovernorEngine as Governor
+from marshall_x.governor.interop import (
     KINDS,
     cedar_context,
     export_context,
@@ -37,7 +37,7 @@ from marshalix.governor.interop import (
     to_cedar,
     to_rego,
 )
-from marshalix.models import EvidenceBundle, Fact
+from marshall_x.models import EvidenceBundle, Fact
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -167,7 +167,7 @@ def run(opa: str | None, per_policy: int, seed: int = 7) -> dict:
                     opa_bad += 1
                     if len(report["mismatches"]) < 20:
                         report["mismatches"].append({"engine": "opa", "policy": policy.policy_id,
-                                                     "marshalix": a, "other": b, "input": ctxs[i]})
+                                                     "marshall_x": a, "other": b, "input": ctxs[i]})
         if cedarpy is not None and policy.intents and cedar_ok:
             for i, ctx in enumerate(ctxs):
                 req = {"principal": 'User::"agent"', "action": f'Action::"{policy.intents[0]}"',
@@ -177,7 +177,7 @@ def run(opa: str | None, per_policy: int, seed: int = 7) -> dict:
                     cedar_bad += 1
                     if len(report["mismatches"]) < 20:
                         report["mismatches"].append({"engine": "cedar", "policy": policy.policy_id,
-                                                     "marshalix": ours[i], "other": "Allow" if allow else "Deny",
+                                                     "marshall_x": ours[i], "other": "Allow" if allow else "Deny",
                                                      "input": ctx})
     report["cases"] = cases_total
     report["cedar_cases"] = cases_total - per_policy * len(report.get("cedar_skipped_fail_closed", []))

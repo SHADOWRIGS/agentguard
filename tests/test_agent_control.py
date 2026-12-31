@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from marshalix.governance.agent_control import AgentControl, AgentControlError, apply_mode
-from marshalix.vault.store import VaultStore
+from marshall_x.governance.agent_control import AgentControl, AgentControlError, apply_mode
+from marshall_x.vault.store import VaultStore
 from tests.test_runtime_gateway import SAFE_PAY, _eval, gw  # noqa: F401
 
 DENY_PAY = {"payment_ctx": {**SAFE_PAY["payment_ctx"], "iban_homoglyph": True}}
@@ -123,10 +123,10 @@ def test_approver_needed_for_revive_and_mode(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
     from tests.test_runtime_gateway import _reset
-    from marshalix.gateway import runtime_app as rt_mod
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "v.db"))
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "op-key-" + "a" * 32)
-    monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", "ap-key-" + "b" * 32)
+    from marshall_x.gateway import runtime_app as rt_mod
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "v.db"))
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "op-key-" + "a" * 32)
+    monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", "ap-key-" + "b" * 32)
     _reset()
     with TestClient(rt_mod.app) as c:
         op = {"X-API-Key": "op-key-" + "a" * 32}
@@ -143,10 +143,10 @@ def test_console_reaches_risk_and_cost(tmp_path, monkeypatch):
     from tests.test_policy_editor import H_VIEW, client as _client  # noqa: F401
     from fastapi.testclient import TestClient
 
-    from marshalix.gateway.app import app
+    from marshall_x.gateway.app import app
     from tests.test_policy_editor import _reset
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "v.db"))
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "viewer-key,approver-key")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "v.db"))
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "viewer-key,approver-key")
     _reset()
     with TestClient(app) as c:
         assert c.get("/api/agents", headers=H_VIEW).status_code == 200

@@ -1,7 +1,7 @@
-# Marshalix scorecard, re-scored on test evidence (2026-12-30)
+# Marshall X scorecard, re-scored on test evidence (2026-12-30)
 
 The owner's comparison matrix (0–5) from the 2026-12-28 audit, with the
-Marshalix column re-scored only on what a test or a measurement in this repo
+Marshall X column re-scored only on what a test or a measurement in this repo
 shows. Competitor columns are the owner's figures from public sources and are
 not re-checked here.
 
@@ -15,4 +15,4 @@ not re-checked here.
 | Idempotency, TOCTOU, HA | 1 | 4 | 10 parallel HTTP approvals → 1×200, 9×409, one execution (`tests/test_approval_race.py`); Postgres 16 + Redis on real servers, chain valid at 32 writers; Okta and payment circuit breakers | No multi-node failover test; 512 rps at 32 writers on one host |
 | Integrations | 1 | 3 | LangChain/LangGraph, LlamaIndex, CrewAI, AutoGen, OpenAI/Anthropic, MCP, Python + TypeScript SDK (e2e on the real gateway), Okta real | Copilot Studio, Agentforce, n8n, SIEM, Stripe/Adyen/ERP tested on mocks only |
 | TPRM / regulator | 2 | 3 | Compliance map (OWASP Agentic Top 10, EU AI Act, NIST AI RMF, ISO 42001), STRIDE, SBOM, non-root image, cosign signing, one brand in the code | No SOC 2 / ISO certification; one open CVE in a dependency (pillow via fpdf2) |
-| Pilot simplicity (shadow scan, multi-tenant) | 1 | 4 | `python -m marshalix.demo` one command, 48-hour Shadow Scan, multi-tenant policies/keys/reports, Helm chart, offline install | Not yet run at a customer |
+| Pilot simplicity (shadow scan, multi-tenant) | 1 | 4 | `python -m marshall_x.demo` one command, 48-hour Shadow Scan, multi-tenant policies/keys/reports, Helm chart, offline install | Not yet run at a customer |

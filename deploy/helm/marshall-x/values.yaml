@@ -1,0 +1,50 @@
+# Offline / air-gapped: point image.registry at your internal registry and load
+# the signed image there first (see docs/OFFLINE_INSTALL.md). Nothing in this
+# chart pulls from the internet at runtime.
+image:
+  registry: ghcr.io
+  repository: shadowrigs/marshall-x
+  tag: ""            # defaults to .Chart.AppVersion
+  digest: ""         # set to pin the exact signed image (sha256:...)
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+replicaCount: 1      # SQLite vault: one writer. For more replicas use the Postgres backend.
+
+# Live mode refuses to start without real keys (assert_prod_safe). Keep them in
+# a Secret you create yourself; this chart only references it.
+existingSecret: marshall-x-secrets   # keys: MARSHALL_X_SIGNING_KEY, MARSHALL_X_ED25519_PRIVATE_KEY,
+                                    # MARSHALL_X_COLLECTOR_KEY, MARSHALL_X_API_KEYS, MARSHALL_X_APPROVER_KEYS
+env:
+  MARSHALL_X_DRY_RUN: "true"
+  MARSHALL_X_SIGNING_ALGO: "ed25519"
+  MARSHALL_X_VAULT_PATH: "/data/marshall_x.db"
+  MARSHALL_X_CLASSIFIER_MODE: "escalate"
+  MARSHALL_X_MCP_CATALOG: "known"
+
+persistence:
+  enabled: true
+  size: 10Gi
+  storageClass: ""
+
+service:
+  type: ClusterIP
+  port: 8000
+
+resources:
+  requests: {cpu: 250m, memory: 256Mi}
+  limits: {cpu: "1", memory: 512Mi}
+
+networkPolicy:
+  enabled: true
+  # Namespaces whose pods may call the gateway (agents, console).
+  allowFromNamespaces: []
+  # Egress is closed except DNS; add CIDRs for SIEM / Okta / anchor targets.
+  egressCIDRs: []
+
+metrics:
+  serviceMonitor: false   # needs the Prometheus Operator CRDs
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1

@@ -1,5 +1,5 @@
 # Agent starter pack: three policies for any tool an agent calls (LangGraph,
-# n8n, CrewAI, plain functions). Turn on with MARSHALIX_AGENT_PACK=policies/packs/agent-starter.yaml.
+# n8n, CrewAI, plain functions). Turn on with MARSHALL_X_AGENT_PACK=policies/packs/agent-starter.yaml.
 # The pack can only tighten a verdict; domain policies in policies/*.yaml still apply.
 #
 # Typical pilot: run 48 hours in shadow mode with this file as is (nothing is

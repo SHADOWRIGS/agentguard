@@ -1,7 +1,7 @@
 {
-  "name": "@marshalix/sdk",
+  "name": "@marshall-x/sdk",
   "version": "0.1.0",
-  "description": "Marshalix runtime gateway client for TypeScript / Node agents: fail-closed tool authorization with one-shot capability tokens.",
+  "description": "Marshall X runtime gateway client for TypeScript / Node agents: fail-closed tool authorization with one-shot capability tokens.",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",

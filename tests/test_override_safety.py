@@ -9,13 +9,13 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import approvals, deps
-from marshalix.gateway.app import app
-from marshalix.governor.dsl import load_policies_dir
-from marshalix.governor.engine import GovernorEngine
-from marshalix.models import Fact, VaultEventType
-from marshalix.vault.store import VaultStore
+from marshall_x import config as cfg
+from marshall_x.gateway import approvals, deps
+from marshall_x.gateway.app import app
+from marshall_x.governor.dsl import load_policies_dir
+from marshall_x.governor.engine import GovernorEngine
+from marshall_x.models import Fact, VaultEventType
+from marshall_x.vault.store import VaultStore
 
 POLICIES_DIR = str(Path(__file__).resolve().parent.parent / "policies")
 
@@ -38,8 +38,8 @@ def _reset():
 
 
 def test_overdue_approval_auto_denied(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
-    monkeypatch.setenv("MARSHALIX_APPROVAL_SLA_SECONDS", "0")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_APPROVAL_SLA_SECONDS", "0")
     cfg._settings = None
     deps.reset_all()
     c = TestClient(app)

@@ -1,6 +1,6 @@
 # Capability map: the 8 groups of the AI-agent security category
 
-Status as of 2026-12-30, branch `claude/marshalix-7-layers` (PR #55).
+Status as of 2026-12-30, branch `claude/marshall-x-7-layers` (PR #55).
 **Has** = in code with tests. **Partial** = works but with a stated limit.
 **No** = not built. "Mock" = adapter with the real interface and no real account.
 
@@ -8,14 +8,14 @@ Status as of 2026-12-30, branch `claude/marshalix-7-layers` (PR #55).
 
 | Capability | Status | Where | Proof |
 |---|---|---|---|
-| Gateway the agent goes through | Has | `marshalix/gateway/runtime_app.py` (`/v1/evaluate`, `/v1/execute`) | `tests/test_runtime_gateway.py`, stand 20×20 |
-| ALLOW / DENY / ESCALATE (+ STEER, CONFIRM) | Has | `marshalix/governor/engine.py` | `tests/test_governor.py`, 400/400 stand |
-| Prompt-injection, jailbreak detectors | Partial | rules + local classifier `marshalix/detectors/` | Held-out recall 0.88 / FP 0.013; hand-written recall 0.7 / FP 0.1; Lakera direct 87 %, indirect 46 % (`docs/METRICS.md`) |
+| Gateway the agent goes through | Has | `marshall_x/gateway/runtime_app.py` (`/v1/evaluate`, `/v1/execute`) | `tests/test_runtime_gateway.py`, stand 20×20 |
+| ALLOW / DENY / ESCALATE (+ STEER, CONFIRM) | Has | `marshall_x/governor/engine.py` | `tests/test_governor.py`, 400/400 stand |
+| Prompt-injection, jailbreak detectors | Partial | rules + local classifier `marshall_x/detectors/` | Held-out recall 0.88 / FP 0.013; hand-written recall 0.7 / FP 0.1; Lakera direct 87 %, indirect 46 % (`docs/METRICS.md`) |
 | Data-leak detection (secrets, PII) | Has | `LeakDetector`, `vault/pii.py` | `tests/test_detectors.py`, `tests/test_pii_gdpr.py` |
 | Harmful-content detection | No | — | Out of scope: we govern actions, not chat text |
 | Tool-call and MCP control | Has | allow-lists, `mcp_catalog.py` (pin, rug-pull deny), POL-MCP-001 | `tests/test_mcp_catalog.py`, `tests/test_guard_allowlists.py` |
 | Circuit breaker, rate limiting | Has | `net_safety.CircuitBreaker`, `TenantRateLimiter`, budgets | `tests/test_okta*.py`, `tests/test_payment_adapters.py` |
-| Inline transformation (masking, request change) | Has | `MARSHALIX_MASK_INTENTS`: PII masked, token bound to masked args | `tests/test_inline_mask.py` |
+| Inline transformation (masking, request change) | Has | `MARSHALL_X_MASK_INTENTS`: PII masked, token bound to masked args | `tests/test_inline_mask.py` |
 
 ## 2. Policies and control
 
@@ -67,7 +67,7 @@ Status as of 2026-12-30, branch `claude/marshalix-7-layers` (PR #55).
 | LangChain / LangGraph, LlamaIndex, CrewAI, AutoGen | Has | `integrations/middleware.py` (`tests/test_middleware.py`); LangGraph checked in a real compiled graph (`tests/test_agent_pack.py`, langgraph 1.3.6) |
 | OpenAI / Anthropic tool calls | Has | same |
 | MCP | Has | catalog + POL-MCP-001 + `components/guard` MCP proxy |
-| n8n | Has | `/v1/integrations/n8n` + importable workflow `integrations/n8n/marshalix-guard.workflow.json`, run in a real n8n 2.50 (shadow / enforce / gateway down) |
+| n8n | Has | `/v1/integrations/n8n` + importable workflow `integrations/n8n/marshall-x-guard.workflow.json`, run in a real n8n 2.50 (shadow / enforce / gateway down) |
 | Agent starter pack: tool and MCP pins, egress, rate | Has | `policies/packs/agent-starter.yaml`, `governor/agent_pack.py` |
 | 48-hour Shadow Scan window and proposed pins | Has | `/api/shadow/start`, `/status`, `/report`; `docs/SHADOW_PILOT.md` |
 | Copilot Studio, Agentforce, Azure AI Foundry | Mock | `/v1/integrations/{platform}` |

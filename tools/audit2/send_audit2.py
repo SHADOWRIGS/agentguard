@@ -2,7 +2,7 @@
 
 Ключи: из окружения (DEEPSEEK_API_KEY, XAI_API_KEY, DASHSCOPE_API_KEY, GEMINI_API_KEY)
 или скрытым вводом. Пустой ввод = модель пропускается. Ключи никуда не сохраняются.
-Отправляется только PROMPT.md и код marshalix/*.py + policies/* (git ls-files)."""
+Отправляется только PROMPT.md и код marshall_x/*.py + policies/* (git ls-files)."""
 from __future__ import annotations
 
 import getpass
@@ -29,7 +29,7 @@ PROVIDERS = {
 
 def build_bundle() -> str:
     files = subprocess.run(
-        ["git", "-C", str(REPO), "ls-files", "marshalix/*.py", "policies/*"],
+        ["git", "-C", str(REPO), "ls-files", "marshall_x/*.py", "policies/*"],
         capture_output=True, text=True, check=True,
     ).stdout.split()
     parts = []

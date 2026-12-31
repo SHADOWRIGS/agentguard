@@ -4,16 +4,16 @@ from __future__ import annotations
 
 import asyncio
 
-from marshalix.executor.adapters.iam_block import IAMBlockAccountAdapter
-from marshalix.executor.adapters.iam_revoke import IAMRevokeTokenAdapter
-from marshalix.models import VaultEventType
-from marshalix.vault.pdf_export import case_pdf
-from marshalix.vault.store import VaultStore
+from marshall_x.executor.adapters.iam_block import IAMBlockAccountAdapter
+from marshall_x.executor.adapters.iam_revoke import IAMRevokeTokenAdapter
+from marshall_x.models import VaultEventType
+from marshall_x.vault.pdf_export import case_pdf
+from marshall_x.vault.store import VaultStore
 
 
 def test_iam_revoke_mock_when_unconfigured(monkeypatch):
-    monkeypatch.delenv("MARSHALIX_OKTA_URL", raising=False)
-    from marshalix import config as cfg
+    monkeypatch.delenv("MARSHALL_X_OKTA_URL", raising=False)
+    from marshall_x import config as cfg
     cfg._settings = None
     out = asyncio.run(
         IAMRevokeTokenAdapter().call({"user_id": "u1", "token_id": "t1"})
@@ -23,9 +23,9 @@ def test_iam_revoke_mock_when_unconfigured(monkeypatch):
 
 
 def test_iam_block_uses_okta_when_configured(monkeypatch):
-    monkeypatch.setenv("MARSHALIX_OKTA_URL", "https://dev-123.okta.com")
-    monkeypatch.setenv("MARSHALIX_OKTA_TOKEN", "test-token")
-    from marshalix import config as cfg
+    monkeypatch.setenv("MARSHALL_X_OKTA_URL", "https://dev-123.okta.com")
+    monkeypatch.setenv("MARSHALL_X_OKTA_TOKEN", "test-token")
+    from marshall_x import config as cfg
     cfg._settings = None
 
     import httpx
@@ -39,7 +39,7 @@ def test_iam_block_uses_okta_when_configured(monkeypatch):
         return FakeResp()
 
     monkeypatch.setattr(httpx.AsyncClient, "request", fake_request)
-    from marshalix.executor.adapters import okta
+    from marshall_x.executor.adapters import okta
     monkeypatch.setattr(okta, "_resolve", lambda host: ["93.184.216.34"])
     out = asyncio.run(
         IAMBlockAccountAdapter().call({"account_id": "u9", "reason": "fraud"})

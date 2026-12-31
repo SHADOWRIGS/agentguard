@@ -39,8 +39,14 @@ jobs:
           cache-dependency-path: pyproject.toml
       - name: Install
         run: python -m pip install -e ".[dev]"
+      - name: Name canon (MARSHALL_X_RULES.md, section 1)
+        run: python tools/ci/check_names.py
       - name: Tests
         run: python -m pytest -q
+      - name: Guard component tests
+        run: PYTHONPATH=components/guard python -m pytest -q components/guard/tests
+      - name: Tools tests
+        run: python -m pytest -q tools/ci/tests tools/relay/tests
 
   attacks:
     runs-on: ubuntu-latest

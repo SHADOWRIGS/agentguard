@@ -19,5 +19,5 @@ ci-results/
 data/
 
 # local run outputs
-marshalix-demo/
+marshall-x-demo/
 stand-detailed-result.json

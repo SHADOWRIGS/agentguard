@@ -2,9 +2,9 @@
 from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
 from audit.shadow_replay import shadow_replay
 
 ALLOW_CASE = {"intent": "revoke_token", "input": {
@@ -32,7 +32,7 @@ args_from:
 @pytest.fixture
 def vaultfile(tmp_path, monkeypatch):
     db = str(tmp_path / "v.db")
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", db)
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", db)
     cfg._settings = None
     deps.reset_all()
     yield db

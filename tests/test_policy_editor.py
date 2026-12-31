@@ -7,11 +7,11 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-import marshalix.config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway import runtime_app as rt_mod
-from marshalix.gateway.app import app
-from marshalix.models import VaultEventType
+import marshall_x.config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway import runtime_app as rt_mod
+from marshall_x.gateway.app import app
+from marshall_x.models import VaultEventType
 
 PID = "POL-BNK-009"
 H_VIEW = {"X-API-Key": "viewer-key"}
@@ -26,9 +26,9 @@ def _reset():
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", str(tmp_path / "v.db"))
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "viewer-key,approver-key")
-    monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", "approver-key")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", str(tmp_path / "v.db"))
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "viewer-key,approver-key")
+    monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", "approver-key")
     _reset()
     with TestClient(app) as c:
         yield c

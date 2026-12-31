@@ -6,8 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from marshalix.executor.adapters.iam_revoke import IAMRevokeTokenAdapter
-from marshalix.executor.adapters.okta import (
+from marshall_x.executor.adapters.iam_revoke import IAMRevokeTokenAdapter
+from marshall_x.executor.adapters.okta import (
     okta_sessions_url,
     okta_suspend_url,
 )

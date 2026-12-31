@@ -6,9 +6,9 @@ import sqlite3
 
 import pytest
 
-from marshalix.models import VaultEventType
-from marshalix.vault.export import export_case
-from marshalix.vault.store import VaultStore
+from marshall_x.models import VaultEventType
+from marshall_x.vault.export import export_case
+from marshall_x.vault.store import VaultStore
 
 
 def test_append_and_retrieve():

@@ -1,14 +1,14 @@
 # Compliance mapping
 
-How Marshalix features support the controls in four frameworks. This is our
+How Marshall X features support the controls in four frameworks. This is our
 own mapping for a customer's assessment, not a certification and not legal
-advice. "Supports" means Marshalix produces the control or its evidence; the
+advice. "Supports" means Marshall X produces the control or its evidence; the
 customer still owns the obligation. Each row names the code and the test that
 shows it.
 
 ## OWASP Top 10 for Agentic Applications (2026)
 
-| ID | Risk | What Marshalix does | Code / proof |
+| ID | Risk | What Marshall X does | Code / proof |
 |---|---|---|---|
 | ASI01 | Agent Goal Hijack | Injection rules + local classifier on every argument and RAG text; a suspicious ALLOW goes to a person; deterministic policy decides, never a model | `detectors/`, `remediation/rag_integrity.py`; stand 20×20, Lakera eval in `docs/METRICS.md` |
 | ASI02 | Tool Misuse and Exploitation | Tool and egress allow-lists, per-intent policies, one-shot capability tokens bound to the exact arguments, payment caps | `guards/engine.py`, `governor/capability_tokens.py`, `executor/adapters/payments.py`; `tests/test_runtime_gateway.py` |
@@ -23,7 +23,7 @@ shows it.
 
 ## EU AI Act (Regulation (EU) 2024/1689)
 
-| Article | Obligation (short) | Marshalix support |
+| Article | Obligation (short) | Marshall X support |
 |---|---|---|
 | Art. 9 | Risk management system | Policies per intent, dry-run of a policy change on past cases before publishing, stand runs per release |
 | Art. 12 | Record-keeping (automatic logs) | Every request, evidence bundle, decision, approval and execution in a hash-chained vault, Ed25519-signed, Merkle proofs, external anchor |
@@ -36,7 +36,7 @@ shows it.
 
 ## NIST AI RMF 1.0 (and the Generative AI profile, NIST AI 600-1)
 
-| Function | Marshalix support |
+| Function | Marshall X support |
 |---|---|
 | GOVERN | Owner per agent, approver-only policy publishing with history, tenant-level policies, documented limits |
 | MAP | Discovery (code, SaaS logs, endpoints), access graph, MCP catalog with risk, agent inventory |
@@ -45,7 +45,7 @@ shows it.
 
 ## ISO/IEC 42001:2023 (AI management system)
 
-| Clause | Marshalix support |
+| Clause | Marshall X support |
 |---|---|
 | 6.1 Actions to address risks | Risk score per agent and MCP server, policies per intent |
 | 8 Operation | Runtime controls on every agent action; change control for policies |

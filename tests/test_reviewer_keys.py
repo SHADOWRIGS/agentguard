@@ -13,14 +13,14 @@ import hmac
 
 import pytest
 
-from marshalix.gateway.reviewer_keys import (
+from marshall_x.gateway.reviewer_keys import (
     EMPTY_REGISTRY,
     ReviewerKeyRegistry,
     public_registry,
     sign_record,
     verify_record,
 )
-from marshalix.models import canonical_json
+from marshall_x.models import canonical_json
 
 HMAC_KEY = b"shared-secret"
 R1 = "key:aaaa1111"
@@ -134,9 +134,9 @@ def test_public_registry_emits_public_not_private():
 
 
 def test_export_cli_prints_id_equals_public(monkeypatch, capsys):
-    from marshalix.gateway.reviewer_keys import _main
+    from marshall_x.gateway.reviewer_keys import _main
 
-    monkeypatch.setenv("MARSHALIX_REVIEWER_KEYS", f"{R1}={SEED1}")
+    monkeypatch.setenv("MARSHALL_X_REVIEWER_KEYS", f"{R1}={SEED1}")
     assert _main([]) == 0
     line = capsys.readouterr().out.strip()
     reg = _registry()
@@ -153,18 +153,18 @@ def _identity(key: str) -> str:
 def test_gateway_approval_signed_with_reviewer_ed25519(monkeypatch):
     from fastapi.testclient import TestClient
 
-    from marshalix import config as cfg
-    from marshalix.gateway import deps
-    from marshalix.gateway.app import app
-    from marshalix.models import VaultEventType
+    from marshall_x import config as cfg
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.app import app
+    from marshall_x.models import VaultEventType
 
     submit_key, approve_key = "submit-key", "approve-key"
     reviewer_id = _identity(approve_key)
 
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
-    monkeypatch.setenv("MARSHALIX_API_KEYS", f"{submit_key},{approve_key}")
-    monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", approve_key)
-    monkeypatch.setenv("MARSHALIX_REVIEWER_KEYS", f"{reviewer_id}={SEED1}")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", f"{submit_key},{approve_key}")
+    monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", approve_key)
+    monkeypatch.setenv("MARSHALL_X_REVIEWER_KEYS", f"{reviewer_id}={SEED1}")
     cfg._settings = None
     deps.reset_all()
     try:

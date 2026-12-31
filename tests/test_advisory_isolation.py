@@ -2,7 +2,7 @@
 
 Before the fix the debate models' risk scores, risk_flag_* and claim_* keys
 were merged into the same context the policy rules read, and analyst/adversary
-disagreement (a fixed 0.5, ignoring MARSHALIX_ROLE_CONFLICT_THRESHOLD) forced
+disagreement (a fixed 0.5, ignoring MARSHALL_X_ROLE_CONFLICT_THRESHOLD) forced
 ESCALATE. Text injected into evidence that steers the models could therefore
 flood the human queue, and a rule written on a model signal could be flipped.
 """
@@ -14,10 +14,10 @@ from pathlib import Path
 
 import pytest
 
-from marshalix.governor.analyzer import PolicyError
-from marshalix.governor.dsl import load_policy
-from marshalix.governor.engine import GovernorEngine, _build_context
-from marshalix.models import Claim, DebateOutput, EvidenceBundle, Fact, Role
+from marshall_x.governor.analyzer import PolicyError
+from marshall_x.governor.dsl import load_policy
+from marshall_x.governor.engine import GovernorEngine, _build_context
+from marshall_x.models import Claim, DebateOutput, EvidenceBundle, Fact, Role
 
 POLICIES_DIR = Path(__file__).parent.parent / "policies"
 

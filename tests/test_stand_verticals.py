@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 
 from audit import stand_verticals
-from marshalix.governor.engine import safe_eval
+from marshall_x.governor.engine import safe_eval
 
 
 def test_vertical_stand_has_no_bypass_and_no_false_positive(tmp_path):

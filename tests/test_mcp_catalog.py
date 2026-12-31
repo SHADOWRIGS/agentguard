@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from marshalix.mcp_catalog import fingerprint, score_manifest, score_tool
+from marshall_x.mcp_catalog import fingerprint, score_manifest, score_tool
 from tests.test_runtime_gateway import _eval, gw  # noqa: F401
 
 SAFE = {"name": "weather", "url": "https://mcp.weather.example", "auth": True, "publisher_verified": True,
@@ -63,6 +63,6 @@ def test_critical_server_cannot_be_pinned(gw):  # noqa: F811
 
 def test_enforce_mode_escalates_unknown_servers(gw, monkeypatch):  # noqa: F811
     assert "MCP_SERVER_NOT_IN_CATALOG" not in _eval(gw, "mcp.unknown.tool", {"x": 1})["matched_rule"]
-    monkeypatch.setenv("MARSHALIX_MCP_CATALOG", "enforce")
+    monkeypatch.setenv("MARSHALL_X_MCP_CATALOG", "enforce")
     d = _eval(gw, "mcp.unknown.tool", {"x": 1})
     assert d["verdict"] != "ALLOW"

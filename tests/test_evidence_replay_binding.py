@@ -9,7 +9,7 @@ facts. Maps to the red-team chain "повтор / подделка улик".
 
 from __future__ import annotations
 
-from marshalix.models import EvidenceBundle, Fact
+from marshall_x.models import EvidenceBundle, Fact
 
 
 def _facts() -> list[Fact]:

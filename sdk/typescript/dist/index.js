@@ -1,12 +1,12 @@
 /**
- * Marshalix SDK for TypeScript / Node agents.
+ * Marshall X SDK for TypeScript / Node agents.
  *
  * Every tool call goes through the runtime gateway before it runs:
  *   evaluate (POST /v1/evaluate) -> on ALLOW, burn the one-shot capability
  *   token (POST /v1/execute) -> only then run the tool.
  *
  * Fail closed: in "enforce" mode anything but a usable ALLOW throws
- * MarshalixBlocked, including a gateway that is down, slow, or answers
+ * MarshallXBlocked, including a gateway that is down, slow, or answers
  * without a verdict. "shadow" mode records the verdict and never throws.
  * A server-side "observe" agent (enforced: false) behaves like shadow.
  *
@@ -14,18 +14,18 @@
  * pass your gateway API key and, if you have a trusted collector, an
  * attestor that signs the arguments.
  */
-export class MarshalixBlocked extends Error {
+export class MarshallXBlocked extends Error {
     intent;
     decision;
     constructor(intent, decision) {
-        super(`Marshalix blocked ${intent}: ${decision.verdict ?? "NO_VERDICT"} ${decision.matched_rule ?? decision.error ?? ""}`.trim());
-        this.name = "MarshalixBlocked";
+        super(`Marshall X blocked ${intent}: ${decision.verdict ?? "NO_VERDICT"} ${decision.matched_rule ?? decision.error ?? ""}`.trim());
+        this.name = "MarshallXBlocked";
         this.intent = intent;
         this.decision = decision;
     }
 }
 const INTENT_RE = /^[a-z0-9_]+(\.[a-z0-9_]+){0,4}$/;
-export class MarshalixClient {
+export class MarshallXClient {
     gatewayUrl;
     tenantId;
     mode;
@@ -77,7 +77,7 @@ export class MarshalixClient {
             tenant_id: this.tenantId, agent_id: agentId, intent, args, mode: this.mode, ...extra,
         };
         if (this.attestor && body.evidence_attestation === undefined) {
-            body.evidence_attestation = await this.attestor(args);
+            body.evidence_attestation = await this.attestor(args, { tenant_id: this.tenantId, agent_id: agentId, intent });
         }
         const data = await this.post("/v1/evaluate", body);
         if (!data || typeof data !== "object" || typeof data.verdict !== "string") {
@@ -94,7 +94,7 @@ export class MarshalixClient {
             action: token.action || intent, args,
         });
     }
-    /** The one decision point. Throws MarshalixBlocked unless the call may run. */
+    /** The one decision point. Throws MarshallXBlocked unless the call may run. */
     async authorize(agentId, intent, args) {
         let decision;
         try {
@@ -108,7 +108,7 @@ export class MarshalixClient {
                 this.log(`[SHADOW] gateway unavailable for ${agentId}/${intent}: ${decision.error}`);
                 return decision;
             }
-            throw new MarshalixBlocked(intent, decision);
+            throw new MarshallXBlocked(intent, decision);
         }
         if (decision.enforced === false) {
             this.log(`[OBSERVE] ${intent} for ${agentId}: ${decision.verdict} ${decision.matched_rule ?? ""}`);
@@ -119,7 +119,7 @@ export class MarshalixClient {
                 this.log(`[SHADOW] would block ${intent} for ${agentId}: ${decision.verdict} ${decision.matched_rule ?? ""}`);
                 return decision;
             }
-            throw new MarshalixBlocked(intent, decision);
+            throw new MarshallXBlocked(intent, decision);
         }
         if (this.shadow)
             return decision; // shadow never executes through the gateway
@@ -130,7 +130,7 @@ export class MarshalixClient {
             decision.execution = await this.execute(decision, agentId, intent, runArgs);
         }
         catch (err) {
-            throw new MarshalixBlocked(intent, { ...decision, verdict: "EXECUTE_REFUSED", error: String(err.message).slice(0, 200) });
+            throw new MarshallXBlocked(intent, { ...decision, verdict: "EXECUTE_REFUSED", error: String(err.message).slice(0, 200) });
         }
         return decision;
     }
@@ -161,8 +161,8 @@ export async function handleOpenAIToolCalls(client, agentId, toolCalls, tools) {
             content = JSON.stringify(await fn(args));
         }
         catch (err) {
-            const d = err instanceof MarshalixBlocked ? err.decision : undefined;
-            content = JSON.stringify({ error: "blocked_by_marshalix", verdict: d?.verdict ?? "NO_VERDICT",
+            const d = err instanceof MarshallXBlocked ? err.decision : undefined;
+            content = JSON.stringify({ error: "blocked_by_marshall_x", verdict: d?.verdict ?? "NO_VERDICT",
                 rule: d?.matched_rule ?? err.message });
         }
         out.push({ tool_call_id: call.id, role: "tool", content });

@@ -14,10 +14,10 @@ from __future__ import annotations
 
 import pytest
 
-from marshalix.governor.engine import _STRICTNESS
-from marshalix.guards import VelocityGuard, apply_guards, parse_velocity_rules
-from marshalix.guards.engine import _RANK, manifest_sha256
-from marshalix.models import ActionPlan, ActionStep, Decision, Verdict
+from marshall_x.governor.engine import _STRICTNESS
+from marshall_x.guards import VelocityGuard, apply_guards, parse_velocity_rules
+from marshall_x.guards.engine import _RANK, manifest_sha256
+from marshall_x.models import ActionPlan, ActionStep, Decision, Verdict
 
 TOOL = {"name": "authorize_payment", "description": "pay", "input_schema": {"type": "object"}}
 

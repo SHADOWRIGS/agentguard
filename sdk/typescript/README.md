@@ -1,15 +1,15 @@
-# @marshalix/sdk (TypeScript / Node)
+# @marshall-x/sdk (TypeScript / Node)
 
-Fail-closed client for the Marshalix runtime gateway. No dependencies, Node 18+.
+Fail-closed client for the Marshall X runtime gateway. No dependencies, Node 18+.
 
 ```ts
-import { MarshalixClient, MarshalixBlocked } from "@marshalix/sdk";
+import { MarshallXClient, MarshallXBlocked } from "@marshall-x/sdk";
 
-const mx = new MarshalixClient({ gatewayUrl: "https://marshalix.internal", apiKey: process.env.MARSHALIX_API_KEY });
+const mx = new MarshallXClient({ gatewayUrl: "https://marshall-x.internal", apiKey: process.env.MARSHALL_X_API_KEY });
 const refund = mx.wrapTool("support-bot", "payment.refund", async (a: { charge_id: string; amount: number }) => {
   /* your real tool */
 });
-await refund({ charge_id: "ch_123", amount: 500 }); // throws MarshalixBlocked unless the gateway says ALLOW
+await refund({ charge_id: "ch_123", amount: 500 }); // throws MarshallXBlocked unless the gateway says ALLOW
 ```
 
 - `enforce` (default): anything but a usable ALLOW throws, including a gateway that is down, slow or answers without a verdict.

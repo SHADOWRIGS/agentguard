@@ -13,11 +13,11 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.evidence.collector import EvidenceCollector
-from marshalix.gateway import deps
-from marshalix.gateway.app import app
-from marshalix.models import Case, Verdict
+from marshall_x import config as cfg
+from marshall_x.evidence.collector import EvidenceCollector
+from marshall_x.gateway import deps
+from marshall_x.gateway.app import app
+from marshall_x.models import Case, Verdict
 from tests.live_env import set_live_env
 
 # --- 1. Approval fields are dropped from untrusted case input ---
@@ -71,8 +71,8 @@ def _reset():
 
 
 def test_dry_run_demo_still_allows(monkeypatch, _reset):
-    monkeypatch.setenv("MARSHALIX_DRY_RUN", "true")
-    monkeypatch.setenv("MARSHALIX_VAULT_PATH", ":memory:")
+    monkeypatch.setenv("MARSHALL_X_DRY_RUN", "true")
+    monkeypatch.setenv("MARSHALL_X_VAULT_PATH", ":memory:")
     cfg._settings = None
     deps.reset_all()
     r = TestClient(app).post("/api/cases", json=_revoke_allow_body())
@@ -86,7 +86,7 @@ _LIVE_HDR = {"X-API-Key": "live-key"}
 
 def _set_live(monkeypatch):
     set_live_env(monkeypatch)
-    monkeypatch.setenv("MARSHALIX_API_KEYS", "live-key")
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", "live-key")
     cfg._settings = None
     deps.reset_all()
 
@@ -104,7 +104,7 @@ def test_live_mode_self_asserted_allow_escalates(monkeypatch, _reset):
 
 def test_live_mode_opt_in_allows_untrusted(monkeypatch, _reset):
     _set_live(monkeypatch)
-    monkeypatch.setenv("MARSHALIX_ALLOW_UNTRUSTED_EVIDENCE", "true")
+    monkeypatch.setenv("MARSHALL_X_ALLOW_UNTRUSTED_EVIDENCE", "true")
     cfg._settings = None
     deps.reset_all()
     r = TestClient(app).post("/api/cases", json=_revoke_allow_body(), headers=_LIVE_HDR)

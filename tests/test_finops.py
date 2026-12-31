@@ -1,6 +1,6 @@
 """Cost / value intelligence from the vault."""
 
-from marshalix.finops import amount_at_stake
+from marshall_x.finops import amount_at_stake
 from tests.test_agent_control import DENY_PAY
 from tests.test_runtime_gateway import SAFE_PAY, _eval, gw  # noqa: F401
 
@@ -13,8 +13,8 @@ def test_amount_at_stake():
 
 
 def test_report(gw, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("MARSHALIX_VALUE_HOURLY_USD", "60")
-    monkeypatch.setenv("MARSHALIX_VALUE_MINUTES", "payment=10")
+    monkeypatch.setenv("MARSHALL_X_VALUE_HOURLY_USD", "60")
+    monkeypatch.setenv("MARSHALL_X_VALUE_MINUTES", "payment=10")
     for _ in range(3):
         _eval(gw, "payment.transfer", SAFE_PAY, estimated_cost_usd=0.02)
     _eval(gw, "payment.transfer", DENY_PAY, estimated_cost_usd=0.02)

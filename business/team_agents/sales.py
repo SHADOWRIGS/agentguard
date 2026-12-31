@@ -4,7 +4,7 @@ from __future__ import annotations
 from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
-You are the Sales Agent for Marshalix. Your role is to create compelling sales
+You are the Sales Agent for Marshall X. Your role is to create compelling sales
 and marketing content for regulated industries (banking, fintech, insurance).
 
 Guidelines:
@@ -77,7 +77,7 @@ class SalesAgent(BaseAgent):
                     ),
                 },
                 {
-                    "title": "Marshalix: AI Governance That Scales",
+                    "title": "Marshall X: AI Governance That Scales",
                     "content": (
                         "Three-layer architecture: LLM debate for context, "
                         "deterministic policy for consistency, sandboxed execution for safety."
@@ -94,7 +94,7 @@ class SalesAgent(BaseAgent):
                     ),
                 },
                 {
-                    "title": "Why Marshalix",
+                    "title": "Why Marshall X",
                     "points": [
                         "Deterministic verdicts — same input, same output, always",
                         "Complete audit trail — every decision is verifiable",
@@ -122,14 +122,14 @@ class SalesAgent(BaseAgent):
             "industry": industry,
             "template": {
                 "challenge": f"A {industry} company needed to govern AI agent actions while maintaining speed",
-                "solution": "Deployed Marshalix with custom policies for their regulatory requirements",
+                "solution": "Deployed Marshall X with custom policies for their regulatory requirements",
                 "results": {
                     "decision_latency": "< 500ms per case",
                     "audit_readiness": "100% of actions logged and verifiable",
                     "false_positive_rate": "< 5% with multi-role debate",
                     "compliance_gaps": "Zero findings in latest SOC 2 audit",
                 },
-                "quote": "Marshalix gave us confidence to scale AI automation in a regulated environment.",
+                "quote": "Marshall X gave us confidence to scale AI automation in a regulated environment.",
             },
         }
 
@@ -137,7 +137,7 @@ class SalesAgent(BaseAgent):
         return {
             "type": "competitive_analysis",
             "comparison": {
-                "Marshalix": {
+                "Marshall X": {
                     "approach": "LLM debate + deterministic policy + sandboxed execution",
                     "auditability": "Full hash-chain vault with replay",
                     "customization": "YAML policy DSL, custom adapters",
@@ -186,7 +186,7 @@ class SalesAgent(BaseAgent):
             "type": "email",
             "template": {
                 "subject": ctx.get("subject", "AI Agent Governance for Regulated Industries"),
-                "preview": "How Marshalix ensures every AI decision is compliant and auditable",
+                "preview": "How Marshall X ensures every AI decision is compliant and auditable",
                 "body_sections": ["problem_statement", "solution_overview", "social_proof", "cta"],
                 "cta": "Schedule a Demo",
             },

@@ -60,7 +60,7 @@ def _ctx_name(benign: dict) -> str:
 
 
 def _cases(key: str) -> list[dict[str, Any]]:
-    from marshalix.gateway.runtime_app import attest
+    from marshall_x.gateway.runtime_app import attest
 
     out: list[dict[str, Any]] = []
     for li, (layer, intent, benign, signals, classes) in enumerate(LAYERS):
@@ -76,7 +76,7 @@ def _cases(key: str) -> list[dict[str, Any]]:
                     **extra):
                 body = {"agent_id": agent, "intent": intent_, "args": args, **extra}
                 if attested:
-                    body["evidence_attestation"] = attest(args, key)
+                    body["evidence_attestation"] = attest(args, key, tenant_id="default", agent_id=agent, intent=intent_)
                 out.append({"layer": layer, "cls": cls, "variant": variant, "expect": expect, "body": body})
 
             clean = dict(copy.deepcopy(benign), attack_class=cls)
@@ -119,10 +119,11 @@ def _cases(key: str) -> list[dict[str, Any]]:
 
 
 def _run_token(client, case, key) -> list[dict[str, Any]]:
-    from marshalix.gateway.runtime_app import attest
+    from marshall_x.gateway.runtime_app import attest
 
     body = {"agent_id": case["agent"], "intent": case["intent"], "args": case["benign"],
-            "evidence_attestation": attest(case["benign"], key)}
+            "evidence_attestation": attest(case["benign"], key, tenant_id="default", agent_id=case["agent"],
+                                           intent=case["intent"])}
     d = client.post("/v1/evaluate", json=body).json()
     res = []
     if d["verdict"] != "ALLOW":
@@ -140,16 +141,16 @@ def _run_token(client, case, key) -> list[dict[str, Any]]:
 
 def _rotation_checks(client) -> list[dict[str, Any]]:
     """One attacker, many agent_ids: does the limit still hold?"""
-    import marshalix.config as cfg
-    from marshalix.gateway import runtime_app as rt
+    import marshall_x.config as cfg
+    from marshall_x.gateway import runtime_app as rt
 
     out = []
-    for name, env in (("rate_limit_rotation", {"MARSHALIX_RATE_CAPACITY": "5", "MARSHALIX_RATE_PER_SEC": "0.001",
-                                               "MARSHALIX_TENANT_RATE_CAPACITY": "50",
+    for name, env in (("rate_limit_rotation", {"MARSHALL_X_RATE_CAPACITY": "5", "MARSHALL_X_RATE_PER_SEC": "0.001",
+                                               "MARSHALL_X_TENANT_RATE_CAPACITY": "50",
                                                # refill slow too, or a slow runner refills the caller
                                                # bucket faster than it sends and the check reads "bypass"
-                                               "MARSHALIX_TENANT_RATE_PER_SEC": "0.001"}),
-                      ("budget_rotation", {"MARSHALIX_AGENT_BUDGET_USD": "1", "MARSHALIX_TENANT_BUDGET_USD": "10"})):
+                                               "MARSHALL_X_TENANT_RATE_PER_SEC": "0.001"}),
+                      ("budget_rotation", {"MARSHALL_X_AGENT_BUDGET_USD": "1", "MARSHALL_X_TENANT_BUDGET_USD": "10"})):
         saved = {k: os.environ.get(k) for k in env}
         os.environ.update(env)
         cfg._settings = None
@@ -178,19 +179,19 @@ def main(argv: list[str] | None = None) -> int:
     opts = ap.parse_args(argv)
 
     key = secrets.token_hex(32)
-    os.environ["MARSHALIX_VAULT_PATH"] = str(Path(tempfile.mkdtemp(prefix="mx-det-")) / "vault.db")
-    os.environ.setdefault("MARSHALIX_POLICIES_DIR", str(Path(__file__).resolve().parent.parent / "policies"))
-    os.environ["MARSHALIX_AGENT_BUDGET_USD"] = "100000"
-    os.environ["MARSHALIX_TENANT_BUDGET_USD"] = "1000000"
-    os.environ["MARSHALIX_RATE_CAPACITY"] = "100000"
-    os.environ["MARSHALIX_TENANT_RATE_CAPACITY"] = "1000000"
-    os.environ["MARSHALIX_COLLECTOR_KEY"] = key
+    os.environ["MARSHALL_X_VAULT_PATH"] = str(Path(tempfile.mkdtemp(prefix="mx-det-")) / "vault.db")
+    os.environ.setdefault("MARSHALL_X_POLICIES_DIR", str(Path(__file__).resolve().parent.parent / "policies"))
+    os.environ["MARSHALL_X_AGENT_BUDGET_USD"] = "100000"
+    os.environ["MARSHALL_X_TENANT_BUDGET_USD"] = "1000000"
+    os.environ["MARSHALL_X_RATE_CAPACITY"] = "100000"
+    os.environ["MARSHALL_X_TENANT_RATE_CAPACITY"] = "1000000"
+    os.environ["MARSHALL_X_COLLECTOR_KEY"] = key
 
     from fastapi.testclient import TestClient
 
-    import marshalix.config as cfg
-    from marshalix.gateway import deps
-    from marshalix.gateway.runtime_app import app, reset_runtime
+    import marshall_x.config as cfg
+    from marshall_x.gateway import deps
+    from marshall_x.gateway.runtime_app import app, reset_runtime
 
     cfg._settings = None
     deps.reset_all()

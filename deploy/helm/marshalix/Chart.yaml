@@ -1,6 +1,0 @@
-apiVersion: v2
-name: marshalix
-description: Marshalix runtime gateway for AI agents (deterministic Governor, signed decisions, hash-chained vault).
-type: application
-version: 0.1.0
-appVersion: "0.1.0"

@@ -15,10 +15,10 @@ import base64
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix import config as cfg
-from marshalix.gateway import deps
-from marshalix.gateway.agent_identity import expected_signature
-from marshalix.gateway.app import app
+from marshall_x import config as cfg
+from marshall_x.gateway import deps
+from marshall_x.gateway.agent_identity import expected_signature
+from marshall_x.gateway.app import app
 from tests.live_env import set_live_env
 
 ESCALATE_CASE = {
@@ -44,11 +44,11 @@ def _reset():
 
 def _live(monkeypatch, *, api_keys="k1,k2", approver_keys="", dual="revoke_token"):
     set_live_env(monkeypatch)
-    monkeypatch.setenv("MARSHALIX_API_KEYS", api_keys)
+    monkeypatch.setenv("MARSHALL_X_API_KEYS", api_keys)
     if approver_keys:
-        monkeypatch.setenv("MARSHALIX_APPROVER_KEYS", approver_keys)
+        monkeypatch.setenv("MARSHALL_X_APPROVER_KEYS", approver_keys)
     if dual:
-        monkeypatch.setenv("MARSHALIX_DUAL_APPROVAL_INTENTS", dual)
+        monkeypatch.setenv("MARSHALL_X_DUAL_APPROVAL_INTENTS", dual)
     cfg._settings = None
     deps.reset_all()
 
@@ -118,7 +118,7 @@ class TestReviewerFieldIgnored:
                    json={"approved": False, "reviewer": "ceo"},
                    headers={"X-API-Key": "k2"})
         assert r.status_code == 200, r.text
-        from marshalix.models import VaultEventType
+        from marshall_x.models import VaultEventType
         override = next(
             e for e in deps.get_vault().get_by_case(cid)
             if e.event_type == VaultEventType.HUMAN_OVERRIDE
@@ -129,7 +129,7 @@ class TestReviewerFieldIgnored:
 
 class TestTenantCannotBeClaimedInBody:
     def test_body_tenant_id_ignored_without_tenant_keys(self, monkeypatch, _reset):
-        # No MARSHALIX_TENANT_KEYS: the body cannot pick a tenant namespace.
+        # No MARSHALL_X_TENANT_KEYS: the body cannot pick a tenant namespace.
         _live(monkeypatch, api_keys="k1", approver_keys="", dual="")
         c = TestClient(app)
         r = c.post("/api/cases",
@@ -137,7 +137,7 @@ class TestTenantCannotBeClaimedInBody:
                    headers={"X-API-Key": "k1"})
         assert r.status_code == 200, r.text
         cid = r.json()["case_id"]
-        from marshalix.models import VaultEventType
+        from marshall_x.models import VaultEventType
         opened = next(
             e for e in deps.get_vault().get_by_case(cid)
             if e.event_type == VaultEventType.CASE_OPENED
@@ -146,7 +146,7 @@ class TestTenantCannotBeClaimedInBody:
 
     def test_scoped_key_forces_its_own_tenant(self, monkeypatch, _reset):
         _live(monkeypatch, api_keys="ka,kb", approver_keys="", dual="")
-        monkeypatch.setenv("MARSHALIX_TENANT_KEYS", "ka:acme,kb:globex")
+        monkeypatch.setenv("MARSHALL_X_TENANT_KEYS", "ka:acme,kb:globex")
         cfg._settings = None
         deps.reset_all()
         c = TestClient(app)
@@ -155,7 +155,7 @@ class TestTenantCannotBeClaimedInBody:
                    headers={"X-API-Key": "ka"})
         assert r.status_code == 200, r.text
         cid = r.json()["case_id"]
-        from marshalix.models import VaultEventType
+        from marshall_x.models import VaultEventType
         opened = next(
             e for e in deps.get_vault().get_by_case(cid)
             if e.event_type == VaultEventType.CASE_OPENED
@@ -166,7 +166,7 @@ class TestTenantCannotBeClaimedInBody:
 class TestAgentIdRequiresSignature:
     def test_agent_id_header_without_signature_rejected(self, monkeypatch, _reset):
         _live(monkeypatch, api_keys="k1", approver_keys="", dual="")
-        monkeypatch.setenv("MARSHALIX_AGENT_KEYS", "billing-bot:s3cret")
+        monkeypatch.setenv("MARSHALL_X_AGENT_KEYS", "billing-bot:s3cret")
         cfg._settings = None
         deps.reset_all()
         c = TestClient(app)
@@ -177,7 +177,7 @@ class TestAgentIdRequiresSignature:
 
     def test_agent_id_with_wrong_signature_rejected(self, monkeypatch, _reset):
         _live(monkeypatch, api_keys="k1", approver_keys="", dual="")
-        monkeypatch.setenv("MARSHALIX_AGENT_KEYS", "billing-bot:s3cret")
+        monkeypatch.setenv("MARSHALL_X_AGENT_KEYS", "billing-bot:s3cret")
         cfg._settings = None
         deps.reset_all()
         c = TestClient(app)
@@ -189,7 +189,7 @@ class TestAgentIdRequiresSignature:
     def test_agent_id_with_valid_signature_accepted(self, monkeypatch, _reset):
         import json
         _live(monkeypatch, api_keys="k1", approver_keys="", dual="")
-        monkeypatch.setenv("MARSHALIX_AGENT_KEYS", "billing-bot:s3cret")
+        monkeypatch.setenv("MARSHALL_X_AGENT_KEYS", "billing-bot:s3cret")
         cfg._settings = None
         deps.reset_all()
         c = TestClient(app)

@@ -3,11 +3,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from marshalix.config import Settings
-from marshalix.gateway import app as gateway
-from marshalix.gateway import auth, deps
-from marshalix.gateway.app import app
-from marshalix.models import VaultEventType
+from marshall_x.config import Settings
+from marshall_x.gateway import app as gateway
+from marshall_x.gateway import auth, deps
+from marshall_x.gateway.app import app
+from marshall_x.models import VaultEventType
 
 CASE = {"intent": "revoke_token", "input": {
     "auth_log": {"failed_attempts": 2}, "geoip": {"countries_10min": 2, "distance_km": 3000},

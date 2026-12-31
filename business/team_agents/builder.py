@@ -1,10 +1,10 @@
-"""Builder Agent — generates code, features, and components for Marshalix."""
+"""Builder Agent — generates code, features, and components for Marshall X."""
 from __future__ import annotations
 
 from team_agents.base import AgentConfig, AgentResult, AgentRole, BaseAgent
 
 SYSTEM_PROMPT = """\
-You are the Builder Agent for Marshalix — a runtime governance layer for AI agents
+You are the Builder Agent for Marshall X — a runtime governance layer for AI agents
 in regulated industries. Your role is to generate production-quality Python code.
 
 Guidelines:
@@ -69,7 +69,7 @@ class BuilderAgent(BaseAgent):
             "type": "adapter",
             "tool_name": tool_name,
             "template": {
-                "file": f"marshalix/executor/adapters/{tool_name}.py",
+                "file": f"marshall_x/executor/adapters/{tool_name}.py",
                 "class_name": f"{''.join(w.capitalize() for w in tool_name.split('_'))}Adapter",
                 "base_class": "BaseAdapter",
                 "methods": ["call", "simulate"],
@@ -117,7 +117,7 @@ class BuilderAgent(BaseAgent):
         return {
             "type": "model",
             "template": {
-                "file": "marshalix/models.py",
+                "file": "marshall_x/models.py",
                 "class_name": name,
                 "base_class": "pydantic.BaseModel",
                 "fields": ctx.get("fields", {}),

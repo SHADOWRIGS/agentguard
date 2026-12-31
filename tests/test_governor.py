@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from marshalix.governor.dsl import Policy, PolicyRule, load_policy, load_policies_dir
-from marshalix.governor.engine import GovernorEngine, safe_eval
-from marshalix.governor.sign import sign_decision, verify_signature
-from marshalix.models import (
+from marshall_x.governor.dsl import Policy, PolicyRule, load_policy, load_policies_dir
+from marshall_x.governor.engine import GovernorEngine, safe_eval
+from marshall_x.governor.sign import sign_decision, verify_signature
+from marshall_x.models import (
     Claim,
     DebateOutput,
     Decision,
