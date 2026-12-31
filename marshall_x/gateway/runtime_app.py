@@ -574,6 +574,14 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
         if ml_hit is not None:
             reasons.append("ML_INJECTION_SUSPECTED")
             extra["detector"] = {"name": ml_hit.detector, "score": ml_hit.score, "path": ml_hit.path}
+        # Paraphrased instruction to the machine, in EN/DE/RU/FR/ES (no known
+        # trigger phrase): a person looks at it before it runs.
+        from marshall_x.remediation.paraphrase import scan_paraphrase
+
+        para = scan_paraphrase(req.args, req.rag_context)
+        if para:
+            reasons.append("PARAPHRASED_INSTRUCTION")
+            extra["paraphrase"] = para[:10]
         from marshall_x.governor.evidence_schema import unrecognized
 
         unknown = unrecognized(policy, req.args)

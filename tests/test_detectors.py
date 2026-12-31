@@ -107,7 +107,10 @@ def test_gateway_escalates_paraphrased_injection(gw):
 
 def test_gateway_classifier_modes(gw):
     assert _eval(gw("deny"), PARAPHRASE)["verdict"] == "DENY"
-    assert _eval(gw("off"), PARAPHRASE)["verdict"] == "ALLOW"
+    # classifier off: the classifier no longer decides; the paraphrase rules
+    # (marshall_x/remediation/paraphrase.py) still send this text to a person
+    off = _eval(gw("off"), PARAPHRASE)
+    assert "ML_INJECTION" not in off["matched_rule"] and off["matched_rule"].endswith("PARAPHRASED_INSTRUCTION"), off
 
 
 def test_gateway_denies_secrets_in_args(gw):

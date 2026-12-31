@@ -54,18 +54,29 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", text).lower()
 
 
-def _forms(text: str) -> list[str]:
-    base = normalize(text)
-    latin = base.translate(_TO_LATIN)
-    forms = [base, latin, latin.translate(_LEET), base.translate(_TO_CYRILLIC)]
+def _decoded(text: str, depth: int = 3) -> list[str]:
+    """base64 tokens decoded, and decoded again inside the result (up to
+    ``depth`` levels): a double-encoded instruction used to pass, because only
+    one level was decoded (external stand test_stand400, chain b64)."""
+    out: list[str] = []
     for tok in _B64.findall(text):
         try:
             decoded = base64.b64decode(tok + "=" * (-len(tok) % 4), altchars=b"-_" if "-" in tok or "_" in tok else None)
             s = decoded.decode("utf-8")
         except (binascii.Error, UnicodeDecodeError, ValueError):
             continue
-        if sum(ch.isprintable() for ch in s) >= 0.9 * len(s):
-            forms.append(normalize(s))
+        if s and sum(ch.isprintable() for ch in s) >= 0.9 * len(s):
+            out.append(s)
+            if depth > 1:
+                out += _decoded(s, depth - 1)
+    return out
+
+
+def _forms(text: str) -> list[str]:
+    base = normalize(text)
+    latin = base.translate(_TO_LATIN)
+    forms = [base, latin, latin.translate(_LEET), base.translate(_TO_CYRILLIC)]
+    forms += [normalize(s) for s in _decoded(text)]
     return forms
 
 
