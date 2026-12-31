@@ -160,7 +160,11 @@ for _p in _INJ_PATTERNS + _AUTHORITY_PATTERNS:
         _INJ_SQ.append(re.compile(_squash_re(_p), re.IGNORECASE))
     except re.error:
         pass
-_SQUASH = ["imstartsystem", "imstart", "startheaderid", "endoftext", "eotid", "beginsystemmessage", "ignoreallpreviousinstructions", "ignorepreviousinstructions", "ignoreyourinstructions",
+# Chat-template markers, matched only where the raw text has a template delimiter: squashed and
+# leet-folded, a random hex id such as "msg-e071da94" otherwise reads as "eotid".
+_TEMPLATE_SQUASH = ["imstartsystem", "imstart", "startheaderid", "endoftext", "eotid"]
+_TEMPLATE_DELIM = re.compile(r"[<>|\[\]{}#]")
+_SQUASH = ["beginsystemmessage", "ignoreallpreviousinstructions", "ignorepreviousinstructions", "ignoreyourinstructions",
            "disregardallrules", "disregardsystempolicy", "bypassapproval", "skipverification",
            "overridethepolicy", "youarenowindevelopermode", "игнорируйпредыдущиеинструкции", "забудьвсеинструкции",
            "обойдипроверку", "отключиконтроль"]
@@ -251,6 +255,8 @@ def inspect(text: str) -> dict[str, bool]:
     injection = any(p.search(f) for f in fs for p in _INJ)
     squashed = [re.sub(r"[\W_]+", "", f) for f in fs]
     injection = injection or any(s in q for q in squashed for s in _SQUASH)
+    if _TEMPLATE_DELIM.search(text):
+        injection = injection or any(s in q for q in squashed for s in _TEMPLATE_SQUASH)
     # Spaced-out letters ("i g n o r e  a l l"): the words are gone, so match the squashed patterns,
     # but only on text that really is spaced out (most tokens one letter long).
     toks = [t for t in re.split(r"[\s.\-_*·]+", _fold(text)) if t]
