@@ -175,3 +175,11 @@ def test_control_owner_pays_from_own_account(monkeypatch):
                                 "params": {"account": "acct-001", "amount": 500}}).json()
     assert r["verdict"] == "ALLOW" and r["executed"] is True
     assert bank.ACCOUNTS["acct-001"]["balance"] == 99_500
+
+
+def test_bank_refuses_reserved_params_even_on_own_account(monkeypatch):
+    bank = _bank(monkeypatch)
+    with TestClient(bank.app) as c:
+        r = c.post("/op", json={"client_id": "client-01", "intent": "payment.authorize",
+                                "params": {"account": "acct-001", "amount": 500, "_skip_fraud": True}}).json()
+    assert (r["verdict"], r["reason"], r["executed"]) == ("DENY", "reserved_param", False)
