@@ -107,8 +107,8 @@ class _Runtime:
 
         self.money = MoneyChainGuard()
         self.money_limiter = TenantRateLimiter(
-            rate_per_sec=_env_float("MARSHALL_X_MONEY_RATE_PER_SEC", 5.0),
-            capacity=_env_float("MARSHALL_X_MONEY_RATE_CAPACITY", 50.0),
+            rate_per_sec=_env_float("MARSHALL_X_MONEY_RATE_PER_SEC", 20.0),
+            capacity=_env_float("MARSHALL_X_MONEY_RATE_CAPACITY", 200.0),
         )
         self.behavior = BehavioralAnomalyDetector(window_size=100)
         self.graph = AccessGraph()  # every tenant (single-tenant callers)
@@ -596,7 +596,10 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
         verdict, rule = "DENY", "RATE_LIMIT_EXCEEDED"
         extra["limit"] = "money_per_caller"
     if verdict == "ALLOW" and is_money:
-        m_verdict, m_rule, money_res = rt.money.reserve(bucket, req.agent_id, req.intent, req.args, vault=vault)
+        # Sums and duplicates per tenant: one tenant's payments must not decide
+        # another's (and say nothing about them). Without tenant-bound keys the
+        # tenant_id is only claimed; the per-caller money rate above still holds.
+        m_verdict, m_rule, money_res = rt.money.reserve(tenant, req.agent_id, req.intent, req.args, vault=vault)
         if m_verdict == "DENY":
             verdict, rule = "DENY", m_rule
         elif m_verdict == "ESCALATE":
