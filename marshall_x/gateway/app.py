@@ -1058,6 +1058,11 @@ async def _process_case(
         # Snapshot the exact rules used + their content hash (H9 / AI Act art 12),
         # so replay judges against the policy as it stood at decision time.
         "policy_snapshot": policy.snapshot() if policy is not None else None,
+        # Runtime context the fail-closed downgrades depend on, frozen with the
+        # decision so replay reproduces the HISTORICAL verdict even if the stand's
+        # mode changed since (audit 2026-12-31 F3). Replay flags a mode mismatch.
+        "runtime_dry_run": executor.dry_run,
+        "runtime_allow_untrusted": settings.allow_untrusted_evidence,
         # Exactly the value bound into the signature above.
         "policy_sha256": decision.policy_sha256,
         # Guard observations (velocity window, tool pin, delegation) — the
@@ -1135,18 +1140,29 @@ def _replay(case_id: str) -> dict[str, Any]:
     replayed.case_id = case_id
     # Apply the SAME fail-closed downgrades the gateway applied at decision time,
     # so the replayed verdict matches what was actually stored and executed
-    # (fixes a display-only ALLOW/ESCALATE mismatch the auditor flagged). Use the
-    # executor's current mode so replay mirrors how the case was decided.
+    # (fixes a display-only ALLOW/ESCALATE mismatch the auditor flagged).
+    # Reproducibility (audit 2026-12-31 F3): replay against the runtime mode that
+    # was in effect at DECISION time (frozen in the DECISION), not the stand's
+    # current mode — otherwise flipping dry_run on the stand would change the
+    # verdict of a historical case. Fall back to the current mode for legacy
+    # decisions, and flag when the current mode differs from the stored one.
     settings = get_settings()
+    current_dry_run = get_executor().dry_run
+    payload = decision_entry.payload
+    replay_dry_run = payload.get("runtime_dry_run", current_dry_run)
+    replay_allow_untrusted = payload.get("runtime_allow_untrusted", settings.allow_untrusted_evidence)
+    runtime_mode_mismatch = (
+        "runtime_dry_run" in payload and payload["runtime_dry_run"] != current_dry_run
+    )
     _apply_fail_closed_downgrades(
         replayed,
         outputs=outputs,
         bundle=bundle,
-        dry_run=get_executor().dry_run,
-        allow_untrusted=settings.allow_untrusted_evidence,
+        dry_run=replay_dry_run,
+        allow_untrusted=replay_allow_untrusted,
     )
     from marshall_x.governor.modes import apply_mode
-    apply_mode(replayed, policy, dry_run=get_executor().dry_run)
+    apply_mode(replayed, policy, dry_run=replay_dry_run)
 
     # Guards are tighten-only and partly stateful (velocity window): re-apply the
     # outcome recorded at decision time instead of recomputing it.
@@ -1184,6 +1200,10 @@ def _replay(case_id: str) -> dict[str, Any]:
         "tools_match": tools_match,
         "plan_match": plan_match,
         "deterministic": verdict_match and rule_match and tools_match and plan_match,
+        # The runtime mode replay used (frozen at decision time), and whether the
+        # stand's current mode differs — so a mismatch is visible, not silent.
+        "replay_dry_run": replay_dry_run,
+        "runtime_mode_mismatch": runtime_mode_mismatch,
     }
 
 
