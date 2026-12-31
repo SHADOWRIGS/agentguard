@@ -190,7 +190,9 @@ def test_execute_refused_after_agent_is_killed(gw):
 
 def test_token_bound_to_its_case(gw):
     d1 = _allow(gw)
-    d2 = _allow(gw)
+    other = {"payment_ctx": {**SAFE_PAY["payment_ctx"], "memo": "second payment"}}  # not a duplicate of case 1
+    d2 = gw.post("/v1/evaluate", json=_body(other)).json()
+    assert d2["verdict"] == "ALLOW", d2
     body = _exec_body(d1)
     body["case_id"] = d2["case_id"]  # token of case 1 recorded under case 2
     r = gw.post("/v1/execute", json=body)

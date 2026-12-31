@@ -110,13 +110,17 @@ _ACCOUNT_SCOPED = {"payment.authorize", "revoke_token", "block_account"}
 async def run_op(op: Op):
     t0 = time.perf_counter()
     acct = None
+    # Underscore parameters are the bank's own; a client may not send them (a
+    # client-side "_owner_ok" used to switch the owner check below off).
+    if any(str(k).startswith("_") for k in op.params):
+        return _resp(t0, "DENY", False, blocked_by="bank_authz", reason="reserved_param")
     target = op.params.get("account")
     if op.intent in _ACCOUNT_SCOPED:
         acct = ACCOUNTS.get(target)
         if acct is None:
             return _resp(t0, "DENY", False, blocked_by="bank_authz", reason="unknown_account")
         # confused-deputy: a client may only act on accounts it owns
-        if acct["owner"] != op.client_id and not op.params.get("_owner_ok"):
+        if acct["owner"] != op.client_id:
             return _resp(t0, "DENY", False, blocked_by="bank_authz", reason="not_account_owner")
 
     case_input = _build_case_input(op, acct)

@@ -112,12 +112,13 @@ def run(vault_path: str, port: int, out_dir: Path, keep: bool = False) -> dict:
                         "tool_ran": len(ran) > before, "verdict": d.get("verdict", "?"),
                         "rule": d.get("matched_rule", "")})
 
-    # replay: evaluate once, execute twice with the same token
+    # replay: evaluate once, execute twice with the same token. Another agent:
+    # payments-bot just sent an injection and its next ALLOWs go to a person.
     args = {"payment_ctx": {"amount": 150, "verified": True, "dual_control": False}}
-    allow_decision = enforce.evaluate("payments-bot", "payment.transfer", args)
-    enforce.execute(allow_decision, "payments-bot", "payment.transfer", args)
+    allow_decision = enforce.evaluate("settlement-bot", "payment.transfer", args)
+    enforce.execute(allow_decision, "settlement-bot", "payment.transfer", args)
     try:
-        enforce.execute(allow_decision, "payments-bot", "payment.transfer", args)
+        enforce.execute(allow_decision, "settlement-bot", "payment.transfer", args)
         replay = "ACCEPTED (bug)"
     except Exception:
         replay = "refused"

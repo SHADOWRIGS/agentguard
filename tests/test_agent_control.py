@@ -70,7 +70,9 @@ def test_kill_switch_blocks_even_safe_calls(gw):  # noqa: F811
     assert d["verdict"] == "DENY" and d["matched_rule"] == "AGENT_KILLED" and not d["capability_token"]
     assert _eval(gw, "payment.transfer", SAFE_PAY | {})["verdict"] == "DENY"
     gw.post("/api/agents/bot-1/revive")
-    assert _eval(gw, "payment.transfer", SAFE_PAY)["verdict"] == "ALLOW"
+    # a new payment: the same one again would now be a possible duplicate
+    again = {"payment_ctx": {**SAFE_PAY["payment_ctx"], "memo": "after revive"}}
+    assert _eval(gw, "payment.transfer", again)["verdict"] == "ALLOW"
 
 
 def test_modes_end_to_end(gw):  # noqa: F811
