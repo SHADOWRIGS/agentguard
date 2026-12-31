@@ -146,7 +146,10 @@ def _rotation_checks(client) -> list[dict[str, Any]]:
 
     out = []
     for name, env in (("rate_limit_rotation", {"MARSHALL_X_RATE_CAPACITY": "5", "MARSHALL_X_RATE_PER_SEC": "0.001",
-                                               "MARSHALL_X_TENANT_RATE_CAPACITY": "50"}),
+                                               "MARSHALL_X_TENANT_RATE_CAPACITY": "50",
+                                               # refill slow too, or a slow runner refills the caller
+                                               # bucket faster than it sends and the check reads "bypass"
+                                               "MARSHALL_X_TENANT_RATE_PER_SEC": "0.001"}),
                       ("budget_rotation", {"MARSHALL_X_AGENT_BUDGET_USD": "1", "MARSHALL_X_TENANT_BUDGET_USD": "10"})):
         saved = {k: os.environ.get(k) for k in env}
         os.environ.update(env)

@@ -1,0 +1,29 @@
+# Agent starter pack: three policies for any tool an agent calls (LangGraph,
+# n8n, CrewAI, plain functions). Turn on with MARSHALL_X_AGENT_PACK=policies/packs/agent-starter.yaml.
+# The pack can only tighten a verdict; domain policies in policies/*.yaml still apply.
+#
+# Typical pilot: run 48 hours in shadow mode with this file as is (nothing is
+# pinned, so every tool shows up as UNKNOWN_TOOL), then take the proposed pins,
+# hosts and rates from GET /api/shadow/report, put them here and switch the
+# middleware to enforce.
+pack: agent-starter
+version: 1
+policies:
+  - id: POL-AGT-PIN
+    kind: tool_pin
+    description: Only pinned tools run; a changed name, description or argument schema is a rug pull.
+    unknown_tool: deny          # deny | escalate
+    mcp_catalog: enforce        # mcp.<server>.<tool>: server must be pinned in the MCP catalog
+    tools: {}                   # tool_name: sha256 from tool_fingerprint(), or "*" for name only
+
+  - id: POL-AGT-EGRESS
+    kind: egress
+    description: Every URL or host in the arguments must be on the list; IP literals never match.
+    allow: []                   # e.g. [api.github.com, .slack.com] (leading dot = with subdomains)
+
+  - id: POL-AGT-RATE
+    kind: rate
+    description: Calls per agent and tool per window; every call counts, also denied and shadow ones.
+    default: 60/60              # calls / seconds
+    per_tool: {}                # e.g. {send_email: 5/3600}
+    action: deny                # deny | escalate

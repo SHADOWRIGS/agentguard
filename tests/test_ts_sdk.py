@@ -52,9 +52,8 @@ def test_ts_sdk_against_real_gateway(tmp_path, monkeypatch):
                                                      SAFE_PAY, KEY, tenant_id="default", agent_id="ts-bot",
                                                      intent="payment.transfer")})}
         files = sorted(str(p) for p in (SDK / "test").glob("*.test.mjs"))
-        # TAP reporter: the default reporter differs between Node versions (spec on the CI runner)
-        out = subprocess.run([NODE, "--test", "--test-reporter=tap", *files], cwd=SDK, env=env,
-                             capture_output=True, text=True, timeout=120)
+        out = subprocess.run([NODE, "--test", "--test-reporter=tap", *files], cwd=SDK, env=env, capture_output=True,
+                             text=True, timeout=120)
         assert out.returncode == 0, out.stdout[-3000:] + out.stderr[-2000:]
         assert "# skipped 0" in out.stdout and "# fail 0" in out.stdout
     finally:

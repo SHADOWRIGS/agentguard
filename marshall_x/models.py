@@ -62,6 +62,7 @@ class VaultEventType(StrEnum):
     ANCHOR = "anchor"
     AGENT_CONTROL = "agent_control"
     MCP_CATALOG = "mcp_catalog"
+    SHADOW_WINDOW = "shadow_window"
 
 
 class ExecutionStatus(StrEnum):

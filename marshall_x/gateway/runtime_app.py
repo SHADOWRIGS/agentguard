@@ -127,6 +127,11 @@ class _Runtime:
         self.tenants = TenantRegistry.from_env()
         # Credentials in the arguments of an action are a leak whatever the policy says.
         self.secret_scanner = LeakDetector(pii=False)
+        # Agent starter pack (MARSHALL_X_AGENT_PACK): tool/MCP pins, egress, rate for any intent.
+        from marshall_x.governor.agent_pack import RateWindows, pack_from_env
+
+        self.agent_pack = pack_from_env()
+        self.pack_rates = RateWindows()
 
 
 _RT: _Runtime | None = None
@@ -241,6 +246,9 @@ class EvaluateRequest(BaseModel):
     # "shadow" = the caller runs the tool whatever the verdict (Shadow Scan);
     # the decision is the same, only marked so reports can tell the two apart.
     mode: str = Field(default="enforce", pattern="^(enforce|shadow)$")
+    # sha256 of the tool's name, description and argument schema, computed by the
+    # middleware (tool_fingerprint); checked against the pin in the agent pack.
+    tool_schema_sha256: str = Field(default="", pattern="^([0-9a-fA-F]{64})?$")
 
 
 class ExecuteRequest(BaseModel):
@@ -366,8 +374,10 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
         "mode": req.mode,
     })
 
+    pack_info: dict[str, Any] = {}
+
     def deny(rule: str, extra: dict[str, Any] | None = None):
-        return _finalize(case_id, tenant, req, "DENY", rule, None, extra)
+        return _finalize(case_id, tenant, req, "DENY", rule, None, {**pack_info, **(extra or {})})
 
     # 1. Input limits (attack map L19: oversized input, NaN/Inf in guards).
     args_json = json.dumps(req.args, default=str)
@@ -392,6 +402,23 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
     # 2. Rate limit, per agent and per caller.
     if not rt.rate_limiter.allow(f"{tenant}:{req.agent_id}:{req.intent}") or not rt.caller_limiter.allow(caller):
         return await deny("RATE_LIMIT_EXCEEDED")
+
+    # 2b. Agent starter pack: tool / MCP pin, egress allow-list, per-tool rate.
+    # Runs on every call that got this far (the rate counts denied and shadow
+    # calls too); a DENY stops here, an ESCALATE is merged after the governor.
+    pack_escalations: list[str] = []
+    if rt.agent_pack is not None:
+        from marshall_x.governor.agent_pack import check_pack
+        from marshall_x.mcp_catalog import McpCatalog
+
+        hits, info = check_pack(rt.agent_pack, rt.pack_rates, tenant=tenant, agent_id=req.agent_id,
+                                intent=req.intent, args=req.args, fingerprint=req.tool_schema_sha256,
+                                catalog=McpCatalog(vault))
+        pack_info["agent_pack"] = info
+        denies = [r for v, r in hits if v == "DENY"]
+        if denies:
+            return await deny(denies[0], {"pack_rules": [r for _, r in hits]})
+        pack_escalations = [r for v, r in hits if v == "ESCALATE"]
 
     # 3. Budget, per agent and per caller.
     cost_state = rt.cost_guard.charge(f"{tenant}/{req.agent_id}", req.estimated_cost_usd)
@@ -504,6 +531,9 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
         verdict, rule = "DENY", mcp_rule
     elif mcp_verdict == "ESCALATE" and verdict in ("ALLOW", "ESCALATE"):
         verdict, rule = "ESCALATE", f"{rule}+{mcp_rule}"
+    if pack_escalations and verdict in ("ALLOW", "ESCALATE"):
+        verdict, rule = "ESCALATE", "+".join([rule, *pack_escalations])
+    extra.update(pack_info)
 
     # 8. Guards can only tighten an ALLOW.
     if verdict == "ALLOW":
@@ -596,6 +626,7 @@ async def _finalize(
         "verdict": verdict,
         "matched_rule": matched_rule,
         "mode": req.mode,
+        **({"tool_schema_sha256": req.tool_schema_sha256.lower()} if req.tool_schema_sha256 else {}),
         **(extra or {}),
         # bound into the signature: which trusted key and algorithm to verify with
         "key_id": rt.signer.key_id,
@@ -779,6 +810,66 @@ async def shadow_replay(req: ShadowReplayRequest,
         raise HTTPException(status_code=422, detail=f"candidate policy rejected: {exc}") from None
     finally:
         os.unlink(path)
+
+
+# --- 48-hour Shadow Scan window ------------------------------------------------
+
+class _ShadowStartReq(BaseModel):
+    hours: float = Field(default=48, gt=0, le=24 * 14)
+
+
+def _shadow(fn):
+    from marshall_x.discovery.shadow_scan import ShadowWindowError
+
+    try:
+        return fn()
+    except ShadowWindowError as exc:
+        code = 409 if "already running" in str(exc) else 404 if "no shadow window" in str(exc) else 400
+        raise HTTPException(status_code=code, detail=str(exc)) from None
+
+
+@app.post("/api/shadow/start")
+async def shadow_start(req: _ShadowStartReq, key_tenant: str | None = Depends(caller_tenant),
+                       who: str = Depends(require_api_key)) -> dict[str, Any]:
+    """Open the pilot's shadow window (48 hours by default). Nothing is switched
+    on the agents: they run the middleware in ``mode="shadow"``; the window only
+    fixes what the report counts."""
+    from marshall_x.discovery.shadow_scan import ShadowWindows
+
+    return _shadow(lambda: ShadowWindows(get_vault()).start(_ctl_tenant(key_tenant), hours=req.hours, by=who))
+
+
+@app.post("/api/shadow/stop")
+async def shadow_stop(key_tenant: str | None = Depends(caller_tenant),
+                      who: str = Depends(require_api_key)) -> dict[str, Any]:
+    from marshall_x.discovery.shadow_scan import ShadowWindows
+
+    return _shadow(lambda: ShadowWindows(get_vault()).stop(_ctl_tenant(key_tenant), by=who))
+
+
+@app.get("/api/shadow/status", dependencies=[Depends(require_api_key)])
+async def shadow_status(key_tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    from marshall_x.discovery.shadow_scan import ShadowWindows
+
+    tenant = _ctl_tenant(key_tenant)
+    sw = ShadowWindows(get_vault())
+    w = _shadow(lambda: sw.current(tenant))
+    if w is None:
+        raise HTTPException(status_code=404, detail="no shadow window for this tenant")
+    rep = _shadow(lambda: sw.report(tenant))
+    return {**w, "calls": rep.total_calls, "would_block": rep.would_block, "would_escalate": rep.would_escalate}
+
+
+@app.get("/api/shadow/report", dependencies=[Depends(require_api_key)])
+async def shadow_report(format: str = "json", key_tenant: str | None = Depends(caller_tenant)):
+    from fastapi.responses import PlainTextResponse
+
+    from marshall_x.discovery.shadow_scan import ShadowWindows, to_markdown
+
+    rep = _shadow(lambda: ShadowWindows(get_vault()).report(_ctl_tenant(key_tenant)))
+    if format == "md":
+        return PlainTextResponse(to_markdown(rep), media_type="text/markdown")
+    return rep.to_dict()
 
 
 # --- Agent control: owner, mode, kill-switch, JIT rights, risk ---------------
