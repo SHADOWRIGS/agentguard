@@ -472,6 +472,37 @@ async def inventory_api(tenant: str | None = Depends(caller_tenant)) -> dict[str
         raise HTTPException(status_code=500, detail="The agent inventory file cannot be read") from exc
 
 
+@app.get("/api/agent-cards", dependencies=_AUTH)
+async def agent_cards_api(tenant: str | None = Depends(caller_tenant)) -> dict[str, Any]:
+    """Agent passports: each owner's card next to what the gateway permits, what discovery
+    saw and what the agent asked for in the vault. Company-wide, so not for scoped keys."""
+    from collections import Counter
+
+    from marshall_x.discovery.card import check_cards, load_cards, used_intents
+    from marshall_x.discovery.models import Inventory
+
+    settings = get_settings()
+    if not settings.agent_cards_path or tenant is not None:
+        return {"available": False}
+    try:
+        cards = load_cards(Path(settings.agent_cards_path))
+    except (OSError, ValueError) as exc:
+        # Fail closed: a guessed or partial card list would hide a mismatch.
+        logger.warning("agent cards %s cannot be read: %s", settings.agent_cards_path, exc)
+        raise HTTPException(status_code=500, detail="The agent card file cannot be read") from exc
+    inventory = None
+    if settings.inventory_path:
+        try:
+            inventory = Inventory.model_validate_json(Path(settings.inventory_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            logger.warning("inventory %s cannot be read for cards: %s", settings.inventory_path, exc)
+            raise HTTPException(status_code=500, detail="The agent inventory file cannot be read") from exc
+    permitted = {a: list(i) for a, i in settings.agent_intents.items()} if settings.agent_intents else None
+    used: dict[str, Counter] = used_intents(get_vault().all_entries())
+    report = check_cards(cards, inventory, permitted, used)
+    return {"available": True, **report.model_dump(mode="json")}
+
+
 # --- Overview and signature check (used by the console) ---
 
 def _percentile(values: list[float], q: float) -> float | None:

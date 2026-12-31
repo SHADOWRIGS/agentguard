@@ -126,6 +126,8 @@ class Settings:
     # Agent inventory shown in the console: the JSON written by the discovery
     # module (`--json`). Empty = the console says that no inventory is loaded.
     inventory_path: str = ""
+    # Owners' agent cards (YAML, see marshall_x/discovery/card.py). Empty = no passports in the console.
+    agent_cards_path: str = ""
     # Allow-lists (guards). Tools an ALLOW may call (empty = no tool allow-list)
     # and hosts any URL in the input may point at: exact host, or ".suffix" for a
     # domain and its subdomains (empty = no egress allow-list).
@@ -262,6 +264,7 @@ def load_settings() -> Settings:
             os.environ.get("MARSHALL_X_TOOL_PINS_FILE", ""),
         ),
         inventory_path=os.environ.get("MARSHALL_X_INVENTORY_PATH", ""),
+        agent_cards_path=os.environ.get("MARSHALL_X_AGENT_CARDS_PATH", ""),
         tool_allowlist=_split_keys(os.environ.get("MARSHALL_X_TOOL_ALLOWLIST", "")),
         egress_domains=tuple(d.lower() for d in _split_keys(os.environ.get("MARSHALL_X_EGRESS_DOMAINS", ""))),
     )
