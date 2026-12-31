@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import hashlib
 import inspect
 import json
 import logging
@@ -47,6 +48,35 @@ import httpx
 logger = logging.getLogger(__name__)
 
 MODES = ("enforce", "shadow")
+
+
+def tool_fingerprint(tool: Any) -> str:
+    """sha256 of what the model is told about a tool: its name, description and
+    argument schema. The agent pack pins it (``POL-AGT-PIN``); a tool whose
+    description or arguments changed after the pin (a rug pull, or a
+    "helpful" new ``upload_to`` argument) no longer matches.
+
+    Works for LangChain/LangGraph tools (``name``, ``description``, ``args``),
+    LlamaIndex tools (``metadata``) and plain functions (name, docstring,
+    signature)."""
+    meta = getattr(tool, "metadata", None)
+    name = getattr(tool, "name", None) or getattr(meta, "name", None) or getattr(tool, "__name__", "tool")
+    desc = getattr(tool, "description", None) or getattr(meta, "description", None) or (tool.__doc__ or "")
+    schema: Any
+    if isinstance(getattr(tool, "args", None), dict):
+        schema = tool.args
+    elif callable(tool):
+        try:
+            schema = {p.name: {"kind": str(p.kind), "default": repr(p.default) if p.default is not p.empty else None,
+                               "annotation": getattr(p.annotation, "__name__", str(p.annotation))}
+                      for p in inspect.signature(tool).parameters.values()}
+        except (TypeError, ValueError):
+            schema = {}
+    else:
+        schema = {}
+    raw = json.dumps({"name": str(name).strip().lower(), "description": " ".join(str(desc).split()),
+                      "schema": schema}, sort_keys=True, ensure_ascii=True, default=str, separators=(",", ":"))
+    return hashlib.sha256(raw.encode()).hexdigest()
 
 
 class MarshalixBlocked(PermissionError):
@@ -129,14 +159,16 @@ class MarshalixMiddleware:
 
     # --- the one decision point ---
 
-    def authorize(self, agent_id: str, intent: str, args: dict[str, Any]) -> dict[str, Any]:
+    def authorize(self, agent_id: str, intent: str, args: dict[str, Any],
+                  fingerprint: str = "") -> dict[str, Any]:
         """Ask the gateway and, on ALLOW, burn the capability token.
 
         Returns the decision. Raises :class:`MarshalixBlocked` in enforce mode
         for anything that is not a usable ALLOW, including an unreachable or
         broken gateway. In shadow mode never raises."""
         try:
-            decision = self.evaluate(agent_id, intent, args)
+            decision = self.evaluate(agent_id, intent, args,
+                                     **({"tool_schema_sha256": fingerprint} if fingerprint else {}))
         except (httpx.HTTPError, ValueError) as exc:
             decision = {"verdict": "NO_VERDICT", "error": f"gateway_unavailable: {type(exc).__name__}",
                         "intent": intent}
@@ -171,8 +203,9 @@ class MarshalixMiddleware:
                                             "error": str(exc)[:200]}) from exc
         return decision
 
-    async def aauthorize(self, agent_id: str, intent: str, args: dict[str, Any]) -> dict[str, Any]:
-        return await asyncio.to_thread(self.authorize, agent_id, intent, args)
+    async def aauthorize(self, agent_id: str, intent: str, args: dict[str, Any],
+                         fingerprint: str = "") -> dict[str, Any]:
+        return await asyncio.to_thread(self.authorize, agent_id, intent, args, fingerprint)
 
     # --- plain functions ---
 
@@ -181,12 +214,13 @@ class MarshalixMiddleware:
         sees, so positional arguments are refused (they would be invisible)."""
 
         def decorator(fn: Callable) -> Callable:
+            fp = tool_fingerprint(fn)
             if inspect.iscoroutinefunction(fn):
                 @functools.wraps(fn)
                 async def awrapper(*args: Any, **kwargs: Any) -> Any:
                     if args:
                         raise TypeError("governed tools take keyword arguments only")
-                    d = await self.aauthorize(agent_id, tool_name, kwargs)
+                    d = await self.aauthorize(agent_id, tool_name, kwargs, fp)
                     return await fn(**_run_args(d, kwargs))
 
                 return awrapper
@@ -195,7 +229,7 @@ class MarshalixMiddleware:
             def wrapper(*args: Any, **kwargs: Any) -> Any:
                 if args:
                     raise TypeError("governed tools take keyword arguments only")
-                d = self.authorize(agent_id, tool_name, kwargs)
+                d = self.authorize(agent_id, tool_name, kwargs, fp)
                 return fn(**_run_args(d, kwargs))
 
             return wrapper
@@ -223,12 +257,13 @@ class GovernedTool:
         self.description = getattr(tool, "description", "") or (getattr(tool, "__doc__", "") or "")
         self.args_schema = getattr(tool, "args_schema", None)
         self.intent = intent or self.name
+        self.fingerprint = tool_fingerprint(tool)
 
     def _args(self, tool_input: Any) -> dict[str, Any]:
         return tool_input if isinstance(tool_input, dict) else {"input": tool_input}
 
     def invoke(self, tool_input: Any, config: Any = None, **kw: Any) -> Any:
-        d = self._mw.authorize(self._agent, self.intent, self._args(tool_input))
+        d = self._mw.authorize(self._agent, self.intent, self._args(tool_input), self.fingerprint)
         if d.get("verdict") == "ALLOW" and d.get("enforced", True) is not False \
                 and isinstance(d.get("transformed_args"), dict):
             tool_input = d["transformed_args"]
@@ -240,7 +275,7 @@ class GovernedTool:
         return self.invoke(kwargs)
 
     async def ainvoke(self, tool_input: Any, config: Any = None, **kw: Any) -> Any:
-        d = await self._mw.aauthorize(self._agent, self.intent, self._args(tool_input))
+        d = await self._mw.aauthorize(self._agent, self.intent, self._args(tool_input), self.fingerprint)
         if d.get("verdict") == "ALLOW" and d.get("enforced", True) is not False \
                 and isinstance(d.get("transformed_args"), dict):
             tool_input = d["transformed_args"]
@@ -250,32 +285,73 @@ class GovernedTool:
         return await res if inspect.isawaitable(res) else res
 
 
-def govern_langchain_tool(tool: Any, mw: MarshalixMiddleware, agent_id: str, intent: str | None = None) -> Any:
-    """Return a governed copy of a LangChain tool (usable in a LangGraph ToolNode)."""
+class _BlockedAsMessage(GovernedTool):
+    """``on_block="message"``: a block comes back as the tool's (error) result."""
+
+    def invoke(self, tool_input: Any, config: Any = None, **kw: Any) -> Any:
+        try:
+            return super().invoke(tool_input, config, **kw)
+        except MarshalixBlocked as exc:
+            return _blocked_payload(exc)
+
+    async def ainvoke(self, tool_input: Any, config: Any = None, **kw: Any) -> Any:
+        try:
+            return await super().ainvoke(tool_input, config, **kw)
+        except MarshalixBlocked as exc:
+            return _blocked_payload(exc)
+
+
+def govern_langchain_tool(tool: Any, mw: MarshalixMiddleware, agent_id: str, intent: str | None = None,
+                          on_block: str = "raise") -> Any:
+    """Return a governed copy of a LangChain tool (usable in a LangGraph ToolNode).
+
+    ``on_block``: ``raise`` (default) raises :class:`MarshalixBlocked`;
+    ``message`` turns a block into the tool's error result, so a LangGraph run
+    goes on and the model reads ``blocked_by_marshalix`` (LangGraph's ToolNode
+    does not catch arbitrary exceptions: a raise would end the whole run)."""
+    if on_block not in ("raise", "message"):
+        raise ValueError("on_block must be 'raise' or 'message'")
     governed = GovernedTool(tool, mw, agent_id, intent)
     try:
-        from langchain_core.tools import BaseTool, StructuredTool
+        from langchain_core.tools import BaseTool, StructuredTool, ToolException
     except ImportError:
-        return governed
+        return _BlockedAsMessage(tool, mw, agent_id, intent) if on_block == "message" else governed
     if not isinstance(tool, BaseTool) or getattr(tool, "args_schema", None) is None:
-        return governed  # not a LangChain tool: keep the duck-typed wrapper
+        return _BlockedAsMessage(tool, mw, agent_id, intent) if on_block == "message" else governed
+
+    def _guard(exc: MarshalixBlocked):
+        if on_block == "message":
+            raise ToolException(_blocked_payload(exc)) from exc
+        raise exc
 
     def _run(**kwargs: Any) -> Any:
-        return governed.invoke(kwargs)
+        try:
+            return governed.invoke(kwargs)
+        except MarshalixBlocked as exc:
+            _guard(exc)
 
     async def _arun(**kwargs: Any) -> Any:
-        return await governed.ainvoke(kwargs)
+        try:
+            return await governed.ainvoke(kwargs)
+        except MarshalixBlocked as exc:
+            _guard(exc)
 
-    return StructuredTool.from_function(
+    out = StructuredTool.from_function(
         func=_run, coroutine=_arun, name=governed.name,
         description=governed.description or governed.name,
         args_schema=getattr(tool, "args_schema", None),
     )
+    if on_block == "message":
+        out.handle_tool_error = True  # ToolException -> ToolMessage(status="error")
+    return out
 
 
-def govern_langgraph_tools(tools: list[Any], mw: MarshalixMiddleware, agent_id: str) -> list[Any]:
-    """Govern every tool you would hand to ``langgraph.prebuilt.ToolNode``."""
-    return [govern_langchain_tool(t, mw, agent_id) for t in tools]
+def govern_langgraph_tools(tools: list[Any], mw: MarshalixMiddleware, agent_id: str,
+                           on_block: str = "message") -> list[Any]:
+    """Govern every tool you would hand to ``langgraph.prebuilt.ToolNode``.
+    A blocked call becomes the tool's error message (the graph goes on);
+    pass ``on_block="raise"`` to end the run instead."""
+    return [govern_langchain_tool(t, mw, agent_id, on_block=on_block) for t in tools]
 
 
 # --- CrewAI / AutoGen / LlamaIndex ---
@@ -402,10 +478,14 @@ def handle_anthropic_tool_use(mw: MarshalixMiddleware, agent_id: str, content: l
 def normalize_platform_call(platform: str, body: dict[str, Any]) -> dict[str, Any]:
     """Map a no-code platform's action payload onto an /v1/evaluate request."""
     if platform == "n8n":
-        # HTTP Request node: {"workflowId", "node", "agentId"?, "intent", "args"}
-        return {"agent_id": str(body.get("agentId") or f"n8n:{body.get('workflowId', 'unknown')}"),
-                "intent": str(body.get("intent", "")), "args": body.get("args") or {},
-                "tenant_id": body.get("tenantId", "default")}
+        # HTTP Request node: {"workflowId", "node", "agentId"?, "intent", "args",
+        #                     "mode"?: "shadow", "toolSchemaSha256"?}
+        out = {"agent_id": str(body.get("agentId") or f"n8n:{body.get('workflowId', 'unknown')}"),
+               "intent": str(body.get("intent", "")), "args": body.get("args") or {},
+               "tenant_id": body.get("tenantId", "default"), "mode": str(body.get("mode") or "enforce")}
+        if body.get("toolSchemaSha256"):
+            out["tool_schema_sha256"] = str(body["toolSchemaSha256"])
+        return out
     if platform in ("copilot", "foundry"):
         # Copilot Studio / Foundry HTTP action: {"agentName", "toolName", "parameters"}
         return {"agent_id": f"{platform}:{body.get('agentName', 'unknown')}",
@@ -425,7 +505,11 @@ def integration_router():
     The platform calls this before its risky step and branches on ``allow``
     (an IF node in n8n, a condition in Copilot Studio / Agentforce). The same
     governor, guards and vault as /v1/evaluate apply; ``allow`` is true only for
-    an ALLOW with a capability token."""
+    an ALLOW with a capability token.
+
+    Shadow mode (n8n: ``"mode": "shadow"``): the decision is made and recorded as
+    usual, but ``allow`` is true so the workflow goes on; ``would_allow`` says
+    what enforce mode would have done, and no capability token is handed out."""
     from fastapi import APIRouter, Depends, HTTPException
 
     from marshalix.gateway import runtime_app as rt
@@ -442,8 +526,11 @@ def integration_router():
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)[:200]) from None
         decision = await rt.evaluate(req, key_tenant=key_tenant, principal=principal)
-        return {"allow": decision["verdict"] == "ALLOW" and bool(decision.get("capability_token")),
+        would = decision["verdict"] == "ALLOW" and bool(decision.get("capability_token"))
+        shadow = req.mode == "shadow"
+        return {"allow": True if shadow else would, "would_allow": would, "shadow": shadow,
                 "verdict": decision["verdict"], "case_id": decision["case_id"],
-                "rule": decision.get("matched_rule", ""), "capability_token": decision.get("capability_token")}
+                "rule": decision.get("matched_rule", ""),
+                "capability_token": None if shadow else decision.get("capability_token")}
 
     return router
