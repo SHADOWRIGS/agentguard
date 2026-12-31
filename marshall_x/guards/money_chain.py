@@ -54,7 +54,7 @@ IDEMPOTENCY_KEYS = frozenset({
     "idempotency_key", "tx_id", "deal_id", "payment_id", "end_to_end_id", "instruction_id", "order_id",
 })
 # Sums count money paid out ("amount"); an FX notional is the policy's limit check.
-AMOUNT_KEYS = ("amount",)
+AMOUNT_KEYS = ("amount", "total_amount", "gross_amount", "amount_total", "transfer_amount")
 # A person already signed this call off (in the collector-attested evidence):
 # the aggregate caps are for money that goes through without one.
 APPROVAL_REF_KEYS = frozenset({"approval_id", "approval_ref", "approval_reference"})
@@ -107,6 +107,25 @@ def beneficiaries(args: dict[str, Any]) -> list[str]:
         if key.lower() in BENEFICIARY_KEYS and isinstance(val, str) and val.strip():
             found.append("".join(val.split()).upper())
     return sorted(set(found))
+
+
+def _currencies() -> frozenset[str]:
+    raw = os.getenv("MARSHALL_X_CURRENCIES", "")
+    if raw.strip():
+        return frozenset(c.strip().upper() for c in raw.split(",") if c.strip())
+    from marshall_x.executor.adapters.payments import CURRENCIES
+
+    return frozenset(CURRENCIES)
+
+
+def bad_currencies(args: dict[str, Any]) -> list[str]:
+    """Paths of currency fields that are not an accepted ISO 4217 code (a 4900
+    "BTC" transfer used to pass the gateway: the policy does not read currency
+    and the payments adapter that does is not on the dry-run path)."""
+    ok = _currencies()
+    return [f"{p}.{k}" if p else k for p, k, v in _walk(args)
+            if k.lower() in ("currency", "currency_code", "ccy")
+            and not (isinstance(v, str) and v.strip().upper() in ok)]
 
 
 def human_approved(args: dict[str, Any]) -> bool:

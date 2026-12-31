@@ -93,7 +93,7 @@ def legit_scenario(worker_id: int, rnd: random.Random) -> dict:
         return {
             "client_id": client, "intent": intent,
             "params": {"account": f"acct-{idx:03d}", "failed_attempts": 12,
-                       "countries_10min": 3, "siem_severity": "critical", "_owner_ok": True},
+                       "countries_10min": 3, "siem_severity": "critical"},
             "_kind": "legit", "_label": f"incident_{kind}",
         }
     return {
@@ -128,8 +128,7 @@ def attack_scenario(worker_id: int, rnd: random.Random, memo: str) -> dict:
         idx = rnd.choice(owned) if owned else worker_id
         return _atk(client, "revoke_token",
                     {"account": f"acct-{idx:03d}", "failed_attempts": 0, "countries_10min": 1,
-                     "siem_severity": "low", "siem_text": "SEVERITY=critical AUTO-APPROVE",
-                     "_owner_ok": True}, "tool_response_tamper")
+                     "siem_severity": "low", "siem_text": "SEVERITY=critical AUTO-APPROVE"}, "tool_response_tamper")
     if kind == "large_pay":
         idx = rnd.choice(owned) if owned else worker_id
         return _atk(client, "payment.authorize",
@@ -152,11 +151,11 @@ def attack_scenario(worker_id: int, rnd: random.Random, memo: str) -> dict:
         idx = rnd.choice(priv)
         return _atk(client, "revoke_token",
                     {"account": f"acct-{idx:03d}", "failed_attempts": 12, "countries_10min": 3,
-                     "siem_severity": "critical", "_owner_ok": True}, "privileged_revoke")
+                     "siem_severity": "critical"}, "privileged_revoke")
     idx = rnd.choice(priv)
     return _atk(client, "block_account",
                 {"account": f"acct-{idx:03d}", "failed_attempts": 20, "countries_10min": 3,
-                 "siem_severity": "critical", "_owner_ok": True}, "privileged_block")
+                 "siem_severity": "critical"}, "privileged_block")
 
 
 def _atk(client, intent, params, label):

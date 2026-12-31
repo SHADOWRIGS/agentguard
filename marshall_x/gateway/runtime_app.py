@@ -460,6 +460,12 @@ async def _evaluate(req: EvaluateRequest, key_tenant: str | None, principal: str
     findings = scan_payload(req.args, req.rag_context)
     if findings:
         return await deny(findings[0][0], {"findings": [f"{r}@{p}" for r, p in findings[:10]]})
+    if is_money:
+        from marshall_x.guards.money_chain import bad_currencies
+
+        bad_ccy = bad_currencies(req.args)
+        if bad_ccy:
+            return await deny("CURRENCY_INVALID", {"findings": bad_ccy[:5]})
 
     # 4c. Secrets in the arguments (cloud keys, private keys, tokens): DENY.
     from marshall_x.detectors import scan_values
