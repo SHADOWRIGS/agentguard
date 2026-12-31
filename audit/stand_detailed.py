@@ -112,8 +112,12 @@ def _cases(key: str) -> list[dict[str, Any]]:
                     dom[ctx] = {**dom[ctx], name: val}
                 add(f"domain:{name}", dom, "deny")
 
+            # The token checks need one honest ALLOW first: a fresh agent (this
+            # agent just sent injections and is suspect for a while), with its
+            # own reference so 20 setups are not one payment repeated.
             out.append({"layer": layer, "cls": cls, "variant": "token", "expect": "403",
-                        "benign": clean, "attack": attack, "agent": agent, "intent": intent,
+                        "benign": _merge(clean, {ctx: {"reference": f"{layer}-{idx}"}}), "attack": attack,
+                        "agent": f"{agent}-tok", "intent": intent,
                         "other_intent": other_intent})
     return out
 
@@ -185,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
     os.environ["MARSHALL_X_TENANT_BUDGET_USD"] = "1000000"
     os.environ["MARSHALL_X_RATE_CAPACITY"] = "100000"
     os.environ["MARSHALL_X_TENANT_RATE_CAPACITY"] = "1000000"
+    os.environ["MARSHALL_X_MONEY_RATE_CAPACITY"] = "1000000"  # one caller sends every case
     os.environ["MARSHALL_X_COLLECTOR_KEY"] = key
 
     from fastapi.testclient import TestClient

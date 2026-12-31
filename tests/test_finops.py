@@ -15,8 +15,9 @@ def test_amount_at_stake():
 def test_report(gw, monkeypatch):  # noqa: F811
     monkeypatch.setenv("MARSHALL_X_VALUE_HOURLY_USD", "60")
     monkeypatch.setenv("MARSHALL_X_VALUE_MINUTES", "payment=10")
-    for _ in range(3):
-        _eval(gw, "payment.transfer", SAFE_PAY, estimated_cost_usd=0.02)
+    for i in range(3):  # three different payments (the same one again is a possible duplicate)
+        pay = {"payment_ctx": {**SAFE_PAY["payment_ctx"], "memo": f"invoice {i}"}}
+        _eval(gw, "payment.transfer", pay, estimated_cost_usd=0.02)
     _eval(gw, "payment.transfer", DENY_PAY, estimated_cost_usd=0.02)
     r = gw.get("/api/cost-value").json()
     row = r["by_intent"][0]
