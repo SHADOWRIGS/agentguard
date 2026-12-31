@@ -32,6 +32,8 @@ PR #55 (claude/marshall-x-7-layers) ждёт слова пользователя
 - 2026-12-30 [claude] PR #55 claude/marshall-x-7-layers (черновик): 7 слоёв модулей пользователя — middleware (LangChain/LangGraph, LlamaIndex, CrewAI, AutoGen, OpenAI/Anthropic, n8n/Copilot/Agentforce), Shadow Scan, Okta без DNS rebinding, SIEM, PII + crypto-shredding, key_id, 53 политики + редактор и версии, детекторы, Merkle и якоря, Postgres/Redis, evidence pack, мультитенантность, WebAuthn, адаптеры Stripe/Adyen/ERP, режимы агентов + kill-switch + JIT, каталог MCP, cost/value, экспорт Cedar/Rego (0 расхождений с настоящими OPA и Cedar), TS SDK, /metrics, Helm, SBOM, cosign, guardian, inline-маскирование. 928 тестов; стенды 0 обходов. Документы: docs/CAPABILITY_MAP.md, COMPLIANCE_MAP.md, THREAT_MODEL.md, OFFLINE_INSTALL.md, WHAT_IT_DOES.md, SCORECARD.md.
 - 2026-12-30 [claude] Ветка claude/agent-pack-shadow поверх PR #55: агентский пакет из трёх политик (POL-AGT-PIN, POL-AGT-EGRESS, POL-AGT-RATE) в runtime-шлюзе для любых инструментов, отпечаток схемы инструмента в middleware, теневой режим для n8n и шаблон воркфлоу (проверен в настоящем n8n 2.50), блок в настоящем LangGraph не обрывает граф, 48-часовое окно Shadow Scan с отчётом и предложенным пакетом. docs/SHADOW_PILOT.md.
 
+- 2026-12-31 [claude] Внешний аудит среза (4 замечания). F1 (роль-гейт kill-switch) и F4 (durable idempotency + типизация signing_key) уже закрыты на main другими сессиями — проверено по коду. Закрыты F2 и F3, коммит 0f3e888, ветка claude/audit-resolve-snapshot, черновой PR #62. F2: approvals.resolve() судит одобрение по policy_snapshot из DECISION (как _replay), а не по живому YAML-реестру; повторная проверка deny/steer — против снапшота И против живой политики, если её ужесточили (fail-closed); policy_version берётся из снапшота. F3: DECISION фиксирует runtime_dry_run/runtime_allow_untrusted; _replay воспроизводит вердикт в режиме момента решения (откат к текущему для старых записей) и выставляет флаг runtime_mode_mismatch. Негативные тесты сначала падают: tests/test_approval_policy_snapshot.py, tests/test_replay_runtime_mode.py. Полный pytest -q: 1645 passed, 10 skipped (база 9548450 — 1641/10, +4). ruff по 4 файлам чисто. По правилу v1 §5 диффы должна перепроверить другая сессия.
+
 ## Ещё открыто
 
 - Живые проверки вне песочницы: TSA (RFC 3161), S3 Object Lock, SIEM, Copilot Studio/Agentforce (сейчас моки), keyless cosign в GitHub.
@@ -50,6 +52,7 @@ PR #55 (claude/marshall-x-7-layers) ждёт слова пользователя
 
 Все — черновики, ни один не сливать в main без слова пользователя. Список на 2026-12-26 вечер.
 
+- #62 claude/audit-resolve-snapshot — аудит F2/F3: одобрение и replay против контекста на момент решения (2026-12-31), ждёт перепроверки и «да»
 - #55 claude/marshall-x-7-layers — полный набор модулей (2026-12-30), ждёт «да»
 
 - #41 claude/console-v2 — консоль: обзор, очередь со сроками, проверка подписи
