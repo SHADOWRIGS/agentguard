@@ -351,9 +351,20 @@ async def resolve(
                 return {"error": "case already resolved"}
             return {"case_id": case_id, "verdict": "DENY", "reason": "sla_timeout"}
 
-    # Approving something no policy covers would execute nothing; refuse up front
-    # so the case is not marked resolved.
-    policy = governor.policies.get(dec.get("policy_id", ""))
+    # Policy consistency (audit 2026-12-31): judge an approval against the policy
+    # as it stood at DECISION time — the snapshot frozen into the DECISION — just
+    # as _replay() does. A hot-edited YAML policy must not silently change what a
+    # pending escalation is approved against. Fall back to the live registry only
+    # for legacy decisions written before snapshots existed.
+    from marshall_x.governor.dsl import Policy
+    _snapshot = dec.get("policy_snapshot")
+    if _snapshot:
+        policy = Policy.model_validate(_snapshot)
+    else:
+        policy = governor.policies.get(dec.get("policy_id", ""))
+    # The live policy (may be None or newer) — used only to stay fail-closed if it
+    # was tightened since the decision.
+    live_policy = governor.policies.get(dec.get("policy_id", ""))
     if approved and policy is None:
         return {"error": "policy not found for this case; it can only be rejected"}
 
@@ -368,19 +379,29 @@ async def resolve(
     bundle.compute_hash()
 
     # Re-check deny rules on override (H5 / audit F-07): a human may NOT approve
-    # an action that a deny rule would block on the frozen evidence.
+    # an action that a deny rule would block on the frozen evidence. The re-check
+    # runs against the decision-time snapshot (audit 2026-12-31) and, fail-closed,
+    # against the live policy too when it was tightened since — so neither the
+    # policy the escalation was based on NOR the current one may deny this action.
     if approved and policy is not None:
-        recheck = governor.govern(bundle, [], policy)
-        # STEER means the policy wants a different request, so no person may push
-        # this one through either.
-        if recheck.verdict in (Verdict.DENY, Verdict.STEER):
-            return {
-                "error": (
-                    f"a deny rule ({recheck.matched_rule}) matches the frozen "
-                    "evidence; this action cannot be approved"
-                ),
-                "matched_rule": recheck.matched_rule,
-            }
+        policies_to_check = [policy]
+        if (
+            live_policy is not None
+            and live_policy.sha256() != policy.sha256()
+        ):
+            policies_to_check.append(live_policy)
+        for pol in policies_to_check:
+            recheck = governor.govern(bundle, [], pol)
+            # STEER means the policy wants a different request, so no person may
+            # push this one through either.
+            if recheck.verdict in (Verdict.DENY, Verdict.STEER):
+                return {
+                    "error": (
+                        f"a deny rule ({recheck.matched_rule}) matches the frozen "
+                        "evidence; this action cannot be approved"
+                    ),
+                    "matched_rule": recheck.matched_rule,
+                }
 
     # Client-side reviewer signature (audit 2026-12-28 SEC-05).
     client_fields: dict[str, Any] = {}
