@@ -64,10 +64,13 @@ Status as of 2026-12-30, branch `claude/marshall-x-7-layers` (PR #55).
 
 | Capability | Status | Where |
 |---|---|---|
-| LangChain / LangGraph, LlamaIndex, CrewAI, AutoGen | Has | `integrations/middleware.py` (`tests/test_middleware.py`) |
+| LangChain / LangGraph, LlamaIndex, CrewAI, AutoGen | Has | `integrations/middleware.py` (`tests/test_middleware.py`); LangGraph checked in a real compiled graph (`tests/test_agent_pack.py`, langgraph 1.3.6) |
 | OpenAI / Anthropic tool calls | Has | same |
 | MCP | Has | catalog + POL-MCP-001 + `components/guard` MCP proxy |
-| Copilot Studio, Agentforce, n8n, Azure AI Foundry | Mock | `/v1/integrations/{platform}` |
+| n8n | Has | `/v1/integrations/n8n` + importable workflow `integrations/n8n/marshall-x-guard.workflow.json`, run in a real n8n 2.50 (shadow / enforce / gateway down) |
+| Agent starter pack: tool and MCP pins, egress, rate | Has | `policies/packs/agent-starter.yaml`, `governor/agent_pack.py` |
+| 48-hour Shadow Scan window and proposed pins | Has | `/api/shadow/start`, `/status`, `/report`; `docs/SHADOW_PILOT.md` |
+| Copilot Studio, Agentforce, Azure AI Foundry | Mock | `/v1/integrations/{platform}` |
 | Cloud platforms | Mock | — |
 | SDK / API | Has | Python SDK, TypeScript SDK (`sdk/typescript`, e2e against the real gateway), REST |
 | Okta, Stripe, Adyen, ERP | Partial | Okta real connector; Stripe/Adyen/ERP executors mock unless keys are set (`tests/test_payment_adapters.py`) |
